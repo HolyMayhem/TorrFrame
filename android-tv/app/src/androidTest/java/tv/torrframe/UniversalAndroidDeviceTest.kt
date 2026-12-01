@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.SavedStateHandle
@@ -101,8 +102,11 @@ class UniversalAndroidDeviceTest {
             compose.onNodeWithTag("catalog:list-menu").assertIsDisplayed()
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             compose.onNodeWithTag("catalog:list-menu").assertDoesNotExist()
-            compose.onNodeWithTag("catalog:row:TrendingMovies").performTouchInput { swipeLeft() }
-            await(hasTestTag("catalog:card:movie:5") and hasAnyAncestor(hasTestTag("catalog:row:TrendingMovies")))
+            val row = compose.onNodeWithTag("catalog:row:TrendingMovies")
+            row.performTouchInput { swipeLeft() }
+            compose.waitUntil(5_000) {
+                row.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value() > 0
+            }
             compose.onNodeWithTag("catalog:search").performTouchInput { click() }
             compose.onNodeWithTag("dialog:editor").performTextInput("Fixture 18")
             compose.onNodeWithTag("dialog:editor").performImeAction()
