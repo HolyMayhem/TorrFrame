@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import tv.torrframe.core.device.LocalDeviceProfile
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -64,7 +65,8 @@ internal data class TvButtonMotion(
         } else clickPulse = false
     }
     val pressed by interactions.collectIsPressedAsState()
-    val active = enabled && focused
+    val visibleFocus = focused && tv.torrframe.core.device.showDirectionalFocus
+    val active = enabled && visibleFocus
     val targetContent = if (!enabled) Muted.copy(alpha = .55f) else if (active) focusedContent else content
     val duration = if (animations) 200 else 0
     val pressActive = enabled && animations && (pressed || clickPulse)
@@ -77,9 +79,9 @@ internal data class TvButtonMotion(
         if (pressActive) lerp(base, targetContent, .18f) else base,
         tween(duration), label = "buttonBackground")
     val foreground by animateColorAsState(targetContent, tween(duration), label = "buttonContent")
-    val borderColor by animateColorAsState(if (focused) focusedOutline else outline,
+    val borderColor by animateColorAsState(if (visibleFocus) focusedOutline else outline,
         tween(duration), label = "buttonOutline")
-    val borderWidth by animateDpAsState(if (focused) 2.dp else 1.dp,
+    val borderWidth by animateDpAsState(if (visibleFocus) 2.dp else 1.dp,
         tween(duration), label = "buttonOutlineWidth")
     val border = Border(BorderStroke(borderWidth, borderColor), shape = shape)
     // Every Material interaction state uses the same interpolated values, avoiding color jumps.
@@ -99,15 +101,15 @@ internal data class TvButtonMotion(
 @Composable internal fun TvButtonMotion.pointerClick(enabled: Boolean = true, onLongClick: (() -> Unit)? = null, action: () -> Unit): Modifier {
     val focus = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current
+    val television = LocalDeviceProfile.current.television
     val currentAction by rememberUpdatedState(action)
     val currentLongAction by rememberUpdatedState(onLongClick)
     val currentActivate by rememberUpdatedState(activate)
-    return Modifier.focusRequester(focus).pointerInput(enabled, interactions, onLongClick != null) {
+    return Modifier.focusRequester(focus).pointerInput(enabled, interactions, onLongClick != null, television) {
         detectTapGestures(
             onLongPress = if (onLongClick != null) ({ if (enabled) { currentActivate(); currentLongAction?.invoke() } }) else null,
             onPress = { position ->
-                inputMode.requestInputMode(InputMode.Keyboard)
-                focus.requestFocus()
+                if (television) { inputMode.requestInputMode(InputMode.Keyboard); focus.requestFocus() }
                 if (enabled) {
                     val press = PressInteraction.Press(position)
                     interactions.emit(press)

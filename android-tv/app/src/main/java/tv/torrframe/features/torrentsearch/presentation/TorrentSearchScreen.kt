@@ -4,6 +4,8 @@ import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +61,8 @@ import java.util.Locale
                 Box(Modifier.fillMaxHeight().fillMaxWidth((finished.toFloat()/state.snapshot.sources.size.coerceAtLeast(1)).coerceAtLeast(.03f)).background(Accent))
             }
         }
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        val television = LocalTvLayout.current.television
+        val sources: @Composable () -> Unit = {
             state.snapshot.sources.forEach { source ->
                 val suffix=when(source.phase) {
                     SourcePhase.Complete -> "✓"
@@ -71,6 +74,10 @@ import java.util.Locale
                 TvText("${source.name}: $suffix",style=MaterialTheme.typography.labelLarge,color=Muted,translate=false)
             }
         }
+        if (television) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) { sources() }
+        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) { sources() }
         val failed=state.snapshot.sources.count { it.phase in setOf(SourcePhase.Failed,SourcePhase.TimedOut) }
         if(failed>0 && state.snapshot.results.isNotEmpty()) TvText(torrentText("Some sources are unavailable; other results are shown.","Часть источников недоступна. Показаны результаты остальных."),color=Muted)
         if(state.adding!=null) TvText(torrentText("Adding / loading video files…","Добавление / загрузка списка видео…"),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"))

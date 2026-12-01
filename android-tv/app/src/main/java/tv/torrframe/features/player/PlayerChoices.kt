@@ -48,7 +48,8 @@ import tv.torrframe.ui.theme.*
             }
         }
     }
+    val television = tv.torrframe.core.device.LocalDeviceProfile.current.television
     LaunchedEffect(players, includeInternal, busy, message) {
-        if (!busy) { withFrameNanos { }; input.requestInputMode(InputMode.Keyboard); first.requestFocus() }
+        if (!busy) { withFrameNanos { }; if (television) input.requestInputMode(InputMode.Keyboard); first.requestFocus() }
     }
 }

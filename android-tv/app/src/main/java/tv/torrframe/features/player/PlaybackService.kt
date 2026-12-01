@@ -27,6 +27,7 @@ class PlaybackService : MediaSessionService() {
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(newBase.withUiLanguage()) }
     override fun onCreate() {
         super.onCreate(); graph.server.playbackOwned = true
+        val television = tv.torrframe.core.device.DeviceHardware.read(this).type == tv.torrframe.core.device.DeviceType.TV
         val s = graph.settings.state.value
         val source = DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(10_000).setReadTimeoutMs(60_000)))
@@ -65,7 +66,7 @@ class PlaybackService : MediaSessionService() {
             graph.settings.state.map { it.builtInPlayer }.distinctUntilChanged().collect { options ->
                 player.setPlaybackSpeed(options.speed)
                 player.skipSilenceEnabled = options.skipSilence
-                player.setVideoChangeFrameRateStrategy(if (options.matchFrameRate)
+                player.setVideoChangeFrameRateStrategy(if (television && options.matchFrameRate)
                     C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
             }
         }

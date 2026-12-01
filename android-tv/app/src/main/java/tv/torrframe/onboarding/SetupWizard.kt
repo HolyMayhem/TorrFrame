@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -54,6 +56,8 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
     if (step != null && step != SetupStep.Finished) lastStep = step
     if (!visible && !visibility.currentState) return
     val primary = remember { FocusRequester() }
+    val television = LocalTvLayout.current.television
+    val compact = LocalTvLayout.current.compact
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
@@ -62,18 +66,19 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                 window.setDimAmount(.65f)
                 WindowCompat.getInsetsController(window, view).apply {
                     systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    hide(WindowInsetsCompat.Type.systemBars())
+                    if (television) hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
         }
         BackHandler(visible && !busy) {
             if (lastStep == SetupStep.Welcome) actions.skip() else actions.back()
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (television) Modifier else Modifier.safeDrawingPadding())
+            .padding(if (television) 28.dp else 12.dp), contentAlignment = Alignment.Center) {
             val welcome = lastStep == SetupStep.Welcome
             val width by animateDpAsState(minOf(maxWidth, if (welcome) 560.dp else 860.dp),
                 tween(duration, easing = FastOutSlowInEasing), label = "setupWidth")
-            val height by animateDpAsState(minOf(maxHeight, if (welcome) 290.dp else 460.dp),
+            val height by animateDpAsState(minOf(maxHeight, if (welcome) (if (compact) 316.dp else 290.dp) else if (compact) 540.dp else 460.dp),
                 tween(duration, easing = FastOutSlowInEasing), label = "setupHeight")
             val surface by animateColorAsState(Surface, tween(duration), label = "setupSurface")
             AnimatedVisibility(visibleState = visibility,
@@ -81,9 +86,11 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                 exit = fadeOut(tween(duration))) {
                 Column(Modifier.width(width).height(height).clip(RoundedCornerShape(28.dp))
                     .background(surface).border(1.dp, Outline, RoundedCornerShape(28.dp))
-                    .padding(28.dp).testTag("setup:panel"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    .padding(if (television) 28.dp else 16.dp).testTag("setup:panel"),
+                    verticalArrangement = Arrangement.spacedBy(if (television) 16.dp else 10.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Image(painterResource(R.drawable.brand_mark), contentDescription = null,
                             colorFilter = ColorFilter.tint(TextPrimary), modifier = Modifier.size(28.dp))
                         TvText("TorrFrame", style = MaterialTheme.typography.titleMedium, translate = false)
@@ -91,7 +98,7 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                         if (!welcome) {
                             TvText(stringResource(R.string.setup_progress, lastStep.number, SetupStep.COUNT),
                                 style = MaterialTheme.typography.labelLarge, color = Muted)
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 repeat(SetupStep.COUNT) { index ->
                                     val indicatorWidth by animateDpAsState(if (index + 1 == lastStep.number) 22.dp else 6.dp,
                                         tween(duration), label = "setupStep$index")
@@ -107,7 +114,8 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                                 slideInVertically(tween(duration)) { if (motion) it / 24 else 0 }) togetherWith
                                 fadeOut(tween(if (motion) 100 else 0)) using SizeTransform(clip = false)
                         }, label = "setupPage") { page ->
-                        Column(Modifier.fillMaxSize().testTag("setup:page:${page.name}"),
+                        Column(Modifier.fillMaxSize().then(if (television) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                            .testTag("setup:page:${page.name}"),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             TvText(stringResource(when (page) {
                                 SetupStep.Language -> R.string.setup_language_title
@@ -134,18 +142,24 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                                 }
                                 SetupStep.Appearance -> AppearanceCard(choices, actions, busy)
                                 SetupStep.PhoneRemote -> {
-                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                                        Box(Modifier.width(182.dp).fillMaxHeight(), contentAlignment = Alignment.Center) { remote() }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    val instructions: @Composable (Modifier) -> Unit = { modifier ->
+                                        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             TvText(stringResource(R.string.setup_phone_body), color = Muted)
                                             TvText(stringResource(R.string.setup_phone_instruction), color = Muted,
                                                 style = MaterialTheme.typography.labelLarge)
-                                            // The existing toggle owns its sounds, focus and accessibility semantics.
                                             TvToggle(stringResource(R.string.phone_enable), choices.phoneEnabled,
                                                 Modifier.testTag("setup:phone:enabled")) { if (!busy) actions.phone(it) }
                                             TvText(stringResource(R.string.setup_phone_optional), color = Muted,
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
+                                    }
+                                    if (compact) {
+                                        instructions(Modifier.fillMaxWidth())
+                                        Box(Modifier.size(182.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) { remote() }
+                                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                        Box(Modifier.width(182.dp).then(if (television) Modifier.fillMaxHeight() else Modifier.height(182.dp)),
+                                            contentAlignment = Alignment.Center) { remote() }
+                                        instructions(Modifier.weight(1f))
                                     }
                                 }
                                 SetupStep.Privacy -> {
@@ -155,7 +169,7 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                                 }
                                 SetupStep.Server -> {
                                     TvText(stringResource(R.string.setup_server_body), color = Muted)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TvAction(stringResource(R.string.setup_server_builtin), !busy, selected = choices.useLocal,
                                             modifier = Modifier.testTag("setup:server:local")) { actions.local(true) }
                                         TvAction(stringResource(R.string.setup_server_external), !busy, selected = !choices.useLocal,
@@ -173,13 +187,14 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                     }
                     if (error != 0) TvText(stringResource(error), color = Muted,
                         style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("setup:error"))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (welcome) TvAction(stringResource(R.string.setup_skip), !busy,
                             modifier = Modifier.testTag("setup:skip"), action = actions.skip)
                         else TvAction(stringResource(R.string.setup_back), !busy,
                             modifier = Modifier.testTag("setup:back"), action = actions.back)
-                        Spacer(Modifier.weight(1f))
+                        if (television) Spacer(Modifier.weight(1f))
                         if (lastStep == SetupStep.Privacy) {
                             TvAction(stringResource(R.string.telemetry_accept), !busy && privacyReady,
                                 modifier = Modifier.testTag("setup:privacy:accept")) { actions.telemetry(true) }

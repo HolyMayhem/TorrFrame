@@ -79,7 +79,14 @@ enum class SettingsCategory(val title: Int) {
     val motionDuration = if (LocalAnimationsEnabled.current) 240 else 0
     val inputMode = LocalInputModeManager.current
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
-    val drawerWidth by animateFloatAsState(if (category == null) .25f else .5f, tween(motionDuration), label = "settingsWidth")
+    val layout = LocalTvLayout.current
+    val targetWidth = when {
+        layout.television -> if (category == null) .25f else .5f
+        layout.compact -> 1f
+        category == null -> .52f
+        else -> .76f
+    }
+    val drawerWidth by animateFloatAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
     fun close() { visible.targetState = false }
     fun back() {
         if (engineOpen) { engineOpen = false; restoreEngineFocus = true }
@@ -112,7 +119,7 @@ enum class SettingsCategory(val title: Int) {
                             } else {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (category != null) TvBackAction(
+                                    if (category != null || !layout.television) TvBackAction(
                                         modifier = Modifier.focusRequester(backFocus).testTag("settings:back"), action = ::back)
                                     Text(stringResource(category?.title ?: R.string.settings_title), modifier = Modifier.weight(1f),
                                         style = MaterialTheme.typography.headlineSmall)
@@ -239,21 +246,21 @@ enum class SettingsCategory(val title: Int) {
                         val page = category?.name ?: "categories"
                         if (focusedPage == page && panelHasFocus && !restoreEngineFocus) return@LaunchedEffect
                         focusedPage = page
-                        inputMode.requestInputMode(InputMode.Keyboard)
+                        if (layout.television) inputMode.requestInputMode(InputMode.Keyboard)
                         val targetFocus = if (restoreEngineFocus) engineFocus else if (category == null)
                             categoryFocus.getValue(returnCategory ?: SettingsCategory.PhoneRemote) else backFocus
                         if (restoreEngineFocus) {
                             engineFocus.requestFocus(); restoreEngineFocus = false
                         } else if (category == null) {
                             val target = returnCategory ?: SettingsCategory.PhoneRemote
-                            categoriesState.scrollToItem(categories.indexOf(target))
+                            if (layout.television) categoriesState.scrollToItem(categories.indexOf(target).coerceAtLeast(0))
                             withFrameNanos { }
                             categoryFocus.getValue(target).requestFocus()
                             returnCategory = null
                         } else backFocus.requestFocus()
                         kotlinx.coroutines.delay(260)
                         if (!panelHasFocus) {
-                            inputMode.requestInputMode(InputMode.Keyboard)
+                            if (layout.television) inputMode.requestInputMode(InputMode.Keyboard)
                             targetFocus.requestFocus()
                         }
                     }

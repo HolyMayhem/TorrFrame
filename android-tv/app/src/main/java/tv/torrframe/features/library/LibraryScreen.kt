@@ -1,6 +1,8 @@
 package tv.torrframe.features.library
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -23,11 +25,15 @@ import tv.torrframe.ui.components.TvText as Text
 import tv.torrframe.core.models.*
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.TvDimensions
+import tv.torrframe.ui.theme.LocalTvLayout
 
 @Composable fun LibraryScreen(state: LibraryUi, refresh: () -> Unit, search: () -> Unit, entryFocus: FocusRequester? = null,
     availability: LibraryAvailability = LibraryAvailability.Ready, serverSettings: () -> Unit = {},
-    openList: ((CatalogUserList) -> Unit)? = null, restoreListFocus: CatalogUserList? = null,
+    addMagnet: ((String) -> Unit)? = null, openList: ((CatalogUserList) -> Unit)? = null, restoreListFocus: CatalogUserList? = null,
     listFocusRestored: () -> Unit = {}, remove: (String, () -> Unit) -> Unit = { _, _ -> }, open: (String) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val layout = LocalTvLayout.current
+    val compact = layout.compact
     var removing by remember { mutableStateOf<LibraryItem?>(null) }
     var restorePoster by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("All") }
@@ -49,20 +55,32 @@ import tv.torrframe.ui.theme.TvDimensions
             filter == "All" || kind == if(filter == "Movies") MediaKind.Movie else MediaKind.Tv
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val header: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("My Library", style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.library_torrserve_hint), color = Muted,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("library:source-hint"))
             }
-            TvQuietAction("Refresh", enabled = !state.busy, modifier = Modifier.focusRequester(fallback), filled = true, action = refresh); TvQuietAction("Explore catalog", filled = true, action = search)
+    }
+    val actions: @Composable () -> Unit = {
+        TvQuietAction("Refresh", enabled = !state.busy, modifier = Modifier.focusRequester(fallback), filled = true, action = refresh)
+        if (addMagnet != null) TvQuietAction(stringResource(R.string.library_add_magnet), enabled = !state.busy && availability == LibraryAvailability.Ready,
+            filled = true, translate = false, modifier = Modifier.testTag("library:add-magnet")) { adding = true }
+        else TvQuietAction("Explore catalog", filled = true, action = search)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(if (layout.television) 16.dp else 8.dp)) {
+        if (compact) {
+            header(Modifier)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            header(Modifier.weight(1f))
+            actions()
         }
-        if (state.items.isNotEmpty() || (openList != null && state.savedLists.isNotEmpty())) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (state.items.isNotEmpty() || (openList != null && state.savedLists.isNotEmpty())) Row(Modifier.fillMaxWidth().then(if (layout.television) Modifier else Modifier.horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.items.isNotEmpty()) listOf("All", "Movies", "TV Shows").forEach { value ->
                 TvQuietAction(value, selected = value == filter, underline = true) { filter = value }
             }
-            Spacer(Modifier.weight(1f))
+            if (layout.television) Spacer(Modifier.weight(1f))
             if (openList != null) CatalogUserList.entries.filter { it in state.savedLists }.forEach { list ->
                 TvQuietAction(stringResource(if (list == CatalogUserList.Favorites) R.string.library_favorites else R.string.library_watch_later),
                     translate = false,
@@ -104,13 +122,18 @@ import tv.torrframe.ui.theme.TvDimensions
         Message(state.message)
         if (state.busy) Text("Loading…")
         if (items.isEmpty()) Text("No titles match this filter.")
-        LazyVerticalGrid(columns = GridCells.Adaptive(TvDimensions.posterWidth), state = grid,
+        LazyVerticalGrid(columns = if (layout.television) GridCells.Adaptive(TvDimensions.posterWidth) else GridCells.Fixed(layout.libraryColumns), state = grid,
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(8.dp), modifier = Modifier.weight(1f)) {
             items(items, key = { it.hash }) { item -> Poster(item,
                 if (item.hash == focused) Modifier.focusRequester(requester) else Modifier,
                 focused = { focused = item.hash }, onLongClick = { if (!state.busy) removing = item }) { open(item.hash) } }
         }
+    }
+    if (adding && addMagnet != null) TextEditor(stringResource(R.string.library_add_magnet), "", dismiss = { adding = false },
+        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri) {
+        adding = false
+        addMagnet(it.trim())
     }
     removing?.let { item -> Confirm(stringResource(R.string.library_remove_title),
         stringResource(R.string.library_remove_message, item.title),

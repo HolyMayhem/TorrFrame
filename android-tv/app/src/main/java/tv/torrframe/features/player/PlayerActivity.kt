@@ -10,10 +10,13 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import tv.torrframe.core.device.TorrFrameActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import tv.torrframe.core.device.ProvideDeviceProfile
+import tv.torrframe.core.device.applyTelevisionOrientation
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.unit.dp
@@ -46,15 +49,19 @@ import tv.torrframe.ui.components.AppLanguage
 import tv.torrframe.ui.components.TextEditor
 import tv.torrframe.ui.theme.TorrFrameTheme
 
-/** Hosts video and the themed TV controls. Playback lifetime belongs to PlaybackService. */
+/** Hosts video and the themed controls. Playback lifetime belongs to PlaybackService. */
 @androidx.annotation.OptIn(UnstableApi::class)
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : TorrFrameActivity() {
     private val graph get() = (application as TorrFrameApplication).graph
     private val presentation = PlayerController()
     private val playbackHost = Any()
     private var mediaJob: Job? = null
     private var choosingSubtitle = false
     private var resumeAfterRecreation = false
+    private var television = false
+    private var pausedInBackground = false
+    private var previousPosition: Long? = null
+    private var previousIdentity: String? = null
     private var controller: MediaController? = null
     private var future: ListenableFuture<MediaController>? = null
     private var video: PlayerView? = null
@@ -81,6 +88,10 @@ class PlayerActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(newBase.withUiLanguage()) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        television = applyTelevisionOrientation()
+        pausedInBackground = savedInstanceState?.getBoolean("pausedInBackground") == true
+        previousIdentity = savedInstanceState?.getString("previousIdentity")
+        previousPosition = if (previousIdentity != null) savedInstanceState?.getLong("previousPosition") else null
         choosingSubtitle = savedInstanceState?.getBoolean("choosingSubtitle") == true
         resumeAfterRecreation = savedInstanceState?.getBoolean("playerResume") == true
         graph.playback.claimHost(playbackHost)
@@ -95,12 +106,23 @@ class PlayerActivity : ComponentActivity() {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
             val state by presentation.state.collectAsStateWithLifecycle()
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
-            TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
+                var fullscreen by rememberSaveable { mutableStateOf(true) }
+                SideEffect {
+                    if (!television) WindowInsetsControllerCompat(window, window.decorView).apply {
+                        if (fullscreen) hide(WindowInsetsCompat.Type.systemBars())
+                        else show(WindowInsetsCompat.Type.systemBars())
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
+                }
                 AppLanguage(settings.uiLanguage) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
                             PlayerScreen(state, settings.builtInPlayer, presentation, ::change,
-                                close = { graph.playback.stopHost(playbackHost); finish() }, file = ::openSubtitleFile, url = { subtitleUrl = true }) { controlsVisible ->
+                                close = { graph.playback.stopHost(playbackHost); finish() }, file = ::openSubtitleFile,
+                                url = { subtitleUrl = true }, fullscreen = fullscreen, toggleFullscreen = { fullscreen = !fullscreen },
+                                adjustBrightness = { delta -> changeBrightness(delta) }) {
                                 AndroidView(factory = { context -> android.widget.FrameLayout(context).apply {
                                     val playerView = PlayerView(context).apply {
                                         useController = false
@@ -139,10 +161,10 @@ class PlayerActivity : ComponentActivity() {
                         if (uri.scheme in setOf("http", "https")) attachSubtitle(uri) else showMessage(R.string.player_subtitle_failed)
                     }
                     LaunchedEffect(settings.builtInPlayer.matchFrameRate, state.frameRate) {
-                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) frameRate.update(settings.builtInPlayer.matchFrameRate, state.frameRate)
+                        if (television && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) frameRate.update(settings.builtInPlayer.matchFrameRate, state.frameRate)
                     }
                 }
-            }
+            } }
         }
         lifecycleScope.launch { graph.playback.activeHost.collect { if (it !== playbackHost) finish() } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -151,6 +173,16 @@ class PlayerActivity : ComponentActivity() {
             while (isActive) { presentation.refresh(); delay(500) }
         } }
     }
+    private fun changeBrightness(delta: Float) {
+        val attributes = window.attributes
+        val current = attributes.screenBrightness.takeIf { it >= 0f } ?: runCatching {
+            android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+                .div(255f)
+        }.getOrDefault(.5f)
+        attributes.screenBrightness = (current + delta).coerceIn(.02f, 1f)
+        window.attributes = attributes
+    }
+
     private fun canStartMedia() = !isFinishing && !isDestroyed && graph.playback.ownsHost(playbackHost)
         && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     private fun connect() {
@@ -184,13 +216,14 @@ class PlayerActivity : ComponentActivity() {
         graph.playback.pauseInternal()
         mediaJob = lifecycleScope.launch {
             val parts = identity.split(':')
-            val position = if (graph.settings.state.value.resume && parts.size == 2 && parts[1].toIntOrNull() != null)
+            val position = previousPosition.takeIf { previousIdentity == identity } ?: if (graph.settings.state.value.resume && parts.size == 2 && parts[1].toIntOrNull() != null)
                 graph.store.progress(parts[0], parts[1].toInt()) else 0
             ensureActive()
             if (!canStartMedia() || controller !== player) return@launch
             player.setMediaItem(MediaItem.Builder().setUri(stream).setMediaId(identity)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(requested.getStringExtra("title")).build()).build(), position)
-            player.prepare(); player.play()
+            player.prepare()
+            if (!pausedInBackground) player.play()
             resumeAfterRecreation = false
         }
     }
@@ -198,6 +231,8 @@ class PlayerActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         resumeAfterRecreation = false
+        pausedInBackground = false
+        previousIdentity = null; previousPosition = null
         controller?.let(::prepareMedia)
     }
     private fun disconnect() {
@@ -249,19 +284,35 @@ class PlayerActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("choosingSubtitle", choosingSubtitle)
         outState.putBoolean("playerResume", controller?.playWhenReady ?: resumeAfterRecreation)
+        outState.putBoolean("pausedInBackground", pausedInBackground ||
+            (!television && controller?.playWhenReady == false))
+        capturePosition()
+        outState.putString("previousIdentity", previousIdentity)
+        outState.putLong("previousPosition", previousPosition ?: 0L)
         super.onSaveInstanceState(outState)
     }
     override fun onResume() {
         super.onResume()
-        if (::frameRate.isInitialized) frameRate.update(graph.settings.state.value.builtInPlayer.matchFrameRate, presentation.state.value.frameRate)
+        if (television && ::frameRate.isInitialized) frameRate.update(graph.settings.state.value.builtInPlayer.matchFrameRate, presentation.state.value.frameRate)
     }
+    private fun capturePosition() {
+        controller?.let { player ->
+            player.currentMediaItem?.mediaId?.let {
+                previousIdentity = it
+                previousPosition = player.currentPosition
+            }
+        }
+    }
+
     override fun onStop() {
         mediaJob?.cancel()
+        if (!television) capturePosition()
         if (isChangingConfigurations) resumeAfterRecreation = controller?.playWhenReady == true
         graph.playback.hostVisibility(playbackHost, false)
         if (!isChangingConfigurations && graph.playback.ownsHost(playbackHost)) {
             if (choosingSubtitle) graph.playback.pauseInternal()
-            else { graph.playback.stopHost(playbackHost); finish() }
+            else if (television) { graph.playback.stopHost(playbackHost); finish() }
+            else { pausedInBackground = true; graph.playback.pauseInternal() }
         }
         if (!choosingSubtitle || controller == null) disconnect()
         frameRate.restore(); super.onStop()

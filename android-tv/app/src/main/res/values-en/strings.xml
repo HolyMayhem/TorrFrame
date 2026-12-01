@@ -379,4 +379,7 @@
     <string name="telemetry_reset_confirm">Reset</string>
     <string name="telemetry_close">Close</string>
     <string name="telemetry_cancel">Cancel</string>
+    <string name="library_add_magnet">Add magnet link</string>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_exit_fullscreen">Exit fullscreen</string>
 </resources>

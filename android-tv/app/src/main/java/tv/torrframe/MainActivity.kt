@@ -5,7 +5,11 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
+import tv.torrframe.core.device.TorrFrameActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import tv.torrframe.core.device.ProvideDeviceProfile
+import tv.torrframe.core.device.applyTelevisionOrientation
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -55,7 +59,8 @@ import tv.torrserve.torrentsearch.model.MediaType
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.*
 
-class MainActivity : ComponentActivity() {
+class MainActivity : TorrFrameActivity() {
+    private var television = false
     private var frameMonitor: tv.torrframe.core.performance.FrameMonitor? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         val began = SystemClock.elapsedRealtime()
@@ -63,11 +68,19 @@ class MainActivity : ComponentActivity() {
         val preview = graph.developer.takeStartupPreview()
         super.onCreate(if (preview != null) null else savedInstanceState)
         if (preview != null) graph.startupSplash.restartForPreview(preview.readyDelayMs)
-        tv.torrframe.features.startup.StartupWindow.install(this)
+        television = applyTelevisionOrientation()
+        if (!television) enableEdgeToEdge()
+        tv.torrframe.features.startup.StartupWindow.install(this, television)
         @Suppress("DEPRECATION") val refresh = windowManager.defaultDisplay.refreshRate.coerceAtLeast(30f)
         frameMonitor = tv.torrframe.core.performance.FrameMonitor(window,(1_000_000_000 / refresh).toLong())
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
+            SideEffect {
+                if (!television) WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = settings.uiTheme == "light"
+                    isAppearanceLightNavigationBars = settings.uiTheme == "light"
+                }
+            }
             val preferencesReady by produceState(false, graph) {
                 try { graph.ready.await(); value = true }
                 catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
@@ -79,24 +92,25 @@ class MainActivity : ComponentActivity() {
                 reportFullyDrawn()
                 if(BuildConfig.DEBUG) Log.i("TorrFrameTiming", "activity_ui_ms=${SystemClock.elapsedRealtime() - began}")
             }, soundEnabled = preferencesReady && settings.uiSoundsEnabled) { covered ->
-                TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == "light", accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled) {
+                ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == "light", accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled) {
                     CompositionLocalProvider(LocalCatalogImageSettings provides settings.catalogNetwork) {
                         CatalogImageRecovery {
                             AppLanguage(settings.uiLanguage) {
-                                Box(Modifier.fillMaxSize()) {
+                                val insets = if (television) Modifier else Modifier.safeDrawingPadding().imePadding()
+                                Box(Modifier.fillMaxSize().background(Background).then(insets)) {
                                     AppScreen(graph, covered) { mainReady = true }
                                     tv.torrframe.onboarding.SetupHost(graph, enabled = preferencesReady && !covered)
                                 }
                             }
                         }
                     }
-                }
+                } }
             }
         }
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) tv.torrframe.features.startup.StartupWindow.hideBars(window)
+        if (hasFocus && television) tv.torrframe.features.startup.StartupWindow.hideBars(window)
     }
     override fun onDestroy() { frameMonitor?.close(); frameMonitor = null; super.onDestroy() }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
@@ -162,9 +176,9 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val catalogReloads by graph.developer.catalogReloads.collectAsStateWithLifecycle()
     val libraryServer = libraryAvailability(saved.useLocalServer,server,connection,developer.serverUnavailable)
     LaunchedEffect(libraryServer) { if(libraryServer == LibraryAvailability.Ready)library.refresh() }
-    var clearingLibrary by remember { mutableStateOf(false) }
-    var phoneDevices by remember { mutableStateOf(false) }
-    var phoneQr by remember { mutableStateOf(false) }
+    var clearingLibrary by rememberSaveable { mutableStateOf(false) }
+    var phoneDevices by rememberSaveable { mutableStateOf(false) }
+    var phoneQr by rememberSaveable { mutableStateOf(false) }
     var section by rememberSaveable { mutableStateOf("Library") }
     var catalogHomeRequest by rememberSaveable { mutableIntStateOf(0) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,31 +230,36 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     }
     val selected = lib.items.find { detail in it.torrentHashes }
     val layout = LocalTvLayout.current
+    val bottomTabs = layout.compact && !layout.short
+    val navigation: @Composable RowScope.() -> Unit = {
+        listOf("Search", "Library").forEach { tab ->
+            val fill = if (bottomTabs) Modifier.weight(1f) else Modifier
+            TvNavItem(tab, section == tab && detail == null,
+                modifier = if(tab == "Library") fill.focusRequester(initialFocus) else fill,
+                displayLabel = if(tab == "Search") "Catalog" else tab, centered = bottomTabs,
+                onLongClick = if (tab == "Search") ({
+                    torrentSearch.close(); restoreTorrentFocus = false; restoreJackettFocus = false
+                    detail = null; section = "Search"; library.closeFiles()
+                    catalogHomeRequest++
+                }) else ({ clearingLibrary = true })) {
+                torrentSearch.close(); restoreTorrentFocus = false; detail = null; section = tab; library.closeFiles()
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().testTag("app:screen").background(Background).padding(horizontal = layout.screenInset)
-        .padding(top = 16.dp, bottom = if (saved.showNavigationHints) layout.screenInset else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        .padding(top = if (layout.television) 16.dp else 4.dp,
+            bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth().height(48.dp).testTag("app:header")
             .focusProperties { down = screenFocus }.focusGroup()) {
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterStart).testTag("app:brand"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 BrandMark(size = 30.dp)
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium.copy(
+                if (layout.television || bottomTabs || !layout.narrow) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = if (layout.narrow) 19.sp else 22.sp, lineHeight = 27.sp), translate = false)
             }
-            Row(Modifier.align(androidx.compose.ui.Alignment.Center).testTag("app:navigation"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Search", "Library").forEach { tab ->
-                    TvNavItem(tab, section == tab && detail == null,
-                        modifier = if(tab == "Library") Modifier.focusRequester(initialFocus) else Modifier,
-                        displayLabel = if(tab == "Search") "Catalog" else tab,
-                        onLongClick = if (tab == "Search") ({
-                            torrentSearch.close(); restoreTorrentFocus = false; restoreJackettFocus = false
-                            detail = null; section = "Search"; library.closeFiles()
-                            catalogHomeRequest++
-                        }) else ({ clearingLibrary = true })) {
-                        torrentSearch.close(); restoreTorrentFocus=false; detail = null; section = tab; library.closeFiles()
-                    }
-                }
-            }
+            if (!bottomTabs) Row(Modifier.align(androidx.compose.ui.Alignment.Center).testTag("app:navigation"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), content = navigation)
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).testTag("app:utilities"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (phonePreference.enabled) tv.torrframe.phoneRemote.ui.PhoneRemoteShortcut(openDevices = { phoneDevices = true }) {
@@ -283,6 +302,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                             availability = libraryAvailability(saved.useLocalServer,server,connection,developer.serverUnavailable,
                                 if(lib.syncFailed)lib.syncFailure ?: 0 else null),
                             serverSettings = { openSettings(SettingsCategory.TorrServer) },
+                            addMagnet = if (layout.television) null else ({ value -> library.addMagnet(value) {} }),
                             openList = { libraryList = it }, restoreListFocus = libraryReturnList,
                             listFocusRestored = { libraryReturnList = null }, remove = { hash, done -> library.remove(hash, done) }) { detail = it }
                         else {
@@ -306,7 +326,9 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
             }
         }
         if (diagnosticsVisible) tv.torrframe.features.developer.DiagnosticPanel(graph.networkDiagnostics)
-        if (saved.showNavigationHints) Row(Modifier.fillMaxWidth().testTag("app:footer"), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (bottomTabs) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("app:navigation"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), content = navigation)
+        if (layout.television && saved.showNavigationHints) Row(Modifier.fillMaxWidth().testTag("app:footer"), horizontalArrangement = Arrangement.SpaceBetween) {
             val hintStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 9.sp, lineHeight = 12.sp)
             Text("↑ ↓ ← →  Navigate     OK  Select     BACK  Return", color = Muted, style = hintStyle)
             Text("Android TV", color = Muted.copy(alpha = .7f), style = hintStyle, translate = false)

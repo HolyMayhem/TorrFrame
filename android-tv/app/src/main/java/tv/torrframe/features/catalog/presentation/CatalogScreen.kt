@@ -4,6 +4,8 @@ import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.runtime.*
@@ -50,10 +52,10 @@ import tv.torrframe.ui.theme.*
     val homeLists = if (state.filter == CatalogFilter.All) availableLists.filter {
         if (it == CatalogUserList.Favorites) showFavorites else showWatchLater
     } else emptyList()
-    val personalFeeds = CatalogUserList.entries.associateWith { list ->
+    val personalFeeds = remember(state.userEntries, state.language, state.listsReady, state.listError) { CatalogUserList.entries.associateWith { list ->
         CatalogFeed(state.userEntries.filter { it.contains(list) }.map { it.item(state.language) },
             page = 1, totalPages = 1, loading = !state.listsReady && !state.listError, error = state.listError)
-    }
+    } }
     val genreRows = CatalogType.entries.associateWith { key(state.filter) { rememberLazyListState() } }
     val genreFocus = remember { FocusRequester() }
     var genrePicker by remember { mutableStateOf(false) }
@@ -78,10 +80,15 @@ import tv.torrframe.ui.theme.*
     var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var focusedSection by rememberSaveable { mutableStateOf<String?>(null) }
     var wasDetail by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     var previousLanguage by remember { mutableStateOf(state.language) }
     val viewportWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - LocalTvLayout.current.screenInset * 2
-    val width = ((viewportWidth - 82.dp) / 6).coerceIn(112.dp, 198.dp)
+    val layout = LocalTvLayout.current
+    val width = when {
+        layout.television -> ((viewportWidth - 82.dp) / 6).coerceIn(112.dp, 198.dp)
+        layout.compact -> ((viewportWidth - 30.dp) / 2.8f).coerceIn(94.dp, 136.dp)
+        else -> ((viewportWidth - 64.dp) / 5.2f).coerceIn(120.dp, 174.dp)
+    }
     val laterWidth = width * 2.05f
     val firstGroup = homeLists.firstOrNull { personalFeeds.getValue(it).items.isNotEmpty() }?.let { "list:${it.name}" }
         ?: if (state.filter.isGenre) state.filter.genreTypes.firstOrNull {
@@ -151,7 +158,8 @@ import tv.torrframe.ui.theme.*
                 vm.query(""); entryFocus.requestFocus()
             }
         }
-        Row(Modifier.fillMaxWidth().testTag("catalog:filters").focusGroup(), verticalAlignment = Alignment.CenterVertically,
+        val filterScroll = if (layout.television) Modifier else Modifier.horizontalScroll(rememberScrollState())
+        Row(Modifier.fillMaxWidth().testTag("catalog:filters").then(filterScroll).focusGroup(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(CatalogFilter.All, CatalogFilter.Movies, CatalogFilter.Series).forEachIndexed { index, filter ->
                 val isSelected = state.query.isBlank() && state.filter == filter
@@ -164,7 +172,7 @@ import tv.torrframe.ui.theme.*
                 }
             }
             TvQuietAction((if (state.filter.isGenre) filterTitle(state.filter) else catalogText("Genres", "Жанры")) + "  ⌄",
-                selected = state.filter.isGenre, centered = true, modifier = Modifier.weight(1f).widthIn(max = 230.dp)
+                selected = state.filter.isGenre, centered = layout.television, modifier = (if (layout.television) Modifier.weight(1f).widthIn(max = 230.dp) else Modifier)
                     .focusRequester(genreFocus).onFocusChanged { if (it.isFocused) focusedFilterName = "Genres" }
                     .focusProperties { up = entryFocus; if (hasPosters) down = firstPoster }
                     .testTag("catalog:genres")) { genrePicker = true }

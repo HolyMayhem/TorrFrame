@@ -383,4 +383,7 @@
     <string name="telemetry_reset_confirm">Сбросить</string>
     <string name="telemetry_close">Закрыть</string>
     <string name="telemetry_cancel">Отмена</string>
+    <string name="library_add_magnet">Добавить magnet-ссылку</string>
+    <string name="player_fullscreen">Во весь экран</string>
+    <string name="player_exit_fullscreen">Выйти из полноэкранного режима</string>
 </resources>

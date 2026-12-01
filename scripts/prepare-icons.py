@@ -31,7 +31,24 @@ def export(source: str, folder: str, name: str, base_size: tuple[int, int]) -> N
             print(f"{destination.relative_to(ROOT)}: {size[0]}x{size[1]}")
 
 
+def export_adaptive_layers() -> None:
+    with Image.open(ROOT / "icons/TorrFrame FrameElement.png") as original:
+        mark = original.convert("RGBA")
+    mark = mark.crop(mark.getbbox())
+    # The mark sits inside the safe area of a 108 dp adaptive layer.
+    mark.thumbnail((220, 220), Image.Resampling.LANCZOS)
+    layer = Image.new("RGBA", (432, 432))
+    layer.alpha_composite(mark, ((432 - mark.width) // 2, (432 - mark.height) // 2))
+    destination = RES / "drawable-nodpi"
+    destination.mkdir(parents=True, exist_ok=True)
+    layer.save(destination / "launcher_foreground.png", optimize=True)
+    monochrome = Image.new("RGBA", layer.size, "white")
+    monochrome.putalpha(layer.getchannel("A"))
+    monochrome.save(destination / "launcher_monochrome.png", optimize=True)
+
+
 if __name__ == "__main__":
     export("TorrFrame square icon ver2.png", "mipmap", "app_icon", (80, 80))
     export("TorrFrame icon 16x9.png", "drawable", "tv_banner", (160, 90))
     export("TorrFrame FrameElement.png", "drawable", "brand_mark", (32, 32))
+    export_adaptive_layers()

@@ -105,8 +105,10 @@ internal fun AudioDecoder.title() = if (this == AudioDecoder.Device) R.string.pl
 }
 
 @Composable fun PlayerEngineOptions(preferences: PlayerPreferences, change: ((PlayerPreferences) -> PlayerPreferences) -> Unit) {
-    TvToggle(stringResource(R.string.player_frame_rate), preferences.matchFrameRate, Modifier.testTag("player:frame-rate")) { value -> change { it.copy(matchFrameRate = value) } }
-    TvText(stringResource(R.string.player_frame_rate_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+    if (LocalTvLayout.current.television) {
+        TvToggle(stringResource(R.string.player_frame_rate), preferences.matchFrameRate, Modifier.testTag("player:frame-rate")) { value -> change { it.copy(matchFrameRate = value) } }
+        TvText(stringResource(R.string.player_frame_rate_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
     TvToggle(stringResource(R.string.player_skip_silence), preferences.skipSilence, Modifier.testTag("player:skip-silence")) { value -> change { it.copy(skipSilence = value) } }
 }
 @Composable internal fun PlayerSubtitleOptions(preferences: PlayerPreferences, change: ((PlayerPreferences) -> PlayerPreferences) -> Unit,

@@ -39,6 +39,7 @@ import java.util.Locale
     var loaded by remember(item.hash, backdrop) { mutableStateOf(false) }
     val cinematic = backdrop.isNotBlank() && !failed
     val background = Background
+    Column {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(background)
         .testTag("movie:hero")) {
         if (cinematic) {
@@ -53,13 +54,16 @@ import java.util.Locale
         }
         // Keep Back, the information column and its actions in the same composition
         // when an image fails, so a remote focus target is never replaced.
-        val titleSize = (maxWidth.value * .042f).coerceIn(30f, 44f).sp
+        val compact = LocalTvLayout.current.compact
+        val compactPosterWidth = (maxWidth * .27f).coerceAtMost(104.dp)
+        val titleSize = (maxWidth.value * .042f).coerceIn(if (compact) 22f else 30f, 44f).sp
         Row(Modifier.fillMaxWidth().heightIn(min = if (cinematic) minHeight else 0.dp)
-            .padding(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
-            if (!cinematic) MovieCover(item, Modifier.width(if (LocalTvLayout.current.short) 140.dp else 166.dp))
+            .padding(start = if (compact) 4.dp else 20.dp, end = if (compact) 4.dp else 20.dp, top = 76.dp, bottom = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp),
+            verticalAlignment = if (compact) Alignment.Top else Alignment.Bottom) {
+            if (!cinematic) MovieCover(item, Modifier.width(if (compact) compactPosterWidth else if (LocalTvLayout.current.short) 140.dp else 166.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.fillMaxWidth(if (cinematic) .72f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth(if (cinematic && !compact) .72f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TvText(stringResource(R.string.library_in_library), color = Muted,
                         style = MaterialTheme.typography.labelLarge, translate = false)
                     TvText(item.title, style = MaterialTheme.typography.displaySmall.copy(fontSize = titleSize,
@@ -77,11 +81,13 @@ import java.util.Locale
                     TvText(item.metadata?.overview.orEmpty().ifBlank { item.sourceTitle },
                         modifier = Modifier.testTag("movie:overview"), translate = false)
                 }
-                actions()
+                if (!compact) actions()
             }
         }
         TvBackAction(Modifier.align(Alignment.TopStart).padding(16.dp).focusRequester(backFocus)
             .focusProperties { down = watchFocus }.testTag("movie:back"), action = back)
+    }
+    if (LocalTvLayout.current.compact) actions()
     }
 }
 

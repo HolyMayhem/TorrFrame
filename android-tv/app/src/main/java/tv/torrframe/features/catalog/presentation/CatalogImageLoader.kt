@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import coil3.size.SizeResolver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -47,12 +48,14 @@ private val LocalImageRecovery = staticCompositionLocalOf { 0 }
 }
 
 /** Failed images retry twice while visible, then wait for connectivity recovery or activity resume. */
-@Composable internal fun rememberCatalogImagePainter(url: String): AsyncImagePainter {
+@Composable internal fun rememberCatalogImagePainter(url: String, size: SizeResolver? = null): AsyncImagePainter {
     val context = LocalContext.current
     val settings = LocalCatalogImageSettings.current
     val recovery = LocalImageRecovery.current
-    val request = remember(url) {
-        ImageRequest.Builder(context).data(url).size(1280, 1280).build()
+    val request = remember(context, url, size) {
+        ImageRequest.Builder(context).data(url).apply {
+            if (size == null) size(1280, 1280) else size(size)
+        }.build()
     }
     val painter = rememberAsyncImagePainter(request)
     val state by painter.state.collectAsStateWithLifecycle()

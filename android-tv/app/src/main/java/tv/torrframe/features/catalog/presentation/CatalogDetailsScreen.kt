@@ -81,7 +81,9 @@ import tv.torrframe.ui.theme.*
     var backdropFailed by remember(state.selected, backdrop) { mutableStateOf(false) }
     var restoreHeroAfterFailure by remember(state.selected, backdrop) { mutableStateOf(false) }
     var heroFocused by remember { mutableStateOf(false) }
-    val backdropPainter = rememberCatalogImagePainter(backdrop.replace("/t/p/w780/", "/t/p/w1280/"))
+    val layout = LocalTvLayout.current
+    val backdropUrl = if (layout.television) backdrop.replace("/t/p/w780/", "/t/p/w1280/") else backdrop
+    val backdropPainter = rememberCatalogImagePainter(backdropUrl.takeUnless { layout.compact }.orEmpty())
     val backdropState by backdropPainter.state.collectAsStateWithLifecycle()
     LaunchedEffect(backdropState) {
         when (backdropState) {
@@ -98,7 +100,7 @@ import tv.torrframe.ui.theme.*
             else -> Unit
         }
     }
-    val cinematic = backdrop.isNotBlank() && !backdropFailed
+    val cinematic = !layout.compact && backdrop.isNotBlank() && !backdropFailed
     val scroll = rememberLazyListState()
     val relatedRow = rememberLazyListState()
     val relatedGrid = rememberLazyGridState()
@@ -152,9 +154,10 @@ import tv.torrframe.ui.theme.*
         val viewportWidth = with(density) { constraints.maxWidth.toDp() }
         val viewportHeight = with(density) { constraints.maxHeight.toDp() }
         val heroHeight = (viewportHeight * .7f).coerceAtLeast(240.dp)
-        val titleSize = (viewportWidth.value * .044f).coerceIn(32f, 48f).sp
+        val titleSize = (viewportWidth.value * .044f).coerceIn(if (layout.compact) 23f else 32f, 48f).sp
         val cinematicPosterWidth = viewportWidth * .21f
-        val largePosterWidth = (viewportWidth * .21f).coerceIn(144.dp, 208.dp)
+        val largePosterWidth = if (layout.compact) (viewportWidth * .31f).coerceIn(70.dp, 138.dp)
+            else (viewportWidth * .21f).coerceIn(144.dp, 208.dp)
         LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().testTag("catalog:detail:scroll"),
             contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("hero") {
@@ -269,6 +272,20 @@ import tv.torrframe.ui.theme.*
 
 @Composable private fun PosterDetails(details: CatalogDetails, posterWidth: Dp, titleSize: TextUnit,
     modifier: Modifier, actions: (@Composable () -> Unit)?) {
+    if (LocalTvLayout.current.compact) {
+        Column(Modifier.fillMaxWidth().testTag("catalog:detail:posterLayout").padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DetailPoster(details, Modifier.width(posterWidth))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DetailRegion(modifier.fillMaxWidth()) { DetailTitle(details, titleSize, showOriginal = false) }
+                    AccentMetadata(details)
+                }
+            }
+            actions?.invoke()
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().testTag("catalog:detail:posterLayout").padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
         DetailPoster(details, Modifier.width(posterWidth))
@@ -289,19 +306,22 @@ import tv.torrframe.ui.theme.*
     val favoriteFocus = focus.getValue("favorite")
     val laterFocus = focus.getValue("later")
     var restoreList by remember { mutableStateOf<CatalogUserList?>(null) }
-    Row(Modifier.fillMaxWidth().onFocusChanged { groupFocused(it.hasFocus) }.focusGroup().testTag("catalog:detail:actions"), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        DetailAction("TorrentSearch", Modifier.weight(1f).focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
+    val television = LocalTvLayout.current.television
+    FlowRow(Modifier.fillMaxWidth().onFocusChanged { groupFocused(it.hasFocus) }.focusGroup().testTag("catalog:detail:actions"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        val searchWidth = if (television) Modifier.weight(1f) else Modifier
+        DetailAction("TorrentSearch", searchWidth.focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
             .testTag("catalog:torrentsearch"), enabled=torrentSearch!=null, icon=R.drawable.ic_search) { torrentSearch?.invoke(item) }
-        if (jackettEnabled) DetailAction("Jackett", Modifier.weight(1f).focusRequester(focus.getValue("jackett")).onFocusChanged { if(it.isFocused)focused("jackett") }.focusProperties { up=back }.testTag("catalog:jackett"), icon=R.drawable.ic_search, enabled=jackettSearch!=null) { jackettSearch?.invoke(item) }
-        Spacer(Modifier.width(8.dp))
+        if (jackettEnabled) DetailAction("Jackett", searchWidth.focusRequester(focus.getValue("jackett")).onFocusChanged { if(it.isFocused)focused("jackett") }.focusProperties { up=back }.testTag("catalog:jackett"), icon=R.drawable.ic_search, enabled=jackettSearch!=null) { jackettSearch?.invoke(item) }
+        if (television) Spacer(Modifier.width(8.dp))
         DetailAction(if(favorite)catalogText("Remove favorite", "Удалить из избранного") else catalogText("Add to favorites", "Добавить в избранное"),
-            Modifier.size(40.dp).focusRequester(favoriteFocus).onFocusChanged { if(it.isFocused)focused("favorite") }.focusProperties { up=back }.testTag("catalog:favorite"),
+            Modifier.size(if (television) 40.dp else 48.dp).focusRequester(favoriteFocus).onFocusChanged { if(it.isFocused)focused("favorite") }.focusProperties { up=back }.testTag("catalog:favorite"),
             selected=favorite, icon=if(favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline, iconOnly=true, enabled=state.listsReady && !state.listBusy && toggleList!=null) {
             restoreList=CatalogUserList.Favorites;toggleList?.invoke(item,CatalogUserList.Favorites)
         }
         DetailAction(if(later)catalogText("Remove from watch later", "Удалить из «Смотреть позже»") else catalogText("Watch later", "Смотреть позже"),
-            Modifier.size(40.dp).focusRequester(laterFocus).onFocusChanged { if(it.isFocused)focused("later") }.focusProperties { up=back }.testTag("catalog:watch-later"),
+            Modifier.size(if (television) 40.dp else 48.dp).focusRequester(laterFocus).onFocusChanged { if(it.isFocused)focused("later") }.focusProperties { up=back }.testTag("catalog:watch-later"),
             selected=later, icon=R.drawable.ic_watch_later, iconOnly=true, enabled=state.listsReady && !state.listBusy && toggleList!=null) {
             restoreList=CatalogUserList.WatchLater;toggleList?.invoke(item,CatalogUserList.WatchLater)
         }
@@ -323,7 +343,7 @@ import tv.torrframe.ui.theme.*
     val motion=rememberTvButtonMotion(enabled,container=if(selected)SurfaceSecondary else Surface,
         content=if(selected)AccentText else TextPrimary, outline=if(selected)Accent else Outline,shape=shape)
     Button(onClick={motion.activate();action()},enabled=enabled,
-        modifier=modifier.height(40.dp).then(motion.modifier).then(motion.pointerClick(enabled,action=action))
+        modifier=modifier.heightIn(min = if (LocalTvLayout.current.television) 40.dp else 48.dp).then(motion.modifier).then(motion.pointerClick(enabled,action=action))
             .semantics { this.selected=selected },
         interactionSource=motion.interactions,colors=motion.colors,border=motion.border,
         shape=ButtonDefaults.shape(shape),contentPadding=if(iconOnly) PaddingValues(0.dp) else PaddingValues(horizontal=16.dp,vertical=4.dp),

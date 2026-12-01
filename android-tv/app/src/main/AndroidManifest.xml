@@ -7,8 +7,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-feature android:name="android.software.leanback" android:required="true" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries>
         <intent>
@@ -21,19 +22,19 @@
         </intent>
     </queries>
     <application android:name=".TorrFrameApplication" android:label="@string/app_name"
-        android:icon="@mipmap/app_icon" android:banner="@drawable/tv_banner"
+        android:icon="@mipmap/app_icon" android:roundIcon="@mipmap/app_icon" android:banner="@drawable/tv_banner"
         android:theme="@style/Theme.TorrFrame" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"
         android:extractNativeLibs="true" android:usesCleartextTraffic="true">
         <service android:name=".phoneRemote.server.PhoneRemoteService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled local authenticated phone remote HTTP and WebSocket server for Android TV" />
+                android:value="User-enabled local authenticated phone remote HTTP and WebSocket server for TorrFrame" />
         </service>
         <receiver android:name=".core.server.ServerBootReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
         <service android:name=".core.server.LocalServerService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Persistent user-controlled BitTorrent server and LAN web interface on Android TV" />
+                android:value="Persistent user-controlled BitTorrent server and LAN web interface for TorrFrame" />
         </service>
         <service android:name=".features.player.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
@@ -41,10 +42,14 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
-        <activity android:name=".features.player.PlayerActivity" android:launchMode="singleTop" android:exported="false" android:screenOrientation="landscape" />
-        <activity android:name=".features.player.PlayerChoiceActivity" android:exported="false" android:screenOrientation="landscape" />
-        <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape"
+        <activity android:name=".features.player.PlayerActivity" android:launchMode="singleTop" android:exported="false" />
+        <activity android:name=".features.player.PlayerChoiceActivity" android:exported="false" />
+        <activity android:name=".MainActivity" android:exported="true"
             android:theme="@style/Theme.TorrFrame.Starting">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

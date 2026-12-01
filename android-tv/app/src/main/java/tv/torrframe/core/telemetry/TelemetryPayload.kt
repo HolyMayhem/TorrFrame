@@ -2,7 +2,8 @@ package tv.torrframe.core.telemetry
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.pm.PackageManager
+import tv.torrframe.core.device.DeviceHardware
+import tv.torrframe.core.device.DeviceType
 import android.os.Build
 import android.os.Process
 import org.json.JSONObject
@@ -28,8 +29,12 @@ internal data class DeviceSnapshot(
                 ActivityManager.MemoryInfo().apply { context.getSystemService(ActivityManager::class.java).getMemoryInfo(this) }.totalMem
             }.getOrDefault(0)
             val type = runCatching {
-                if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-                    context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)) "Android TV" else "Other"
+                // Keep the deployed heartbeat allowlist compatible with older clients.
+                when (DeviceHardware.read(context).type) {
+                    DeviceType.TV -> "Android TV"
+                    DeviceType.Phone, DeviceType.Tablet -> "Other"
+                    DeviceType.Unknown -> "Unknown"
+                }
             }.getOrDefault("Unknown")
             val is64 = Process.is64Bit()
             val supported = if (is64) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS

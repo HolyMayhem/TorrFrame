@@ -5,7 +5,7 @@
 <h1 align="center">TorrFrame</h1>
 
 <p align="center">
-  <strong>Movies, series, and torrents on Android TV</strong><br>
+  <strong>Movies, series, and torrents on Android</strong><br>
   Browse the catalog, find a torrent, and watch — with your TV remote or phone.
 </p>
 
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Android_TV-8.0%2B-3DDC84?style=flat-square" alt="Android TV 8.0 or later">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square" alt="Android 8.0 or later">
   <img src="https://img.shields.io/badge/Architecture-ARM64_%7C_ARMv7-77B900?style=flat-square" alt="ARM64 and ARMv7">
   <img src="https://img.shields.io/badge/TorrServer-included-77B900?style=flat-square" alt="TorrServer included">
   <img src="https://img.shields.io/badge/Languages-EN_%7C_RU-4388CC?style=flat-square" alt="English and Russian">
@@ -47,17 +47,22 @@ Choose a movie or series, find a torrent, and start watching in the built-in pla
 
 ## Installation
 
-**Requires Android TV 8.0 or later, an ARM64 or ARMv7 device, and an internet connection.** Use a remote with directional buttons, OK, and Back.
+**One APK for Android 8.0 and later on ARM64 and ARMv7.** The universal build supports phones, tablets, Android TV, Google TV, and compatible Android TV boxes. The handheld layout adapts to portrait and landscape windows. TV devices retain remote navigation.
 
-1. Download the **TorrFrame APK** from [Releases](https://github.com/HolyMayhem/TorrFrame/releases).
-2. Transfer it to your TV over your local network or on a USB drive.
-3. Open the APK with a file manager on the TV and install it.
-4. Launch **TorrFrame** from your apps list.
+> Universal support is available in the test build from the `feature/universal-android-support` branch. The published 1.0 APK is for Android TV.
+
+1. Download the universal test APK. Android TV releases are available under [Releases](https://github.com/HolyMayhem/TorrFrame/releases).
+2. Open the APK on your device. For a TV or box, transfer it over your local network or with a USB drive.
+3. Install the app and open **TorrFrame** from your apps list.
 
 > [!NOTE]
 > If Android asks, allow the file manager to install apps from this source.
 
 To update TorrFrame, install the new APK over the existing app without uninstalling it first. A regular update keeps your settings and library. The built-in TorrServer is updated with the app.
+
+### Phone and tablet controls
+
+Swipe through catalog rows, tap a card to open it, and touch and hold for its context menu. You can paste a magnet link in the library. Tap the video to show or hide playback controls. Drag the seek bar, double-tap either side to skip 10 seconds, or swipe vertically on the left for brightness and on the right for volume. The built-in player pauses and preserves its position when you leave the app or lock the screen.
 
 ## First launch
 

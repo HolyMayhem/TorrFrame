@@ -4,7 +4,10 @@ import tv.torrframe.core.telemetry.TelemetryFeature
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import tv.torrframe.core.device.TorrFrameActivity
+import androidx.activity.enableEdgeToEdge
+import tv.torrframe.core.device.ProvideDeviceProfile
+import tv.torrframe.core.device.applyTelevisionOrientation
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -25,7 +28,7 @@ import tv.torrframe.ui.components.TvText
 import tv.torrframe.ui.theme.*
 
 /** Stays behind the external player so the local server lease ends when playback returns. */
-class PlayerChoiceActivity : ComponentActivity() {
+class PlayerChoiceActivity : TorrFrameActivity() {
     private val graph get() = (application as TorrFrameApplication).graph
     private var players by mutableStateOf<List<ExternalPlayer>?>(null)
     private var message by mutableIntStateOf(0)
@@ -36,15 +39,18 @@ class PlayerChoiceActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val television = applyTelevisionOrientation()
+        if (!television) enableEdgeToEdge()
         waiting = savedInstanceState?.getBoolean("waiting") == true
         ownsLease = savedInstanceState?.getBoolean("lease") == true
         externalBackgrounded = savedInstanceState?.getBoolean("externalBackgrounded") == true
         if (intent.getStringExtra("stream").isNullOrBlank() || intent.getStringExtra("identity").isNullOrBlank()) { finish(); return }
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
-            TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
                 AppLanguage(settings.uiLanguage) {
-                    Box(Modifier.fillMaxSize().background(Background).padding(28.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(Background)
+                        .then(if (television) Modifier else Modifier.safeDrawingPadding()).padding(if (television) 28.dp else 12.dp), contentAlignment = Alignment.Center) {
                         val found = players
                         if (found == null || waiting) TvText(androidx.compose.ui.res.stringResource(R.string.player_loading))
                         else PlayerChoices(found, includeInternal = true, selected = settings.externalPlayer,
@@ -52,7 +58,7 @@ class PlayerChoiceActivity : ComponentActivity() {
                             choose = ::choose, dismiss = ::finish)
                     }
                 }
-            }
+            } }
         }
         lifecycleScope.launch {
             try {

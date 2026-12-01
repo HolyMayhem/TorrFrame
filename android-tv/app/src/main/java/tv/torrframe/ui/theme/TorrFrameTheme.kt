@@ -1,5 +1,6 @@
 package tv.torrframe.ui.theme
 
+import tv.torrframe.core.device.LocalDeviceProfile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -24,14 +25,17 @@ import androidx.tv.material3.lightColorScheme
 object TvDimensions {
     val screenInset = 24.dp
     val sectionGap = 16.dp
-    val actionHeight = 36.dp
+    val actionHeight @Composable get() = if (LocalDeviceProfile.current.television) 36.dp else 48.dp
     val gap = 12.dp
     val cardRadius = 6.dp
     val buttonRadius = 10.dp
     val posterWidth = 128.dp
 }
-data class TvLayout(val narrow: Boolean, val short: Boolean, val libraryColumns: Int) {
-    val screenInset get() = if(narrow) 20.dp else TvDimensions.screenInset
+data class TvLayout(val narrow: Boolean, val short: Boolean, val libraryColumns: Int,
+    val television: Boolean = true, val compact: Boolean = false) {
+    val screenInset get() = if (television) {
+        if (narrow) 20.dp else TvDimensions.screenInset
+    } else if (compact) 12.dp else 20.dp
     val sectionGap get() = if(short) 12.dp else TvDimensions.sectionGap
     val panelPadding get() = if(short) 16.dp else 20.dp
 }
@@ -40,6 +44,14 @@ fun tvLayoutFor(widthDp: Int, heightDp: Int): TvLayout {
     val columns = ((widthDp - inset * 2 + 12) / 140).coerceIn(3, 8)
     return TvLayout(widthDp < 840, heightDp < 500, columns)
 }
+internal fun handheldLayoutFor(widthDp: Int, heightDp: Int): TvLayout {
+    val compact = widthDp < 600
+    val inset = if (compact) 12 else 20
+    val minPosterWidth = if (compact) 104 else 132
+    val columns = ((widthDp - inset * 2 + 12) / (minPosterWidth + 12)).coerceIn(2, 8)
+    return TvLayout(widthDp < 840, heightDp < 500, columns, television = false, compact = compact)
+}
+
 val LocalTvLayout = staticCompositionLocalOf { tvLayoutFor(960, 540) }
 data class TvPalette(val background: Color, val surface: Color, val muted: Color,
     val text: Color, val secondary: Color, val outline: Color)
@@ -72,7 +84,8 @@ val Positive = Color(0xFF90B78E)
     val density = Density(platformDensity.density * UiScale.factor(uiScalePercent), platformDensity.fontScale)
     val widthDp = if(window.width > 0) with(density) { window.width.toDp().value.toInt() } else 960
     val heightDp = if(window.height > 0) with(density) { window.height.toDp().value.toInt() } else 540
-    val layout = tvLayoutFor(widthDp, heightDp)
+    val television = LocalDeviceProfile.current.television
+    val layout = if (television) tvLayoutFor(widthDp, heightDp) else handheldLayoutFor(widthDp, heightDp)
     val headingScale = if(layout.short) .92f else 1f
     // Changing density causes an actual reflow: smaller controls expose more content.
     CompositionLocalProvider(LocalDensity provides density, LocalTvLayout provides layout,

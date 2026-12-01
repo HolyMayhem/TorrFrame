@@ -92,7 +92,7 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun TvNavItem(label: String, isSelected: Boolean, modifier: Modifier = Modifier, displayLabel: String = label,
-    onLongClick: (() -> Unit)? = null, action: () -> Unit) {
+    onLongClick: (() -> Unit)? = null, centered: Boolean = false, action: () -> Unit) {
     val shape = CircleShape
     val motion = rememberTvButtonMotion(shape = shape, container = Surface,
         content = if (isSelected) AccentText else Muted, outline = if (isSelected) AccentText else Outline,
@@ -103,8 +103,10 @@ import tv.torrframe.core.models.LibraryItem
         shape = ButtonDefaults.shape(shape), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
         interactionSource = motion.interactions, colors = motion.colors, border = motion.border,
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
-        TvText(displayLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-            modifier = motion.contentModifier)
+        Box(if (centered) Modifier.fillMaxWidth() else Modifier, contentAlignment = Alignment.Center) {
+            TvText(displayLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                modifier = motion.contentModifier)
+        }
     }
 }
 @Composable fun TvBackAction(modifier: Modifier = Modifier, action: () -> Unit) {
@@ -158,24 +160,30 @@ import tv.torrframe.core.models.LibraryItem
     onEdit: ((String) -> Unit)? = null, save: (String) -> Unit) {
     val field = rememberTextFieldState(initialText = initial.take(4096))
     val focus = remember { FocusRequester() }; val doneFocus = remember { FocusRequester() }
-    val hardwareKeyboard = LocalConfiguration.current.keyboard != Configuration.KEYBOARD_NOKEYS
+    val hardwareKeyboard = if (LocalTvLayout.current.television)
+        LocalConfiguration.current.keyboard != Configuration.KEYBOARD_NOKEYS
+    else tv.torrframe.core.device.LocalDeviceProfile.current.input.keyboard
     val currentOnEdit by rememberUpdatedState(onEdit)
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { currentOnEdit?.invoke(it) } }
+    val television = LocalTvLayout.current.television
     Dialog(onDismissRequest = dismiss) {
         val keyboard = LocalSoftwareKeyboardController.current
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(.8f).background(Surface, RoundedCornerShape(20.dp)).border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(20.dp),
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(if (television) .8f else 1f).background(Surface, RoundedCornerShape(20.dp)).border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(title, style = MaterialTheme.typography.headlineSmall)
             val fieldModifier = Modifier.fillMaxWidth().border(1.dp, Muted, RoundedCornerShape(12.dp)).padding(12.dp)
                 .focusRequester(focus).testTag("dialog:editor").onPreviewKeyEvent { event ->
-                    if(event.key == Key.DirectionDown) {
+                    if(television && event.key == Key.DirectionDown) {
                         if(event.type == KeyEventType.KeyDown) { keyboard?.hide(); doneFocus.requestFocus() }
                         true
                     } else false
                 }
             val options = KeyboardOptions(keyboardType = if(secret) KeyboardType.Password else keyboardType,
                 autoCorrectEnabled = false, imeAction = ImeAction.Done, showKeyboardOnFocus = !hardwareKeyboard)
-            val finishEditing = KeyboardActionHandler { keyboard?.hide(); doneFocus.requestFocus() }
+            val finishEditing = KeyboardActionHandler {
+                keyboard?.hide()
+                if (television) doneFocus.requestFocus() else save(field.text.toString())
+            }
             if(secret) BasicSecureTextField(state = field, modifier = fieldModifier,
                 inputTransformation = InputTransformation.maxLength(4096),
                 keyboardOptions = options, onKeyboardAction = finishEditing,
@@ -235,16 +243,19 @@ import tv.torrframe.core.models.LibraryItem
     val sounds = tv.torrframe.ui.sound.rememberUiSounds()
     var imageFailed by remember(item.metadata?.poster) { mutableStateOf(false) }
     val shape = RoundedCornerShape(TvDimensions.cardRadius)
+    val motion = rememberTvButtonMotion(shape = shape)
+    val showFocus = tv.torrframe.core.device.showDirectionalFocus
     var hasFocus by remember { mutableStateOf(false) }
-    Card(onClick = { sounds?.play(tv.torrframe.ui.sound.UiSound.Select); open() }, onLongClick = onLongClick, modifier = modifier.onFocusChanged { hasFocus = it.isFocused; if(it.isFocused) focused() },
+    Card(onClick = { sounds?.play(tv.torrframe.ui.sound.UiSound.Select); open() }, onLongClick = onLongClick, modifier = modifier.onFocusChanged { hasFocus = it.isFocused; if(it.isFocused) focused() }
+        .then(if (!LocalTvLayout.current.television) motion.pointerClick(onLongClick = onLongClick, action = open) else Modifier),
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Color.Transparent, contentColor = TextPrimary,
             focusedContainerColor = Color.Transparent, focusedContentColor = TextPrimary),
         border = CardDefaults.border(border = Border.None, focusedBorder = Border.None, pressedBorder = Border.None),
-        scale = CardDefaults.scale(focusedScale = if (LocalAnimationsEnabled.current) 1.03f else 1f, pressedScale = 1f)) {
+        scale = CardDefaults.scale(focusedScale = if (LocalAnimationsEnabled.current && showFocus) 1.03f else 1f, pressedScale = 1f)) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(SurfaceSecondary, shape).clip(shape)
-                .border(2.dp, if (hasFocus) Accent else Color.Transparent, shape), contentAlignment = Alignment.Center) {
+                .border(2.dp, if (hasFocus && showFocus) Accent else Color.Transparent, shape), contentAlignment = Alignment.Center) {
                 if (item.metadata?.poster?.isNotBlank() == true && !imageFailed) AsyncImage(item.metadata.poster,
                     contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { imageFailed = true })
                 else Text(item.title.take(1).uppercase(), fontSize = 56.sp, color = Muted)
@@ -262,12 +273,14 @@ import tv.torrframe.core.models.LibraryItem
 @Composable fun Message(value: String) { if(value.isNotBlank()) TvText(value, color = Muted, modifier = Modifier.padding(vertical = 8.dp)) }
 @Composable fun Confirm(title: String, text: String, dismiss: () -> Unit, confirmLabel: String = "Remove", russian: Boolean = false, destructive: Boolean = false, backButton: Boolean = false, confirm: () -> Unit) {
     val focus = remember { FocusRequester() }
+    val television = LocalTvLayout.current.television
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.width(480.dp).background(Surface, RoundedCornerShape(24.dp)).padding(28.dp),
+        Column(Modifier.width(480.dp).background(Surface, RoundedCornerShape(24.dp)).padding(if (television) 28.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             TvText(title, style = MaterialTheme.typography.headlineSmall); TvText(text, color = Muted)
-            Row(Modifier.fillMaxWidth().testTag("dialog:confirm:actions"),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth().testTag("dialog:confirm:actions"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 if (backButton) TvBackAction(Modifier.focusRequester(focus).testTag("dialog:confirm:back"), dismiss)
                 else TvAction(stringResource(R.string.dialog_cancel), modifier = Modifier.focusRequester(focus), action = dismiss)
                 TvAction(confirmLabel, modifier = Modifier.height(TvDimensions.actionHeight).testTag("dialog:confirm:delete"), destructive = destructive, action = confirm)

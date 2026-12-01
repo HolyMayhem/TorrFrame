@@ -50,7 +50,8 @@ class ServerController(private val context: Context, private val api: TorrServer
     fun scheduleIdleStop() {
         idleJob?.cancel()
         if (!foreground && !hasPlayback && !backgroundOwned) idleJob = scope.launch {
-            delay(15_000); if (!foreground && !hasPlayback && !backgroundOwned) stop()
+            delay(15_000)
+            withContext(Dispatchers.IO) { lock.withLock { stopManagedProcess(whenIdle = true) } }
         }
     }
     suspend fun start() = scope.async(Dispatchers.IO) { lock.withLock {
@@ -122,8 +123,9 @@ class ServerController(private val context: Context, private val api: TorrServer
             }
         }; marker.delete()
     }
-    private fun stopManagedProcess() {
-        check(!hasPlayback) { context.uiString(tv.torrframe.R.string.server_stop_playback) }
+    private fun stopManagedProcess(whenIdle: Boolean = false) {
+        if (whenIdle && (foreground || hasPlayback || backgroundOwned)) return
+        check(whenIdle || !hasPlayback) { context.uiString(tv.torrframe.R.string.server_stop_playback) }
         mutable.value = ServerState.Stopping
         val child = process; process = null
         if (child == null) recoverOrphan()

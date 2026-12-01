@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.*
 import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberConstraintsSizeResolver
+import tv.torrframe.core.device.showDirectionalFocus
 import androidx.compose.foundation.Image
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tv.torrframe.features.catalog.domain.*
@@ -66,9 +68,11 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
     CatalogSection.TrendingTv -> catalogText("Trending series", "Сериалы в тренде")
 }
 @Composable internal fun CatalogImage(url: String, title: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
-    val painter = rememberCatalogImagePainter(url)
+    val resolver = rememberConstraintsSizeResolver()
+    val television = LocalTvLayout.current.television
+    val painter = rememberCatalogImagePainter(url, resolver.takeUnless { television })
     val state by painter.state.collectAsStateWithLifecycle()
-    Box(modifier.background(SurfaceSecondary), contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (television) Modifier else resolver).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
         if (url.isBlank() || state is AsyncImagePainter.State.Error) Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CatalogPlaceholderMark(Modifier.size(32.dp))
@@ -85,7 +89,8 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
     val motion = rememberTvButtonMotion(container = Color.Transparent, content = TextPrimary,
         outline = Color.Transparent, shape = shape, focusedContainer = Color.Transparent,
         focusedContent = TextPrimary, focusedOutline = Color.Transparent)
-    val zoom by animateFloatAsState(if (focused && LocalAnimationsEnabled.current) 1.018f else 1f,
+    val visibleFocus = focused && showDirectionalFocus
+    val zoom by animateFloatAsState(if (visibleFocus && LocalAnimationsEnabled.current) 1.018f else 1f,
         tween(if (LocalAnimationsEnabled.current) 150 else 0), label = "catalogCardFocus")
     Button(onClick = { motion.activate(); open() }, onLongClick = longClick?.let { { motion.activate(); it() } }, modifier = modifier.focusRequester(anchor)
         .graphicsLayer { scaleX = zoom; scaleY = zoom }
@@ -97,7 +102,7 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f)
                 .testTag("catalog:art:${item.ref.key}")
-                .border(2.dp, if (focused) TextPrimary else Color.Transparent, shape).padding(2.dp)) {
+                .border(2.dp, if (visibleFocus) TextPrimary else Color.Transparent, shape).padding(2.dp)) {
                 CatalogImage(if (landscape) item.backdrop.ifBlank { item.poster } else item.poster, item.title,
                     Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)),
                     scale = if (!landscape || item.backdrop.isBlank()) ContentScale.Fit else ContentScale.Crop)
@@ -147,9 +152,11 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
 }
 
 @Composable private fun CollectionMiniPoster(url: String, modifier: Modifier) {
-    val painter = rememberCatalogImagePainter(url)
+    val resolver = rememberConstraintsSizeResolver()
+    val television = LocalTvLayout.current.television
+    val painter = rememberCatalogImagePainter(url, resolver.takeUnless { television })
     val state by painter.state.collectAsStateWithLifecycle()
-    Box(modifier.background(SurfaceSecondary), contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (television) Modifier else resolver).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
         if (url.isBlank() || state is AsyncImagePainter.State.Error) CatalogPlaceholderMark(Modifier.size(18.dp))
         else Image(painter, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }

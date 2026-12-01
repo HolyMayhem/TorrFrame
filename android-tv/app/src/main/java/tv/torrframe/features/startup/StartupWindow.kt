@@ -9,10 +9,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 object StartupWindow {
-    fun install(activity: Activity) {
+    fun install(activity: Activity, television: Boolean) {
         activity.window.decorView.setBackgroundColor(Color.BLACK)
         WindowCompat.setDecorFitsSystemWindows(activity.window, false)
-        hideBars(activity.window)
+        if (television) hideBars(activity.window)
         if (Build.VERSION.SDK_INT >= 31) activity.splashScreen.setOnExitAnimationListener { it.remove() }
     }
     fun hideBars(window: Window) {

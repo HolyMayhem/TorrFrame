@@ -125,9 +125,11 @@ class AppGraph(val app: Application) {
                 if (state is ServerState.Running) connection.check()
             }
         }
+        val imageMemoryMb = if (tv.torrframe.core.device.DeviceHardware.read(app).type != tv.torrframe.core.device.DeviceType.TV &&
+            app.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice) 12L else 24L
         SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context)
             .components { add(NetworkFetcher.Factory(networkClient = { imageNetwork })) }
-            .memoryCache { MemoryCache.Builder().maxSizeBytes(24L * 1024 * 1024).build() }
+            .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryMb * 1024 * 1024).build() }
             .diskCache { DiskCache.Builder().directory(app.cacheDir.resolve("images").toOkioPath()).maxSizeBytes(128L * 1024 * 1024).build() }
             .build() }
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {

@@ -2,6 +2,7 @@ package tv.torrframe.ui.components
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.PressInteraction
+import tv.torrframe.core.device.LocalDeviceProfile
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
     val interactions = motion.interactions
     val focus = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current
+    val television = LocalDeviceProfile.current.television
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentHold by rememberUpdatedState(hold)
@@ -58,7 +60,7 @@ import kotlinx.coroutines.launch
                 beganAt = event.nativeKeyEvent.downTime
                 timer = scope.launch {
                     delay((3_000 - (android.os.SystemClock.uptimeMillis() - beganAt)).coerceAtLeast(0))
-                    if (keyHeld && focused && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    if (keyHeld && (!television || focused) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                         fired = true; currentActivate(); currentHold()
                     }
                 }
@@ -71,10 +73,10 @@ import kotlinx.coroutines.launch
             }
             true
         }
-    }.pointerInput(enabled, interactions) {
+    }.pointerInput(enabled, interactions, television) {
         detectTapGestures(onPress = { position ->
             if (enabled) {
-                inputMode.requestInputMode(InputMode.Keyboard); focus.requestFocus()
+                if (television) { inputMode.requestInputMode(InputMode.Keyboard); focus.requestFocus() }
                 val press = PressInteraction.Press(position)
                 interactions.emit(press)
                 var released = false
@@ -83,14 +85,14 @@ import kotlinx.coroutines.launch
                     val startedAt = android.os.SystemClock.uptimeMillis()
                     val pending = launch {
                         delay(3_000)
-                        if (focused && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        if ((!television || focused) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             longClick = true; currentActivate(); currentHold()
                         }
                     }
                     try {
                         released = tryAwaitRelease()
                         pending.cancel()
-                        if (released && !longClick && focused && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        if (released && !longClick && (!television || focused) && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             currentActivate()
                             if (android.os.SystemClock.uptimeMillis() - startedAt >= 3_000) currentHold() else currentAction()
                         }
