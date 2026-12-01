@@ -243,11 +243,12 @@ import tv.torrframe.core.models.LibraryItem
     val sounds = tv.torrframe.ui.sound.rememberUiSounds()
     var imageFailed by remember(item.metadata?.poster) { mutableStateOf(false) }
     val shape = RoundedCornerShape(TvDimensions.cardRadius)
-    val motion = rememberTvButtonMotion(shape = shape)
+    val touch = if (LocalTvLayout.current.television) Modifier
+        else rememberTvButtonMotion(shape = shape).pointerClick(onLongClick = onLongClick, action = open)
     val showFocus = tv.torrframe.core.device.showDirectionalFocus
     var hasFocus by remember { mutableStateOf(false) }
     Card(onClick = { sounds?.play(tv.torrframe.ui.sound.UiSound.Select); open() }, onLongClick = onLongClick, modifier = modifier.onFocusChanged { hasFocus = it.isFocused; if(it.isFocused) focused() }
-        .then(if (!LocalTvLayout.current.television) motion.pointerClick(onLongClick = onLongClick, action = open) else Modifier),
+        .then(touch),
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Color.Transparent, contentColor = TextPrimary,
             focusedContainerColor = Color.Transparent, focusedContentColor = TextPrimary),

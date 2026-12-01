@@ -68,11 +68,10 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
     CatalogSection.TrendingTv -> catalogText("Trending series", "Сериалы в тренде")
 }
 @Composable internal fun CatalogImage(url: String, title: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
-    val resolver = rememberConstraintsSizeResolver()
-    val television = LocalTvLayout.current.television
-    val painter = rememberCatalogImagePainter(url, resolver.takeUnless { television })
+    val resolver = if (LocalTvLayout.current.television) null else rememberConstraintsSizeResolver()
+    val painter = rememberCatalogImagePainter(url, resolver)
     val state by painter.state.collectAsStateWithLifecycle()
-    Box(modifier.then(if (television) Modifier else resolver).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
+    Box(modifier.then(resolver ?: Modifier).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
         if (url.isBlank() || state is AsyncImagePainter.State.Error) Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CatalogPlaceholderMark(Modifier.size(32.dp))
@@ -152,11 +151,10 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
 }
 
 @Composable private fun CollectionMiniPoster(url: String, modifier: Modifier) {
-    val resolver = rememberConstraintsSizeResolver()
-    val television = LocalTvLayout.current.television
-    val painter = rememberCatalogImagePainter(url, resolver.takeUnless { television })
+    val resolver = if (LocalTvLayout.current.television) null else rememberConstraintsSizeResolver()
+    val painter = rememberCatalogImagePainter(url, resolver)
     val state by painter.state.collectAsStateWithLifecycle()
-    Box(modifier.then(if (television) Modifier else resolver).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
+    Box(modifier.then(resolver ?: Modifier).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
         if (url.isBlank() || state is AsyncImagePainter.State.Error) CatalogPlaceholderMark(Modifier.size(18.dp))
         else Image(painter, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }

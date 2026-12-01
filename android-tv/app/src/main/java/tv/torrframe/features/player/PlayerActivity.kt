@@ -108,7 +108,7 @@ class PlayerActivity : TorrFrameActivity() {
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
             ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
                 var fullscreen by rememberSaveable { mutableStateOf(true) }
-                SideEffect {
+                LaunchedEffect(fullscreen) {
                     if (!television) WindowInsetsControllerCompat(window, window.decorView).apply {
                         if (fullscreen) hide(WindowInsetsCompat.Type.systemBars())
                         else show(WindowInsetsCompat.Type.systemBars())
@@ -223,8 +223,9 @@ class PlayerActivity : TorrFrameActivity() {
             player.setMediaItem(MediaItem.Builder().setUri(stream).setMediaId(identity)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(requested.getStringExtra("title")).build()).build(), position)
             player.prepare()
-            if (!pausedInBackground) player.play()
+            if (!pausedInBackground || resumeAfterRecreation) player.play()
             resumeAfterRecreation = false
+            pausedInBackground = false
         }
     }
     override fun onNewIntent(intent: Intent) {
@@ -284,8 +285,7 @@ class PlayerActivity : TorrFrameActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("choosingSubtitle", choosingSubtitle)
         outState.putBoolean("playerResume", controller?.playWhenReady ?: resumeAfterRecreation)
-        outState.putBoolean("pausedInBackground", pausedInBackground ||
-            (!television && controller?.playWhenReady == false))
+        outState.putBoolean("pausedInBackground", !television && (controller?.let { !it.playWhenReady } ?: pausedInBackground))
         capturePosition()
         outState.putString("previousIdentity", previousIdentity)
         outState.putLong("previousPosition", previousPosition ?: 0L)

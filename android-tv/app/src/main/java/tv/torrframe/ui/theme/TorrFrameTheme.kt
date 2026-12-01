@@ -47,7 +47,7 @@ fun tvLayoutFor(widthDp: Int, heightDp: Int): TvLayout {
 internal fun handheldLayoutFor(widthDp: Int, heightDp: Int): TvLayout {
     val compact = widthDp < 600
     val inset = if (compact) 12 else 20
-    val minPosterWidth = if (compact) 104 else 132
+    val minPosterWidth = if (compact) 112 else 132
     val columns = ((widthDp - inset * 2 + 12) / (minPosterWidth + 12)).coerceIn(2, 8)
     return TvLayout(widthDp < 840, heightDp < 500, columns, television = false, compact = compact)
 }
