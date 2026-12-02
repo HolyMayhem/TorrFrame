@@ -371,7 +371,7 @@
     <string name="telemetry_enable">Usage statistics</string>
     <string name="telemetry_accept">Share usage statistics</string>
     <string name="telemetry_decline">Continue without sharing</string>
-    <string name="telemetry_later">You can change your choice in Privacy settings.</string>
+    <string name="telemetry_later">Usage statistics are off by default. You can change your choice in About.</string>
     <string name="telemetry_preview">What gets shared</string>
     <string name="telemetry_preview_hint">Report for this installation. An ID is assigned after consent. Previewing sends no request.</string>
     <string name="telemetry_reset">Reset statistics ID</string>

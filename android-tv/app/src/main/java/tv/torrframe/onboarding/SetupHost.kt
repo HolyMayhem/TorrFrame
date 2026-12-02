@@ -61,7 +61,10 @@ import tv.torrframe.core.server.ServerState
     }
     fun skipSetup() {
         skipped = true
-        graph.scope.launch { graph.telemetry.claimOffer() }
+        graph.scope.launch {
+            graph.telemetry.initialize()
+            if (graph.telemetry.consent.value == TelemetryConsent.Unasked) graph.telemetry.choose(false)
+        }
         graph.setup.finish()
     }
     fun complete() {

@@ -62,7 +62,7 @@ fun serverIndicator(local: Boolean, server: ServerState, connection: ConnectionS
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(7.dp).background(color, CircleShape).testTag("server:indicator:${status.name}"))
-            if (!compact) TvText(label, modifier = motion.contentModifier, style = MaterialTheme.typography.labelLarge, color = Muted)
+            if (!compact) TvText(label, modifier = motion.contentModifier, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), color = Muted)
         }
     }
 }

@@ -6,6 +6,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineHeightStyle
+import tv.torrframe.ui.theme.LocalTvLayout
 import androidx.compose.ui.unit.TextUnit
 import androidx.tv.material3.LocalTextStyle
 
@@ -96,3 +99,8 @@ internal fun localizeServiceFailure(value: String): String {
     androidx.tv.material3.Text(if(translate) localize(text) else text, modifier = modifier, color = color,
         fontSize = fontSize, maxLines = maxLines, overflow = overflow, style = style)
 }
+
+@Composable internal fun TextStyle.centerHandheldAction(): TextStyle =
+    if (LocalTvLayout.current.television) this
+    else copy(textAlign = TextAlign.Center,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))

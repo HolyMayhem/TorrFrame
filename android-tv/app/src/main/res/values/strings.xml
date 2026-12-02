@@ -375,7 +375,7 @@
     <string name="telemetry_enable">Статистика использования</string>
     <string name="telemetry_accept">Разрешить отправку статистики</string>
     <string name="telemetry_decline">Продолжить без статистики</string>
-    <string name="telemetry_later">Выбор можно изменить в настройках конфиденциальности.</string>
+    <string name="telemetry_later">Статистика отключена по умолчанию. Вы можете изменить выбор в разделе «О приложении».</string>
     <string name="telemetry_preview">Какие данные отправляются</string>
     <string name="telemetry_preview_hint">Отчёт для этой установки. Идентификатор появляется после согласия. Предпросмотр не отправляет запрос.</string>
     <string name="telemetry_reset">Сбросить идентификатор статистики</string>

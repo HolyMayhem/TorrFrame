@@ -198,7 +198,7 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                         if (lastStep == SetupStep.Privacy) {
                             TvAction(stringResource(R.string.telemetry_accept), !busy && privacyReady,
                                 modifier = Modifier.testTag("setup:privacy:accept")) { actions.telemetry(true) }
-                            TvAction(stringResource(R.string.telemetry_decline), !busy && privacyReady,
+                            TvAction(stringResource(R.string.telemetry_decline), !busy && privacyReady, primary = true,
                                 modifier = Modifier.focusRequester(primary).testTag("setup:privacy:decline")) { actions.telemetry(false) }
                         } else TvAction(stringResource(when {
                             welcome -> R.string.setup_start

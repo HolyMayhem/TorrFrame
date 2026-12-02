@@ -31,7 +31,7 @@ import tv.torrframe.ui.theme.*
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
         Column(modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            TvText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style, translate = translate)
+            TvText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style.centerHandheldAction(), translate = translate)
             if (underline) Box(Modifier.width(30.dp).height(2.dp)
                 .background(if (selected) AccentText else Color.Transparent, RoundedCornerShape(1.dp)))
         }

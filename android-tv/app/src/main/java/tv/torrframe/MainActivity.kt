@@ -248,9 +248,10 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().testTag("app:screen").background(Background).padding(horizontal = layout.screenInset)
-        .padding(top = if (layout.television) 16.dp else 4.dp,
+        .padding(top = if (layout.television) 16.dp else 8.dp,
             bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(48.dp).testTag("app:header")
+        val headerInset = if (layout.television) 0.dp else 8.dp
+        Box(Modifier.fillMaxWidth().padding(horizontal = headerInset).height(48.dp).testTag("app:header")
             .focusProperties { down = screenFocus }.focusGroup()) {
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterStart).testTag("app:brand"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

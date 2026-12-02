@@ -67,7 +67,7 @@ import tv.torrframe.core.models.LibraryItem
         Row(modifier = motion.contentModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Image(painterResource(it), contentDescription = null,
                 colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(18.dp).testTag("action:icon")) }
-            TvText(label, style = MaterialTheme.typography.labelLarge, translate = translate)
+            TvText(label, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), translate = translate)
         }
     }
 }
@@ -104,7 +104,7 @@ import tv.torrframe.core.models.LibraryItem
         interactionSource = motion.interactions, colors = motion.colors, border = motion.border,
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
         Box(if (centered) Modifier.fillMaxWidth() else Modifier, contentAlignment = Alignment.Center) {
-            TvText(displayLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+            TvText(displayLabel, style = MaterialTheme.typography.titleMedium.centerHandheldAction(), maxLines = 1,
                 modifier = motion.contentModifier)
         }
     }

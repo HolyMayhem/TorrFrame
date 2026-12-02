@@ -3,7 +3,7 @@ package tv.torrframe.features.settings
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -80,13 +80,6 @@ enum class SettingsCategory(val title: Int) {
     val inputMode = LocalInputModeManager.current
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val layout = LocalTvLayout.current
-    val targetWidth = when {
-        layout.television -> if (category == null) .25f else .5f
-        layout.compact -> 1f
-        category == null -> .52f
-        else -> .76f
-    }
-    val drawerWidth by animateFloatAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
     fun close() { visible.targetState = false }
     fun back() {
         if (engineOpen) { engineOpen = false; restoreEngineFocus = true }
@@ -105,12 +98,19 @@ enum class SettingsCategory(val title: Int) {
                 val window = (LocalView.current.parent as DialogWindowProvider).window
                 SideEffect { window.setDimAmount(0f) }
                 BackHandler(onBack = ::back)
-                Box(Modifier.fillMaxSize().testTag("settings:overlay")) {
+                BoxWithConstraints(Modifier.fillMaxSize().testTag("settings:overlay")) {
+                    val targetWidth = when {
+                        layout.television -> maxWidth * if (category == null) .25f else .5f
+                        layout.compact -> maxWidth
+                        category == null -> (maxWidth * .30f).coerceIn(300.dp, 400.dp)
+                        else -> (maxWidth * .34f).coerceIn(360.dp, 480.dp)
+                    }.coerceAtMost(maxWidth)
+                    val drawerWidth by animateDpAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f))
                         .pointerInput(Unit) { detectTapGestures { close() } })
                     AnimatedVisibility(visibleState = visible, modifier = Modifier.align(Alignment.CenterEnd),
                         enter = slideInHorizontally(tween(motionDuration)) { it }, exit = slideOutHorizontally(tween(if (LocalAnimationsEnabled.current) 200 else 0)) { it }) {
-                        Column(Modifier.fillMaxHeight().fillMaxWidth(drawerWidth).testTag("settings:drawer")
+                        Column(Modifier.fillMaxHeight().width(drawerWidth).testTag("settings:drawer")
                             .onFocusChanged { panelHasFocus = it.hasFocus }.focusGroup()
                             .background(Background).border(1.dp, Outline).padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {

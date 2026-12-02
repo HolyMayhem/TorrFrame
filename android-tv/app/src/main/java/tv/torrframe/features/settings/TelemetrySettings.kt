@@ -90,9 +90,10 @@ import tv.torrframe.ui.theme.Muted
     UiDialog(onDismissRequest = dismiss) {
         SettingsGroup(stringResource(R.string.telemetry_privacy)) {
             TvText(stringResource(R.string.telemetry_description), color = Muted)
+            TvText(stringResource(R.string.telemetry_later), color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvAction(stringResource(R.string.telemetry_accept), modifier = Modifier.testTag("telemetry:offer:accept")) { choose(true) }
-                TvAction(stringResource(R.string.telemetry_decline),
+                TvAction(stringResource(R.string.telemetry_decline), primary = true,
                     modifier = Modifier.focusRequester(decline).testTag("telemetry:offer:decline")) { choose(false) }
             }
         }
