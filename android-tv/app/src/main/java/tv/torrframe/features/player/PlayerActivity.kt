@@ -284,8 +284,9 @@ class PlayerActivity : TorrFrameActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("choosingSubtitle", choosingSubtitle)
-        outState.putBoolean("playerResume", controller?.playWhenReady ?: resumeAfterRecreation)
-        outState.putBoolean("pausedInBackground", !television && (controller?.let { !it.playWhenReady } ?: pausedInBackground))
+        val continuePlaying = controller?.let(::shouldResumePlayback)
+        outState.putBoolean("playerResume", continuePlaying ?: resumeAfterRecreation)
+        outState.putBoolean("pausedInBackground", !television && (continuePlaying?.not() ?: pausedInBackground))
         capturePosition()
         outState.putString("previousIdentity", previousIdentity)
         outState.putLong("previousPosition", previousPosition ?: 0L)
@@ -295,6 +296,9 @@ class PlayerActivity : TorrFrameActivity() {
         super.onResume()
         if (television && ::frameRate.isInitialized) frameRate.update(graph.settings.state.value.builtInPlayer.matchFrameRate, presentation.state.value.frameRate)
     }
+    private fun shouldResumePlayback(player: Player): Boolean =
+        player.playWhenReady && (television || player.playbackState != Player.STATE_ENDED)
+
     private fun capturePosition() {
         controller?.let { player ->
             player.currentMediaItem?.mediaId?.let {
@@ -307,7 +311,7 @@ class PlayerActivity : TorrFrameActivity() {
     override fun onStop() {
         mediaJob?.cancel()
         if (!television) capturePosition()
-        if (isChangingConfigurations) resumeAfterRecreation = controller?.playWhenReady == true
+        if (isChangingConfigurations) resumeAfterRecreation = controller?.let(::shouldResumePlayback) == true
         graph.playback.hostVisibility(playbackHost, false)
         if (!isChangingConfigurations && graph.playback.ownsHost(playbackHost)) {
             if (choosingSubtitle) graph.playback.pauseInternal()
