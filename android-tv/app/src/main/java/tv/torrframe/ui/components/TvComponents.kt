@@ -59,11 +59,10 @@ import tv.torrframe.core.models.LibraryItem
         content = if(destructive) Color.White else if(primary) OnAccent else TextPrimary,
         outline = if(destructive) Color(0xffdc4657) else if(primary || selected) Accent.copy(alpha = .6f) else Outline, shape = shape,
         focusedContainer = if(destructive) Color(0xffd93246) else Accent, focusedContent = if(destructive) Color.White else OnAccent)
-    Button(onClick = { motion.activate(); action() }, enabled = enabled, modifier = modifier.heightIn(min = TvDimensions.actionHeight).then(motion.modifier).then(motion.pointerClick(enabled, action = action)),
-        shape = ButtonDefaults.shape(shape),
-        interactionSource = motion.interactions, colors = motion.colors, border = motion.border,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+    motion.LabeledButton(onClick = { motion.activate(); action() }, enabled = enabled,
+        modifier = modifier.heightIn(min = TvDimensions.actionHeight).then(motion.modifier)
+            .then(motion.pointerClick(enabled, action = action)),
+        shape = shape, padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         Row(modifier = motion.contentModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Image(painterResource(it), contentDescription = null,
                 colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(18.dp).testTag("action:icon")) }
@@ -97,12 +96,12 @@ import tv.torrframe.core.models.LibraryItem
     val motion = rememberTvButtonMotion(shape = shape, container = Surface,
         content = if (isSelected) AccentText else Muted, outline = if (isSelected) AccentText else Outline,
         focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = TextPrimary.copy(alpha = .8f))
-    Button(onClick = { motion.activate(); action() }, onLongClick = onLongClick?.let { { motion.activate(); it() } }, modifier = modifier.height(TvDimensions.actionHeight)
-        .then(motion.modifier).then(motion.pointerClick(onLongClick = onLongClick, action = action))
-        .testTag("nav:$label").semantics { selected = isSelected },
-        shape = ButtonDefaults.shape(shape), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-        interactionSource = motion.interactions, colors = motion.colors, border = motion.border,
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+    motion.LabeledButton(onClick = { motion.activate(); action() },
+        onLongClick = onLongClick?.let { { motion.activate(); it() } },
+        modifier = modifier.height(TvDimensions.actionHeight)
+            .then(motion.modifier).then(motion.pointerClick(onLongClick = onLongClick, action = action))
+            .testTag("nav:$label").semantics { selected = isSelected },
+        shape = shape, padding = PaddingValues(horizontal = 16.dp)) {
         Box(if (centered) Modifier.fillMaxWidth() else Modifier, contentAlignment = Alignment.Center) {
             TvText(displayLabel, style = MaterialTheme.typography.titleMedium.centerHandheldAction(), maxLines = 1,
                 modifier = motion.contentModifier)

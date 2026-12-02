@@ -7,6 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
@@ -17,7 +21,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import tv.torrframe.core.device.LocalDeviceProfile
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
@@ -26,19 +34,58 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
+import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonBorder
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.ButtonColors
 import androidx.tv.material3.ButtonDefaults
 import tv.torrframe.ui.theme.*
 
 internal data class TvButtonMotion(
     val interactions: MutableInteractionSource,
-    val colors: ButtonColors,
-    val border: ButtonBorder,
+    private val background: Color,
+    private val foreground: Color,
+    private val outline: Border,
     val modifier: Modifier,
     val contentModifier: Modifier,
     val activate: () -> Unit,
-)
+) {
+    val colors: ButtonColors
+        @Composable get() = ButtonDefaults.colors(containerColor = background, contentColor = foreground,
+            focusedContainerColor = background, focusedContentColor = foreground,
+            pressedContainerColor = background, pressedContentColor = foreground,
+            disabledContainerColor = background, disabledContentColor = foreground)
+
+    val border: ButtonBorder
+        @Composable get() = ButtonDefaults.border(border = outline, focusedBorder = outline, pressedBorder = outline,
+            disabledBorder = outline, focusedDisabledBorder = outline)
+
+    @Composable
+    fun LabeledButton(onClick: () -> Unit, modifier: Modifier, shape: Shape, padding: PaddingValues,
+        enabled: Boolean = true, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+        if (LocalTvLayout.current.television) {
+            Button(onClick = onClick, modifier = modifier, onLongClick = onLongClick, enabled = enabled,
+                shape = ButtonDefaults.shape(shape), contentPadding = padding,
+                interactionSource = interactions, colors = colors, border = border,
+                scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) { content() }
+        } else {
+            Surface(onClick = onClick, onLongClick = onLongClick, enabled = enabled, interactionSource = interactions,
+                modifier = modifier.defaultMinSize(minWidth = 58.dp, minHeight = TvDimensions.actionHeight)
+                    .semantics { role = Role.Button },
+                shape = ClickableSurfaceDefaults.shape(shape),
+                colors = ClickableSurfaceDefaults.colors(containerColor = background, contentColor = foreground,
+                    focusedContainerColor = background, focusedContentColor = foreground,
+                    pressedContainerColor = background, pressedContentColor = foreground,
+                    disabledContainerColor = background, disabledContentColor = foreground),
+                border = ClickableSurfaceDefaults.border(border = outline, focusedBorder = outline, pressedBorder = outline,
+                    disabledBorder = outline, focusedDisabledBorder = outline),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+                Box(Modifier.align(Alignment.Center).padding(padding), contentAlignment = Alignment.Center) { content() }
+            }
+        }
+    }
+}
 
 /** Shared visual feedback; TV Material still owns focus, clicks and press cancellation. */
 @Composable internal fun rememberTvButtonMotion(
@@ -85,13 +132,7 @@ internal data class TvButtonMotion(
         tween(duration), label = "buttonOutlineWidth")
     val border = Border(BorderStroke(borderWidth, borderColor), shape = shape)
     // Every Material interaction state uses the same interpolated values, avoiding color jumps.
-    return TvButtonMotion(interactions,
-        ButtonDefaults.colors(containerColor = background, contentColor = foreground,
-            focusedContainerColor = background, focusedContentColor = foreground,
-            pressedContainerColor = background, pressedContentColor = foreground,
-            disabledContainerColor = background, disabledContentColor = foreground),
-        ButtonDefaults.border(border = border, focusedBorder = border, pressedBorder = border,
-            disabledBorder = border, focusedDisabledBorder = border),
+    return TvButtonMotion(interactions, background, foreground, border,
         Modifier.onFocusChanged { focused = it.isFocused }.graphicsLayer { scaleX = pressScale; scaleY = pressScale },
         Modifier.graphicsLayer { scaleX = contentScale; scaleY = contentScale },
         { if (enabled) { sounds?.play(sound); if (animations) clickSerial++ } })

@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.*
+import androidx.tv.material3.MaterialTheme
 import tv.torrframe.ui.theme.*
 
 /** Low-noise navigation/actions. Selection and actual remote focus have distinct treatments. */
@@ -23,12 +23,10 @@ import tv.torrframe.ui.theme.*
     val motion = rememberTvButtonMotion(enabled, container = if (filled) Surface else Color.Transparent,
         content = if (selected) AccentText else Muted, outline = Color.Transparent, shape = shape,
         focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = TextPrimary.copy(alpha = .8f))
-    Button(onClick = { motion.activate(); action() }, enabled = enabled,
+    motion.LabeledButton(onClick = { motion.activate(); action() }, enabled = enabled,
         modifier = modifier.heightIn(min = TvDimensions.actionHeight).then(motion.modifier)
             .then(motion.pointerClick(enabled, action = action)),
-        shape = ButtonDefaults.shape(shape), colors = motion.colors, border = motion.border,
-        interactionSource = motion.interactions, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+        shape = shape, padding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
         Column(modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TvText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style.centerHandheldAction(), translate = translate)

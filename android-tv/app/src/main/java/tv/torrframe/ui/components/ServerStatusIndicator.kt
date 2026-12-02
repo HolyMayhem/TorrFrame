@@ -12,8 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import tv.torrframe.R
 import tv.torrframe.core.server.*
@@ -52,14 +50,10 @@ fun serverIndicator(local: Boolean, server: ServerState, connection: ConnectionS
         ServerIndicator.Error -> R.string.server_connection_error
         ServerIndicator.Busy -> if (server == ServerState.Stopping && local) R.string.server_process_stopping else R.string.server_connecting
     })
-    Button(onClick = { motion.activate(); open() }, modifier = motion.modifier.then(motion.pointerClick(action = open))
+    motion.LabeledButton(onClick = { motion.activate(); open() }, modifier = motion.modifier.then(motion.pointerClick(action = open))
         .height(TvDimensions.actionHeight).then(if (compact) Modifier.width(TvDimensions.actionHeight) else Modifier)
         .testTag("server:indicator").semantics { contentDescription = label },
-        shape = ButtonDefaults.shape(CircleShape),
-        interactionSource = motion.interactions, colors = motion.colors,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        border = motion.border,
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+        shape = CircleShape, padding = PaddingValues(horizontal = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(7.dp).background(color, CircleShape).testTag("server:indicator:${status.name}"))
             if (!compact) TvText(label, modifier = motion.contentModifier, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), color = Muted)
