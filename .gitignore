@@ -2,6 +2,8 @@
 .gradle/
 **/.gradle/
 **/build/
+**/.cxx/
+**/.externalNativeBuild/
 **/local.properties
 .idea/
 .DS_Store
