@@ -35,6 +35,7 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
     private data class FilesKey(val target: Target, val hash: String)
     private val syncing = Mutex()
     private val syncRequests = mutableMapOf<Target, Request<Unit>>()
+    private val filesLock = Mutex()
     private val fileRequests = mutableMapOf<FilesKey, Request<List<TorrentFile>>>()
     private val fileSlots = Semaphore(3)
     private fun target() = Target(address, server.connectionGeneration.value)
@@ -115,17 +116,19 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
         val request = serverOperations.withLock {
             checkTarget(expected)
             check(store.isBound(expectedAddress, hash)) { "Torrent is no longer in the library." }
-            fileRequests[key]?.takeUnless { it.task.isCompleted }?.also { it.users++ }
-                ?: run {
-                    check(fileRequests.size < 32) { "Too many pending torrent requests." }
-                    Request(scope.async(start = CoroutineStart.LAZY) { loadFiles(key) }).also { fileRequests[key] = it }
-                }
+            filesLock.withLock {
+                fileRequests[key]?.takeUnless { it.task.isCompleted }?.also { it.users++ }
+                    ?: run {
+                        check(fileRequests.size < 32) { "Too many pending torrent requests." }
+                        Request(scope.async(start = CoroutineStart.LAZY) { loadFiles(key) }).also { fileRequests[key] = it }
+                    }
+            }
         }
         try {
             return request.task.await()
         } finally {
             withContext(NonCancellable) {
-                serverOperations.withLock {
+                filesLock.withLock {
                     if (--request.users == 0) {
                         if (fileRequests[key] === request) fileRequests.remove(key)
                         request.task.cancel()
@@ -152,7 +155,7 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
         }
         val torrent = try {
             select {
-                changed.onAwait { checkTarget(target); error("The TorrServer connection changed.") }
+                changed.onAwait { error("The TorrServer connection changed. Open the file again.") }
                 poll.onAwait { it }
             }
         } finally {
@@ -168,7 +171,7 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
         }
     }
 
-    private fun invalidateFiles(target: String, matches: (String) -> Boolean) {
+    private suspend fun invalidateFiles(target: String, matches: (String) -> Boolean) = filesLock.withLock {
         val iterator = fileRequests.iterator()
         while (iterator.hasNext()) {
             val (key, request) = iterator.next()
