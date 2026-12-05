@@ -146,8 +146,10 @@ import tv.torrframe.ui.theme.*
                     }, horizontalArrangement = Arrangement.spacedBy(if (television) 10.dp else 6.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         TvAction(stringResource(R.string.player_seek_back), enabled = state.seekable, modifier = Modifier.testTag("player:rewind")) { controller.seekBy(-10_000); activity++ }
-                        TvAction(stringResource(if (state.playWhenReady) R.string.player_pause else R.string.player_play), enabled = state.connected,
-                            primary = true, modifier = Modifier.width(if (television) 140.dp else 110.dp).focusRequester(playFocus).testTag("player:play")) { controller.toggle(); activity++ }
+                        TvAction(stringResource(if (state.playWhenReady && !state.ended) R.string.player_pause else R.string.player_play), enabled = state.connected,
+                            primary = true, singleLine = true,
+                            modifier = Modifier.widthIn(min = if (television) 140.dp else 110.dp)
+                                .focusRequester(playFocus).testTag("player:play")) { controller.toggle(); activity++ }
                         TvAction(stringResource(R.string.player_seek_forward), enabled = state.seekable, modifier = Modifier.testTag("player:forward")) { controller.seekBy(10_000); activity++ }
                         if (television) Spacer(Modifier.weight(1f))
                         TvAction(stringResource(R.string.player_audio), modifier = Modifier.focusRequester(audioFocus).testTag("player:audio")) { showMenu(PlayerPanel.Audio) }

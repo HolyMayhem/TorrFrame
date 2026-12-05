@@ -3,6 +3,22 @@ import type { Actions } from "../actions";
 import type { Settings, SearchOptions, PlayerPreferences } from "../types";
 import { Panel, Toggle, Button } from "./Ui";
 import { t } from "../i18n";
+
+export function RussianReleasePriority({ checked, onChange }: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <>
+      <Toggle label={t("Русские раздачи выше", "Russian releases first")} checked={checked} onChange={onChange} />
+      <p className="muted">{t(
+        "Действует в TorrentSearch и Jackett. Сначала раздачи с указанной русской озвучкой, затем с русскими субтитрами.",
+        "Applies to TorrentSearch and Jackett. Russian audio comes first, then Russian subtitles when indicated.",
+      )}</p>
+    </>
+  );
+}
+
 export function AdditionalSettings({
   category,
   draft,
@@ -257,6 +273,7 @@ export function AdditionalSettings({
         />
       </Panel>}
       {category === "search" && <Panel title={t("Источники и фильтры", "Sources and filters")}>
+        <RussianReleasePriority checked={s.preferRussian ?? true} onChange={(value) => search("preferRussian", value)} />
         <div className="button-row">
           <Button onClick={() => search("sources", null)}>
             {t("Все источники", "All sources")}
@@ -392,6 +409,7 @@ export function AdditionalSettings({
               hideZero: false,
               timeout: 18000,
               titleMode: "Both",
+              preferRussian: true,
             })
           }
         >

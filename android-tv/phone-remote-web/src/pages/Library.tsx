@@ -41,7 +41,7 @@ export function Library({
         </Button>
         <Button kind="danger" disabled={disabled || !state.library.length} onClick={() => void actions.confirm(
           t("Очистить медиатеку?", "Clear the library?"),
-          t("Все раздачи на TorrServe и их история просмотра будут удалены. Избранное и «Смотреть позже» сохранятся.", "All torrents on TorrServe and their playback history will be removed. Favorites and Watch later will be kept.")
+          t("Раздачи на подключённом TorrServe будут удалены. История просмотра, избранное и «Смотреть позже» сохранятся.", "Torrents on the connected TorrServe will be removed. Playback history, Favorites and Watch later will be kept.")
         ).then(ok => { if (ok) return run("library.clear", { confirmed: true }); })}>
           <Icon name="trash" size={18} />{t("Очистить", "Clear")}
         </Button>

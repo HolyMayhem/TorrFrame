@@ -19,10 +19,21 @@ import java.util.Locale
 
 @Composable private fun text(en:String,ru:String)=if(LocalUiLanguage.current=="ru")ru else en
 
+@Composable internal fun RussianReleasePriority(enabled: Boolean, change: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvToggle(text("Russian releases first", "Русские раздачи выше"), enabled, Modifier.testTag("ts:prefer-russian"), change)
+        TvText(text("Applies to TorrentSearch and Jackett. Russian audio comes first, then Russian subtitles when indicated.",
+            "Действует в TorrentSearch и Jackett. Сначала раздачи с указанной русской озвучкой, затем с русскими субтитрами."), color = Muted)
+    }
+}
+
 internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, providers:List<Pair<String,String>>,
     change:((TorrentSearchOptions)->TorrentSearchOptions)->Unit) {
     item("ts:hint") { TvText(text("Saved automatically. Applied when starting or repeating a search.",
         "Сохраняется автоматически. Применяется при запуске или повторе поиска."),color=Muted) }
+    item("ts:prefer-russian") {
+        RussianReleasePriority(s.preferRussian) { enabled -> change { it.copy(preferRussian = enabled) } }
+    }
     item("ts:sources") {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             TvText(text("Sources","Источники"),style=MaterialTheme.typography.titleLarge)
@@ -77,8 +88,8 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
     item("ts:zero") {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             TvToggle(text("Hide torrents with zero seeds","Скрывать раздачи с 0 сидов"),s.hideZeroSeeds,Modifier.testTag("ts:zero")) { value ->change { it.copy(hideZeroSeeds=value) } }
-            TvText(text("Unknown seeds stay last; a positive minimum excludes unknown counts. Active size/quality filters exclude unknown values.",
-                "Неизвестные сиды идут в конце; минимум больше 0 скрывает неизвестное число. При фильтре размера или качества раздачи без этих данных исключаются."),color=Muted)
+            TvText(text("Within the same priority, unknown seed counts sort last. A positive minimum excludes unknown counts. Active size/quality filters exclude unknown values.",
+                "При одинаковом приоритете раздачи с неизвестным числом сидов идут в конце. Минимум больше 0 скрывает такие раздачи. При фильтре размера или качества раздачи без этих данных исключаются."),color=Muted)
         }
     }
     item("ts:timeout") {

@@ -64,6 +64,7 @@ enum class SettingsCategory(val title: Int) {
     onSetup: () -> Unit = vm::restartSetup,
     phoneRemote: @Composable () -> Unit = {}, updates: @Composable () -> Unit) {
     val developerEnabled by vm.developer.accessible.collectAsState()
+    val credentialRecovery by vm.credentialRecovery.collectAsState()
     val categories = remember(developerEnabled) { SettingsCategory.entries.filter { it != SettingsCategory.Developer || developerEnabled } }
     var category by rememberSaveable { mutableStateOf(initialCategory) }
     var engineOpen by rememberSaveable { mutableStateOf(false) }
@@ -148,17 +149,28 @@ enum class SettingsCategory(val title: Int) {
                                                     TorrServerConnectionPanel(torrState, connection, server, torrVm, engineFocus) { engineOpen = true }
                                                 }
                                             }
-                                            SettingsCategory.Search -> item {
-                                                SettingsGroup(stringResource(category!!.title)) {
+                                            SettingsCategory.Search -> {
+                                                item { SettingsGroup(stringResource(category!!.title)) {
+                                                    if ("jackettKey" in credentialRecovery) Message(stringResource(R.string.settings_jackett_key_recover))
                                                     TvToggle(stringResource(R.string.settings_use_jackett), s.jackettEnabled, Modifier.testTag("jackett:enabled")) { enabled -> vm.edit { it.copy(jackettEnabled = enabled) } }
                                                     EditField(stringResource(R.string.settings_jackett_url), s.jackettUrl, keyboardType = KeyboardType.Uri, russian = true) { value -> vm.edit { it.copy(jackettUrl = value) } }
                                                     EditField(stringResource(R.string.settings_jackett_key), s.jackettKey, secret = true, russian = true) { value -> vm.edit { it.copy(jackettKey = value) } }
                                                     Text(stringResource(state.connection), color = Muted)
                                                     TvAction(stringResource(R.string.settings_test_connection), enabled = s.jackettEnabled, action = vm::test)
+                                                } }
+                                                item("jackett:prefer-russian") {
+                                                    RussianReleasePriority(s.torrentSearch.preferRussian) { enabled ->
+                                                        vm.torrentSearch { it.copy(preferRussian = enabled) }
+                                                    }
                                                 }
                                             }
                                             SettingsCategory.TorrentSearch -> torrentSearchSettingsItems(s.torrentSearch, vm.torrentProviders, vm::torrentSearch)
-                                            SettingsCategory.Catalog -> item { CatalogNetworkSettingsPanel(s.catalogNetwork, vm::catalogNetwork) }
+                                            SettingsCategory.Catalog -> {
+                                                if ("cubToken" in credentialRecovery) item {
+                                                    Message(stringResource(R.string.settings_cub_token_recover))
+                                                }
+                                                item { CatalogNetworkSettingsPanel(s.catalogNetwork, vm::catalogNetwork) }
+                                            }
                                             SettingsCategory.Metadata -> item {
                                                 SettingsGroup(stringResource(category!!.title)) {
                                                     Text(stringResource(R.string.settings_metadata_priority), color = Muted)

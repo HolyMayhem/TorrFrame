@@ -269,8 +269,11 @@ export function useRemote() {
           void check();
         });
         // Read back the application-owned snapshot after persistence, including missed events.
-        if (syncing) await refresh();
         synced = true;
+        if (syncing) {
+          try { await refresh(); }
+          catch { socket.current?.close(); }
+        }
         return result;
       } finally { if (syncing) finishSync(synced); }
     },

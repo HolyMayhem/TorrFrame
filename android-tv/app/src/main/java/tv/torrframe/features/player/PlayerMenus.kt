@@ -75,6 +75,9 @@ internal fun AudioDecoder.title() = if (this == AudioDecoder.Device) R.string.pl
                         TvAction("${stringResource(R.string.player_speed)} · ${preferences.speed}×", modifier = Modifier.fillMaxWidth().focusRequester(first).testTag("player:speed")) { open(PlayerPanel.Speed) }
                         TvAction("${stringResource(R.string.player_aspect)} · ${stringResource(preferences.aspect.title())}", modifier = Modifier.fillMaxWidth().testTag("player:aspect")) { open(PlayerPanel.Aspect) }
                         TvAction(stringResource(R.string.player_decoder), modifier = Modifier.fillMaxWidth().testTag("player:decoder")) { open(PlayerPanel.Decoder) }
+                        if (state.compatibility) TvText(stringResource(R.string.player_libvlc_active), color = Muted)
+                        else TvAction(stringResource(R.string.player_use_libvlc), modifier = Modifier.fillMaxWidth()
+                            .testTag("player:compatibility")) { controller.useCompatibility(); back() }
                         PlayerEngineOptions(preferences, change)
                         if (state.videoInfo.isNotBlank()) {
                             TvText(stringResource(R.string.player_video_info), color = Muted)

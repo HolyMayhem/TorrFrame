@@ -14,7 +14,8 @@ import kotlinx.coroutines.withContext
 class TorrServerApi(private val http: Http, private val onInteraction: (String) -> Unit = {},
     private val address: () -> String) {
     private fun url(path: String) = ServerAddress.endpoint(address(), path)
-    fun at(address: String) = TorrServerApi(http) { address }
+    fun at(address: String, recordInteractions: Boolean = false) =
+        TorrServerApi(http, onInteraction = { endpoint -> if (recordInteractions) onInteraction(endpoint) }) { address }
     private suspend fun <T> interact(action: String, hash: String? = null, extra: JSONObject? = null, parse: (ByteArray) -> T): T {
         val target = address()
         return parse(command(target, action, hash, extra)).also { onInteraction(target) }

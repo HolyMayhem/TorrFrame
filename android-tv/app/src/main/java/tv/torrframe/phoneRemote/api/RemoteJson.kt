@@ -34,6 +34,7 @@ object RemoteJson {
             .put("files", JSONArray(item.files.filter { it.isVideo }.map { it.json() }))
     })
     fun playback(value: PlaybackSnapshot) = JSONObject().put("active", value.active).put("identity", value.identity)
+        .put("stopping", value.stopping)
         .put("title", value.title).put("playing", value.playing).put("playWhenReady", value.playWhenReady).put("ended", value.ended).put("seekable", value.seekable).put("buffering", value.buffering)
         .put("position", value.position).put("duration", value.duration).put("error", value.error)
         .put("tracks", JSONArray(value.tracks.map { JSONObject().put("id", it.id).put("type", it.type).put("label", it.label).put("selected", it.selected) }))

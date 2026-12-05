@@ -105,6 +105,7 @@ class PlayerActivity : TorrFrameActivity() {
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
             val state by presentation.state.collectAsStateWithLifecycle()
+            val compatibility by graph.playback.compatibilityPlayer.collectAsStateWithLifecycle()
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
             ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
                 var fullscreen by rememberSaveable { mutableStateOf(true) }
@@ -119,11 +120,17 @@ class PlayerActivity : TorrFrameActivity() {
                 AppLanguage(settings.uiLanguage) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
-                            PlayerScreen(state, settings.builtInPlayer, presentation, ::change,
-                                close = { graph.playback.stopHost(playbackHost); finish() }, file = ::openSubtitleFile,
+                            PlayerScreen(state.copy(compatibility = compatibility != null), settings.builtInPlayer, presentation, ::change,
+                                close = { graph.playback.stopHost(playbackHost) }, file = ::openSubtitleFile,
                                 url = { subtitleUrl = true }, fullscreen = fullscreen, toggleFullscreen = { fullscreen = !fullscreen },
                                 adjustBrightness = { delta -> changeBrightness(delta) }) {
-                                AndroidView(factory = { context -> android.widget.FrameLayout(context).apply {
+                                val vlc = compatibility
+                                if (vlc != null) AndroidView(
+                                    factory = { org.videolan.libvlc.util.VLCVideoLayout(it).apply { isFocusable = false } },
+                                    modifier = Modifier.fillMaxSize(),
+                                    update = { vlc.attachView(it); vlc.setAspect(settings.builtInPlayer.aspect) },
+                                    onRelease = { vlc.detachView(it) },
+                                ) else AndroidView(factory = { context -> android.widget.FrameLayout(context).apply {
                                     val playerView = PlayerView(context).apply {
                                         useController = false
                                         descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -148,6 +155,10 @@ class PlayerActivity : TorrFrameActivity() {
                                         }
                                     }
                                     applySubtitles(settings.builtInPlayer)
+                                }, onRelease = {
+                                    video?.player = null
+                                    video = null
+                                    subtitles = null
                                 })
                             }
                         }
@@ -217,7 +228,7 @@ class PlayerActivity : TorrFrameActivity() {
         mediaJob = lifecycleScope.launch {
             val parts = identity.split(':')
             val position = previousPosition.takeIf { previousIdentity == identity } ?: if (graph.settings.state.value.resume && parts.size == 2 && parts[1].toIntOrNull() != null)
-                graph.store.progress(parts[0], parts[1].toInt()) else 0
+                graph.store.resumePosition(parts[0], parts[1].toInt()) else 0
             ensureActive()
             if (!canStartMedia() || controller !== player) return@launch
             player.setMediaItem(MediaItem.Builder().setUri(stream).setMediaId(identity)

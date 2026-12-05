@@ -13,7 +13,8 @@ data class PlaybackTrack(val id: String, val type: String, val label: String, va
 data class PlaybackSnapshot(val active: Boolean = false, val identity: String = "", val title: String = "",
     val playing: Boolean = false, val buffering: Boolean = false, val position: Long = 0, val duration: Long = 0,
     val tracks: List<PlaybackTrack> = emptyList(), val error: Boolean = false,
-    val playWhenReady: Boolean = false, val ended: Boolean = false, val seekable: Boolean = false)
+    val playWhenReady: Boolean = false, val ended: Boolean = false, val seekable: Boolean = false,
+    val stopping: Boolean = false)
 
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackCoordinator(private val context: Context, private val settings: () -> tv.torrframe.core.storage.Settings,
@@ -24,6 +25,10 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
     val state = mutable.asStateFlow()
     private val host = MutableStateFlow<Any?>(null)
     val activeHost = host.asStateFlow()
+    private val compatibility = MutableStateFlow<VlcPlaybackPlayer?>(null)
+    internal val compatibilityPlayer = compatibility.asStateFlow()
+    private var serviceStop: CompletableDeferred<Unit>? = null
+    private val lifecycleScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var hostVisible = false
     val hasVisibleHost get() = host.value != null && hostVisible
     fun ownsHost(owner: Any) = host.value === owner
@@ -40,14 +45,23 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
         this.player?.takeIf { it !== player }?.let { previous ->
             this.checkpoint?.invoke(); previous.removeListener(listener); previous.pause(); previous.stop(); previous.clearMediaItems()
         }
-        this.player = player; this.checkpoint = checkpoint; player.addListener(listener); refresh()
+        this.player = player; this.checkpoint = checkpoint
+        compatibility.value = player as? VlcPlaybackPlayer
+        player.addListener(listener); refresh()
     }
     fun detach(source: Player) {
         if (player !== source) return
-        source.removeListener(listener); player = null; checkpoint = null; mutable.value = PlaybackSnapshot()
+        source.removeListener(listener); player = null; checkpoint = null
+        compatibility.value = null
+    }
+    fun serviceStopped() {
+        mutable.value = PlaybackSnapshot()
+        serviceStop?.complete(Unit)
+        serviceStop = null
     }
     fun refresh() {
         val p = player ?: return
+        if (serviceStop != null) return
         val tracks = p.playbackTracks()
         mutable.value = PlaybackSnapshot(p.currentMediaItem != null, p.currentMediaItem?.mediaId.orEmpty(),
             p.mediaMetadata.title?.toString().orEmpty(), p.isPlaying, p.playbackState == Player.STATE_BUFFERING,
@@ -59,7 +73,10 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
         when (type) {
             "play" -> { if (!hasVisibleHost) throw ApplicationActionFailure(R.string.phone_open_tv); if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); p.play() }
             "pause" -> p.pause()
-            "stop" -> stopInternal()
+            "stop" -> {
+                stopInternal()
+                serviceStop?.let { withTimeout(10_000) { it.await() } }
+            }
             "seek" -> { require(p.isCurrentMediaItemSeekable && position != null && position >= 0); p.seekTo(position.coerceAtMost(p.duration.coerceAtLeast(0))) }
             "track" -> p.selectPlaybackTrack(track)
             else -> error("Unknown playback command")
@@ -67,6 +84,7 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
         refresh()
     }
     suspend fun open(stream: String, identity: String, title: String) = withContext(Dispatchers.Main.immediate) {
+        serviceStop?.let { withTimeout(10_000) { it.await() } }
         if (!visible()) throw ApplicationActionFailure(R.string.phone_open_tv)
         val activity = if (settings().playerMode == PlayerMode.Internal) PlayerActivity::class.java else PlayerChoiceActivity::class.java
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or if (activity == PlayerActivity::class.java)
@@ -75,10 +93,24 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
             .putExtra("stream", stream).putExtra("identity", identity).putExtra("title", title))
     }
     fun stopInternal() {
+        if (serviceStop != null) return
+        val playback = player
+        if (playback != null) {
+            serviceStop = CompletableDeferred()
+            mutable.value = mutable.value.copy(stopping = true)
+        }
         hostVisible = false
-        host.value = null
         checkpoint?.invoke()
-        player?.pause(); player?.stop(); player?.clearMediaItems()
-        context.stopService(Intent(context, PlaybackService::class.java))
+        playback?.pause()
+        playback?.stop()
+        lifecycleScope.launch {
+            try {
+                if (playback is VlcPlaybackPlayer) playback.awaitNativeStop()
+                else playback?.clearMediaItems()
+            } finally {
+                host.value = null
+                context.stopService(Intent(context, PlaybackService::class.java))
+            }
+        }
     }
 }

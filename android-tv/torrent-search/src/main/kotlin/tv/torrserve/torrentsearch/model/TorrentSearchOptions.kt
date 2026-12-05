@@ -9,7 +9,8 @@ data class TorrentSearchOptions(
     val resolutions: Set<String> = emptySet(), val formats: Set<String> = emptySet(),
     val minBytes: Long = 0, val maxBytes: Long = 0,
     val minSeeds: Long = 0, val hideZeroSeeds: Boolean = false,
-    val sourceTimeoutMs: Long = 18_000, val titleMode: SearchTitleMode = SearchTitleMode.Both
+    val sourceTimeoutMs: Long = 18_000, val titleMode: SearchTitleMode = SearchTitleMode.Both,
+    val preferRussian: Boolean = true
 ) {
     fun normalized(): TorrentSearchOptions {
         val minimum=minBytes.coerceIn(0,MAX_BYTES)
@@ -41,7 +42,8 @@ data class TorrentSearchOptions(
                 resolutions=pick(draft.resolutions,base.resolutions,current.resolutions),formats=pick(draft.formats,base.formats,current.formats),
                 minBytes=pick(draft.minBytes,base.minBytes,current.minBytes),maxBytes=pick(draft.maxBytes,base.maxBytes,current.maxBytes),
                 minSeeds=pick(draft.minSeeds,base.minSeeds,current.minSeeds),hideZeroSeeds=pick(draft.hideZeroSeeds,base.hideZeroSeeds,current.hideZeroSeeds),
-                sourceTimeoutMs=pick(draft.sourceTimeoutMs,base.sourceTimeoutMs,current.sourceTimeoutMs),titleMode=pick(draft.titleMode,base.titleMode,current.titleMode)).normalized()
+                sourceTimeoutMs=pick(draft.sourceTimeoutMs,base.sourceTimeoutMs,current.sourceTimeoutMs),titleMode=pick(draft.titleMode,base.titleMode,current.titleMode),
+                preferRussian=pick(draft.preferRussian,base.preferRussian,current.preferRussian)).normalized()
         }
     }
 }

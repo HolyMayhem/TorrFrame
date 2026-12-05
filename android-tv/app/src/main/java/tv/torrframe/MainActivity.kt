@@ -175,7 +175,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
     val catalogReloads by graph.developer.catalogReloads.collectAsStateWithLifecycle()
     val libraryServer = libraryAvailability(saved.useLocalServer,server,connection,developer.serverUnavailable)
-    LaunchedEffect(libraryServer) { if(libraryServer == LibraryAvailability.Ready)library.refresh() }
+    LaunchedEffect(libraryServer, saved.torrServerUrl) { if (libraryServer == LibraryAvailability.Ready) library.refresh() }
     var clearingLibrary by rememberSaveable { mutableStateOf(false) }
     var phoneDevices by rememberSaveable { mutableStateOf(false) }
     var phoneQr by rememberSaveable { mutableStateOf(false) }
@@ -206,7 +206,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         playbackScope.launch {
             try {
                 graph.ready.await()
-                graph.playback.open(graph.api.stream(torrentHash, file), "$torrentHash:${file.id}",
+                graph.playback.open(graph.library.playbackUri(torrentHash, file), "$torrentHash:${file.id}",
                     lib.items.find { hash in it.torrentHashes || torrentHash in it.torrentHashes }?.title ?: file.path.substringAfterLast('/'))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

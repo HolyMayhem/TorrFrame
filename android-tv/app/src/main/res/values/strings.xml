@@ -357,7 +357,11 @@
     <string name="developer_unlocked">Режим разработчика активирован</string>
     <string name="developer_locked">Режим разработчика отключён</string>
     <string name="library_clear_title">Очистить медиатеку?</string>
-    <string name="library_clear_message">Все раздачи на подключённом TorrServe и их история просмотра будут удалены. Избранное и «Смотреть позже» сохранятся.</string>
+    <string name="library_clear_message">Раздачи на подключённом TorrServe будут удалены. История просмотра, избранное и «Смотреть позже» сохранятся.</string>
+    <string name="player_use_libvlc">Переключиться на VLC</string>
+    <string name="player_libvlc_active">Воспроизведение через VLC</string>
+    <string name="settings_jackett_key_recover">Ключ Jackett не удалось прочитать. Введите его заново и включите Jackett.</string>
+    <string name="settings_cub_token_recover">Токен CUB не удалось прочитать. Введите его заново в настройках каталога.</string>
     <string name="library_remove_title">Удалить из медиатеки?</string>
     <string name="library_remove_message">«%1$s»: будут удалены все раздачи этого фильма и их история просмотра.</string>
     <string name="library_delete">Удалить</string>

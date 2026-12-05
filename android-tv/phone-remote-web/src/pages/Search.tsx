@@ -93,6 +93,7 @@ function TorrentSearch({
     [sort, setSort] = useState("seeds");
   const { run, busy, disabled } = useAction(actions);
   const jackettEnabled = actions.remote.state?.settings.jackettEnabled === true;
+  const preferRussian = actions.remote.state?.settings.torrentSearch.preferRussian ?? true;
   const searchVersion = useRef(0);
   useEffect(() => {
     searchVersion.current++;
@@ -140,9 +141,10 @@ function TorrentSearch({
   };
   const sorted =
     results &&
-    [...results].sort((a, b) =>
-      sort === "size" ? b.size - a.size : b.seeds - a.seeds,
-    );
+    [...results].sort((a, b) => {
+      const priority = preferRussian ? (b.russianRank ?? 0) - (a.russianRank ?? 0) : 0;
+      return priority || (sort === "size" ? b.size - a.size : b.seeds - a.seeds);
+    });
   return (
     <>
       <label className="field">

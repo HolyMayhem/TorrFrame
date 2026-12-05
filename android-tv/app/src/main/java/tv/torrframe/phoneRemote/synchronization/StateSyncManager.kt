@@ -41,7 +41,15 @@ class StateSyncManager(private val graph: AppGraph, parent: CoroutineScope, sess
     init {
         scope.launch { sessions.sessions.collect { active -> operations.revokeExcept(active.map { it.id }.toSet()) } }
         scope.launch { graph.catalogUserLists.entries.collect { emit("catalog.updated", JSONObject()) } }
-        scope.launch { graph.store.changes.collect { emit("library.updated", JSONObject().put("revision", it)) } }
+        scope.launch {
+            combine(graph.store.structureChanges, graph.settings.state.map { it.torrServerUrl }.distinctUntilChanged()) { revision, address ->
+                revision to address
+            }.collect { (revision, _) -> emit("library.updated", JSONObject().put("revision", revision)) }
+        }
+        scope.launch { graph.store.progressEvents.collect {
+            emit("library.progress", JSONObject().put("hash", it.hash).put("fileId", it.fileId)
+                .put("position", it.position).put("duration", it.duration).put("updatedAt", it.updatedAt))
+        } }
         scope.launch { graph.settings.revision.map { graph.settings.snapshot() }.distinctUntilChanged().collect { (revision, settings) ->
             emit("settings.updated", RemoteJson.settings(settings, revision))
         } }
@@ -67,7 +75,7 @@ class StateSyncManager(private val graph: AppGraph, parent: CoroutineScope, sess
         return JSONObject().put("v", 1).put("epoch", epoch).put("sequence", startSequence)
             .put("searchProviders", org.json.JSONArray(graph.torrentSearch.providers.map { JSONObject().put("id", it.id).put("name", it.name) }))
             .put("csrf", session.csrf).put("device", RemoteJson.device()).put("settings", RemoteJson.settings(settings, revision))
-            .put("library", RemoteJson.library(graph.store.list())).put("server", RemoteJson.server(graph))
+            .put("library", RemoteJson.library(graph.library.visibleItems())).put("server", RemoteJson.server(graph))
             .put("playback", RemoteJson.playback(graph.playback.state.value)).put("updates", RemoteJson.updates(graph))
             .put("telemetryConsent", graph.telemetry.consent.value.name)
             .put("operations", org.json.JSONArray(operations.summaries(session)))

@@ -13,7 +13,8 @@ export function RemotePage({
   const p = state.playback;
   const [seek, setSeek] = useState(p.position),
     [dragging, setDragging] = useState(false);
-  const { run, disabled } = useAction(actions);
+  const { run, disabled: unavailable } = useAction(actions);
+  const disabled = unavailable || p.stopping;
   useEffect(() => {
     if (!dragging) setSeek(p.position);
   }, [p.position, dragging]);
@@ -55,7 +56,9 @@ export function RemotePage({
       <section className="remote-player">
         <h2>{p.title}</h2>
         <p className="muted">
-          {p.error
+          {p.stopping
+            ? t("Останавливаем воспроизведение…", "Stopping playback…")
+            : p.error
             ? t("Ошибка воспроизведения")
             : p.buffering
               ? t("Буферизация…")

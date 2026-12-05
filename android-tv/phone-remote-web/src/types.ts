@@ -18,6 +18,7 @@ export interface VideoFile {
   position?: number;
   duration?: number;
   watchedFraction?: number;
+  updatedAt?: number;
   id: number;
   path: string;
   length: number;
@@ -84,6 +85,7 @@ export interface Server {
 }
 export interface Playback {
   active: boolean;
+  stopping?: boolean;
   identity: string;
   title: string;
   playing: boolean;
@@ -190,6 +192,7 @@ export interface TorrentResult {
   seeds: number;
   peers: number;
   tracker: string;
+  russianRank?: number;
   metadata: Metadata | null;
 }
 export interface MetadataChoice {
@@ -238,6 +241,7 @@ export interface SearchOptions {
   hideZero: boolean;
   timeout: number;
   titleMode: string;
+  preferRussian?: boolean;
 }
 export interface CatalogItem {
   id: number;

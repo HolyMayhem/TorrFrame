@@ -19,6 +19,21 @@ export function applyEvent(
       };
     case "library.updated":
       return { state: next, refresh: true };
+    case "library.progress": {
+      const { hash, fileId, position, duration, updatedAt } = event.data as {
+        hash: string; fileId: number; position: number; duration: number; updatedAt: number;
+      };
+      next.library = current.library.map((item) => {
+        const index = item.files.findIndex((file) => (file.hash || item.hash) === hash && file.id === fileId);
+        if (index < 0 || (item.files[index].updatedAt ?? 0) > updatedAt) return item;
+        const fraction = Math.min(1, duration > 0 ? position / duration : 0);
+        const files = item.files.slice();
+        files[index] = { ...files[index], position, duration, updatedAt, watchedFraction: fraction >= .95 ? 1 : fraction };
+        const newest = files.every((file) => (file.updatedAt ?? 0) <= updatedAt);
+        return { ...item, files, ...(newest ? { position, duration, lastFileId: fileId } : {}) };
+      });
+      break;
+    }
     case "settings.updated": {
       const settings = event.data as Snapshot["settings"];
       // The HTTP snapshot can include a write whose WebSocket event is still in flight.

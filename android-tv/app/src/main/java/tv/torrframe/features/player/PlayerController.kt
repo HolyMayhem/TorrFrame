@@ -33,10 +33,18 @@ class PlayerController {
             frameRate = video?.frameRate ?: -1f,
             videoInfo = video?.let { "${it.width} × ${it.height} · ${it.frameRate.takeIf { f -> f > 0 }?.let { f -> "%.3f fps".format(Locale.ROOT, f) }.orEmpty()} · ${it.sampleMimeType?.substringAfterLast('/').orEmpty()}" }.orEmpty())
     }
-    fun toggle() { player?.let { if (it.playWhenReady) it.pause() else { if (it.playbackState == Player.STATE_ENDED) it.seekTo(0); it.play() } }; refresh() }
+    fun toggle() {
+        player?.let {
+            if (it.playbackState == Player.STATE_ENDED) { it.seekTo(0); it.play() }
+            else if (it.playWhenReady) it.pause()
+            else it.play()
+        }
+        refresh()
+    }
     fun seekBy(delta: Long) { player?.let { if (it.isCurrentMediaItemSeekable) it.seekTo((it.currentPosition + delta).coerceIn(0, it.duration.coerceAtLeast(0))) }; refresh() }
     fun seekTo(position: Long) { player?.let { if (it.isCurrentMediaItemSeekable) it.seekTo(position.coerceIn(0, it.duration.coerceAtLeast(0))) }; refresh() }
     fun retry() { player?.prepare(); player?.play(); refresh() }
+    fun useCompatibility() { player?.sendCustomCommand(compatibilityCommand, android.os.Bundle.EMPTY) }
     fun track(id: String?) {
         val p = player ?: return
         p.selectPlaybackTrack(id)
@@ -58,4 +66,5 @@ class PlayerController {
 data class PlayerUiState(val connected: Boolean = false, val title: String = "", val playing: Boolean = false,
     val playWhenReady: Boolean = false, val buffering: Boolean = true, val ended: Boolean = false,
     val seekable: Boolean = false, val position: Long = 0, val duration: Long = 0, val buffered: Long = 0,
-    val tracks: List<PlaybackTrack> = emptyList(), val error: Boolean = false, val frameRate: Float = -1f, val videoInfo: String = "")
+    val tracks: List<PlaybackTrack> = emptyList(), val error: Boolean = false, val frameRate: Float = -1f,
+    val videoInfo: String = "", val compatibility: Boolean = false)

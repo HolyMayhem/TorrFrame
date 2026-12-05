@@ -47,6 +47,8 @@ class SettingsStore(context: Context) {
     val state = mutable.asStateFlow()
     private val mutableRevision = MutableStateFlow(0L)
     val revision = mutableRevision.asStateFlow()
+    private val mutableCredentialRecovery = MutableStateFlow<Set<String>>(emptySet())
+    val credentialRecovery = mutableCredentialRecovery.asStateFlow()
     private fun secretKey(): SecretKey {
         // Stable storage identity: retain the alias across app renames to decrypt saved settings.
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -64,6 +66,7 @@ class SettingsStore(context: Context) {
     private fun decode(value: String?): String {
         if (value.isNullOrEmpty()) return ""
         val bytes = Base64.decode(value, Base64.NO_WRAP)
+        require(bytes.size >= 12 + 16) { "Invalid encrypted credential." }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         return c.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
@@ -71,10 +74,32 @@ class SettingsStore(context: Context) {
     suspend fun hasStoredSettings(): Boolean = withContext(Dispatchers.IO) { prefs.all.isNotEmpty() }
     suspend fun load() = withContext(Dispatchers.IO) { lock.withLock {
         persisted = null
+        val unreadable = mutableSetOf<String>()
+        fun credential(name: String): String = try {
+            decode(prefs.getString(name, ""))
+        } catch (_: java.security.GeneralSecurityException) {
+            unreadable.add(name)
+            ""
+        } catch (_: IllegalArgumentException) {
+            unreadable.add(name)
+            ""
+        } catch (_: java.security.ProviderException) {
+            unreadable.add(name)
+            ""
+        } catch (_: java.io.IOException) {
+            unreadable.add(name)
+            ""
+        } catch (_: ClassCastException) {
+            unreadable.add(name)
+            ""
+        }
+        val jackettKey = credential("jackettKey")
+        val catalogToken = credential("cubToken")
         mutable.value = Settings(
             jackettUrl = prefs.getString("jackettUrl", "").orEmpty(),
-            jackettEnabled = prefs.getBoolean("jackettEnabled", !prefs.getString("jackettUrl", "").isNullOrBlank() && !prefs.getString("jackettKey", "").isNullOrBlank()),
-            jackettKey = decode(prefs.getString("jackettKey", "")),
+            jackettEnabled = "jackettKey" !in unreadable &&
+                prefs.getBoolean("jackettEnabled", !prefs.getString("jackettUrl", "").isNullOrBlank() && jackettKey.isNotBlank()),
+            jackettKey = jackettKey,
             metadataOrder = MetadataPriority.normalized(prefs.getString("metadataOrder", "").orEmpty().split(",")),
             language = prefs.getString("language", "ru-RU") ?: "ru-RU",
             port = prefs.getInt("port", 8090), cacheMb = prefs.getInt("cacheMb", 64),
@@ -95,15 +120,16 @@ class SettingsStore(context: Context) {
             animationsEnabled = prefs.getBoolean("animationsEnabled", true),
             uiSoundsEnabled = prefs.getBoolean("uiSoundsEnabled", true),
             torrentSearch = TorrentSearchSettingsCodec.decode(prefs.getString("torrentSearch", null)),
-            catalogNetwork = tv.torrframe.core.network.CatalogNetworkSettings.decode(prefs.getString("catalogNetwork", null), decode(prefs.getString("cubToken", ""))),
+            catalogNetwork = tv.torrframe.core.network.CatalogNetworkSettings.decode(prefs.getString("catalogNetwork", null), catalogToken),
             uiAccent = UiAccent.normalized(prefs.getString("uiAccent", UiAccent.DEFAULT)))
         mutableRevision.value = prefs.getLong("revision", 0)
         // Persist migration before removing legacy keys; Jackett's encrypted key is retained.
         val migration = prefs.edit().putBoolean("aniListEnabled", mutable.value.aniListEnabled)
             .putString("metadataOrder", mutable.value.metadataOrder.joinToString(",")).remove("provider")
         prefs.all.keys.filter { it.startsWith("metadataKey_") }.forEach { migration.remove(it) }
-        check(migration.commit()) { "Could not migrate metadata settings." }
-        persisted = mutable.value
+        if ("jackettKey" in unreadable) migration.putBoolean("jackettEnabled", false)
+        if (migration.commit()) persisted = mutable.value
+        mutableCredentialRecovery.value = unreadable
     } }
 
     suspend fun save(s: Settings) = withContext(Dispatchers.IO) { lock.withLock { persist(s, full = true) } }
@@ -163,6 +189,13 @@ class SettingsStore(context: Context) {
         persisted = null
         check(editor.commit()) { "Не удалось сохранить настройки." }
         persisted = next
+        mutableCredentialRecovery.value = mutableCredentialRecovery.value.filterTo(mutableSetOf()) { key ->
+            when (key) {
+                "jackettKey" -> next.jackettKey.isEmpty()
+                "cubToken" -> next.catalogNetwork.cubToken.isEmpty()
+                else -> false
+            }
+        }
         mutableRevision.value = revision; mutable.value = next
     }
 }

@@ -11,6 +11,7 @@ import tv.torrframe.core.storage.UiScale
 
 data class SettingsUi(val draft: Settings = Settings(), val message: String = "", val busy: Boolean = false, val connection: Int = tv.torrframe.R.string.settings_disconnected)
 class SettingsViewModel(private val graph: AppGraph): ViewModel() {
+    val credentialRecovery = graph.settings.credentialRecovery
     private val mutable = MutableStateFlow(SettingsUi())
     val state = mutable.asStateFlow()
     private var baseline = Settings()

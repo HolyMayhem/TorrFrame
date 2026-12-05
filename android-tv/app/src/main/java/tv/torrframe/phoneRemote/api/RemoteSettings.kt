@@ -25,6 +25,7 @@ internal object RemoteSettings {
         require(player.getString("decoder") in AudioDecoder.entries.map { it.name })
         require(player.getString("subtitleColor") in SubtitleColor.entries.map { it.name })
         val search = merge(JSONObject(TorrentSearchSettingsCodec.encode(current.torrentSearch)), if (edits.has("torrentSearch")) edits.getJSONObject("torrentSearch") else null, setOf("sources"))
+        require(search.get("preferRussian") is Boolean)
         val options = TorrentSearchSettingsCodec.decode(search.toString())
         require(search.getLong("minBytes") == options.minBytes && search.getLong("maxBytes") == options.maxBytes &&
             search.getLong("minSeeds") == options.minSeeds && search.getLong("timeout") == options.sourceTimeoutMs &&

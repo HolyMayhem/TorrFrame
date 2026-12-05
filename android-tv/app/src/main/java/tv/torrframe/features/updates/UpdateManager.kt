@@ -51,10 +51,9 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             mutable.update { it.copy(asset = null, downloaded = null, message = text(R.string.update_current)) }; return@action
         }
         val assets = release.getJSONArray("assets")
-        val candidates = (0 until assets.length()).map { assets.getJSONObject(it) }.filter {
-            val name = it.getString("name"); name.endsWith(".apk", true) && !name.contains("x86", true) && !name.contains("armeabi", true)
-        }
-        val asset = candidates.singleOrNull() ?: candidates.singleOrNull { it.getString("name").contains("arm64", true) }
+        val candidates = (0 until assets.length()).map { assets.getJSONObject(it) }
+            .filter { it.getString("name").endsWith(".apk", true) }
+        val asset = candidates.singleOrNull { it.getString("name").contains("universal", true) } ?: candidates.singleOrNull()
         require(asset != null) { text(R.string.update_missing_apk) }
         val digest = asset.optString("digest").removePrefix("sha256:")
         require(digest.matches(Regex("[a-fA-F0-9]{64}"))) { text(R.string.update_missing_digest) }
@@ -88,6 +87,11 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         mutable.update { it.copy(downloaded = file, message = text(R.string.update_verified)) }
     }
     @Suppress("DEPRECATION") private fun verifySignature(file: File) {
+        java.util.zip.ZipFile(file).use { apk ->
+            require(listOf("arm64-v8a", "armeabi-v7a").all { apk.getEntry("lib/$it/libtorrserver.so") != null }) {
+                text(R.string.update_missing_apk)
+            }
+        }
         val flags = if(Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val pm = app.packageManager; val installed = pm.getPackageInfo(app.packageName, flags)
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: error(text(R.string.update_invalid_apk))

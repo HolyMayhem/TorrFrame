@@ -16,8 +16,8 @@ data class EngineResult(val settings: JSONObject, val message: Int)
 class TorrServerActions(private val context: Context, private val store: SettingsStore,
     private val server: ServerController, private val api: TorrServerApi, private val connection: ServerConnection,
     private val applicationScope: CoroutineScope,
+    private val mutations: Mutex = Mutex(),
     private val reservedPort: () -> Int? = { null }) {
-    private val mutations = Mutex()
     private suspend fun <T> applicationMutation(block: suspend () -> T): T {
         val phase = java.util.concurrent.atomic.AtomicInteger(0)
         val job = applicationScope.async {

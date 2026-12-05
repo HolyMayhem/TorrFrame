@@ -1,4 +1,4 @@
-import { AdditionalSettings } from "../components/AdditionalSettings";
+import { AdditionalSettings, RussianReleasePriority } from "../components/AdditionalSettings";
 import { CatalogNetworkSettings } from "../components/CatalogNetworkSettings";
 import { t, webLanguage, setWebLanguage } from "../i18n";
 import { useEffect, useState, type ReactNode } from "react";
@@ -158,7 +158,8 @@ function AppSettings({ state, actions, category, children }: {
           </Button>
         </Panel>
         </>}
-        {category === "jackett" && <Panel title={t("Подключение", "Connection")}>
+        {category === "jackett" && <>
+        <Panel title={t("Подключение", "Connection")}>
           <Toggle label={t("Использовать Jackett", "Use Jackett")} checked={draft.jackettEnabled}
             disabled={disabled} onChange={value => edit("jackettEnabled", value)} />
           <label className="field">
@@ -203,7 +204,12 @@ function AppSettings({ state, actions, category, children }: {
             {t("Проверить сохранённое подключение")}{" "}
           </Button>
           </div>
-        </Panel>}
+        </Panel>
+        <Panel title={t("Порядок раздач", "Result order")}>
+          <RussianReleasePriority checked={draft.torrentSearch.preferRussian ?? true}
+            onChange={(value) => edit("torrentSearch", { ...draft.torrentSearch, preferRussian: value })} />
+        </Panel>
+        </>}
         {category === "metadata" && <Panel title={t("Источники метаданных")}>
           <p className="muted">
             {t(

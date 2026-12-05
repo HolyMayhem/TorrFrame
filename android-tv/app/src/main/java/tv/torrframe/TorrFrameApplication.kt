@@ -80,12 +80,13 @@ class AppGraph(val app: Application) {
     val metadataProviders = MetadataProviders(http, tmdb)
     val metadata = MetadataResolver(metadataProviders, store) { developer.state.value.bypassMetadata(it) }
     val phonePreferences = tv.torrframe.phoneRemote.settings.PhoneRemotePreferences(app)
-    val serverActions = TorrServerActions(app, settings, server, api, connection, scope) { phonePreferences.state.value.takeIf { it.enabled }?.port }
+    private val serverOperations = kotlinx.coroutines.sync.Mutex()
+    val serverActions = TorrServerActions(app, settings, server, api, connection, scope, serverOperations) { phonePreferences.state.value.takeIf { it.enabled }?.port }
     val updates = tv.torrframe.features.updates.UpdateManager(app, this)
     val metadataEditor = MetadataEditor(store, metadataProviders, settings)
     val externalPlayers = tv.torrframe.features.player.ExternalPlayers(app)
     val playback = tv.torrframe.features.player.PlaybackCoordinator(app, { settings.state.value }) { server.foreground }
-    val library = LibraryRepository(store, api, server, jackett, metadata, settings, scope)
+    val library = LibraryRepository(store, api, server, jackett, metadata, settings, scope, serverOperations)
     val phoneRemote by lazy { tv.torrframe.phoneRemote.server.PhoneRemoteManager(this) }
     @android.annotation.SuppressLint("UseKtx") // Must check commit result before exposing the persistent menu.
     suspend fun toggleDeveloper(): Boolean? = developerAccessLock.withLock {

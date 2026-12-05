@@ -15,7 +15,7 @@ class JackettSearchProvider(private val client: JackettClient, private val setti
             TorrentResult(ID, name, row.title, seeds = row.seeds.toLong(), peers = row.peers.toLong(), sizeBytes = row.size,
                 magnet = row.link.takeIf { TorrentIdentity.hash(it) != null },
                 torrentUrl = row.link.takeIf { TorrentIdentity.web(it) != null },
-                trackers = setOf(row.tracker.ifBlank { name }))
+                trackers = setOf(row.tracker.ifBlank { name }), russianRelease = row.russianRelease)
         }
     }
     companion object { const val ID = "jackett" }
@@ -23,4 +23,4 @@ class JackettSearchProvider(private val client: JackettClient, private val setti
 
 internal fun TorrentResult.jackettResult() = SearchResult(key, title, magnet ?: requireNotNull(torrentUrl),
     infoHash.orEmpty(), sizeBytes ?: 0, (seeds ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-    (peers ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), trackers.joinToString(" · "), 0, emptySet())
+    (peers ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), trackers.joinToString(" · "), 0, emptySet(), russianRelease)

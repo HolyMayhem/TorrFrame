@@ -6,16 +6,27 @@ import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.Locale
 import tv.torrframe.core.network.ServiceFailure
+import tv.torrserve.torrentsearch.model.RussianRelease
 
 data class SearchResult(val id: String, val title: String, val link: String, val hash: String,
     val size: Long, val seeds: Int, val peers: Int, val tracker: String, val date: Long,
-    val categories: Set<Int>) {
+    val categories: Set<Int>, val russianRelease: RussianRelease = RussianRelease.fromTitle(title)) {
     val kind get() = when { categories.any { it in 2000..2999 } -> "Movies"; categories.any { it in 5000..5999 } -> "TV Shows"; else -> "Other" }
 }
 data class SearchPage(val results: List<SearchResult>, val partial: Boolean = false)
 data class Capabilities(val search: Boolean, val movie: Boolean, val tv: Boolean)
 
 object TorznabParser {
+    private val audioFields = setOf("audio", "audiolanguage", "audio_language")
+    private val subtitleFields = setOf("subs", "subtitles", "subtitlelanguage", "subtitle_language")
+    private val repeatableFields = audioFields + subtitleFields + setOf("language", "category")
+
+    private fun russianRelease(title: String, fields: Map<String, String>): RussianRelease {
+        fun languages(keys: Set<String>) = keys.joinToString(",") { fields[it].orEmpty() }
+        return maxOf(RussianRelease.fromTitle(title),
+            RussianRelease.fromLanguages(languages(audioFields), languages(subtitleFields), fields["language"].orEmpty()))
+    }
+
     private fun parser(xml: String, factory: () -> XmlPullParser): XmlPullParser {
         if (xml.length > 4 * 1024 * 1024 || xml.contains("<!DOCTYPE", true) || xml.contains("<!ENTITY", true)) throw ServiceFailure("Jackett", -2)
         return factory().apply {
@@ -59,7 +70,7 @@ object TorznabParser {
                             "attr" -> fields?.let {
                                 val attr = p.getAttributeValue(null, "name")?.lowercase() ?: ""
                                 val value = p.getAttributeValue(null, "value") ?: ""
-                                it[attr] = if (attr == "category") (it[attr].orEmpty() + "," + value) else value
+                                it[attr] = if (attr in repeatableFields) it[attr].orEmpty() + "," + value else value
                             }
                             else -> { field = name; text = StringBuilder() }
                         }
@@ -69,7 +80,7 @@ object TorznabParser {
                         if(p.name == "rss") closed = true
                         if (p.name == field) { fields?.let {
                             val value = text.toString().trim()
-                            it[p.name] = if (p.name == "category") it[p.name].orEmpty() + "," + value else value
+                            it[p.name] = if (p.name in repeatableFields) it[p.name].orEmpty() + "," + value else value
                         }; field = null }
                         if (p.name == "item") {
                             fields?.let { f ->
@@ -80,10 +91,11 @@ object TorznabParser {
                                         val identity = f["guid"].orEmpty().takeIf { it.isNotBlank() }?.let { f["jackettindexer"].orEmpty() + "|" + it } ?: link
                                         java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
                                     }
-                                    if (items.size < 200) items += SearchResult(id, f["title"].orEmpty().ifBlank { "Torrent" }, link, hash,
+                                    val title = f["title"].orEmpty().ifBlank { "Torrent" }
+                                    if (items.size < 200) items += SearchResult(id, title, link, hash,
                                         f["size"]?.toLongOrNull() ?: 0, f["seeders"]?.toIntOrNull() ?: 0,
                                         f["peers"]?.toIntOrNull() ?: 0, f["jackettindexer"].orEmpty(), parseDate(f["pubDate"].orEmpty()),
-                                        f["category"].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet())
+                                        f["category"].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), russianRelease(title, f))
                                 }
                             }; fields = null
                         }
@@ -95,7 +107,13 @@ object TorznabParser {
         }
         if (!rss) throw ServiceFailure("Jackett", -2)
         if(!closed) { if(items.isEmpty()) throw ServiceFailure("Jackett", -2); partial = true }
-        return SearchPage(items.sortedByDescending { it.seeds }.distinctBy { it.id }, partial)
+        val unique = linkedMapOf<String, SearchResult>()
+        items.sortedByDescending { it.seeds }.forEach { row ->
+            val existing = unique[row.id]
+            if (existing == null) unique[row.id] = row
+            else if (row.russianRelease > existing.russianRelease) unique[row.id] = existing.copy(russianRelease = row.russianRelease)
+        }
+        return SearchPage(unique.values.toList(), partial)
     }
     fun magnetHash(link: String): String {
         val raw = Regex("(?:[?&])xt=urn:btih:([a-zA-Z0-9]+)", RegexOption.IGNORE_CASE).find(link)?.groupValues?.get(1) ?: return ""

@@ -353,7 +353,11 @@
     <string name="developer_unlocked">Developer mode enabled</string>
     <string name="developer_locked">Developer mode disabled</string>
     <string name="library_clear_title">Clear the library?</string>
-    <string name="library_clear_message">All torrents on the connected TorrServe and their playback history will be removed. Favorites and Watch later will be kept.</string>
+    <string name="library_clear_message">Torrents on the connected TorrServe will be removed. Playback history, Favorites and Watch later will be kept.</string>
+    <string name="player_use_libvlc">Switch to VLC</string>
+    <string name="player_libvlc_active">Playing with VLC</string>
+    <string name="settings_jackett_key_recover">The Jackett key could not be read. Enter it again and enable Jackett.</string>
+    <string name="settings_cub_token_recover">The CUB token could not be read. Enter it again in Catalog settings.</string>
     <string name="library_remove_title">Remove from library?</string>
     <string name="library_remove_message">“%1$s”: all torrents for this title and their playback history will be removed.</string>
     <string name="library_delete">Delete</string>

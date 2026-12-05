@@ -53,6 +53,7 @@ class RemoteCommands(private val graph: AppGraph) {
                     JSONObject().put("partial", page.partial).put("items", JSONArray(page.results.take(200).map { result ->
                         JSONObject().put("handle", register(torrents, session, TorrentHandle.Legacy(result))).put("title", result.title)
                             .put("size", result.size).put("seeds", result.seeds).put("peers", result.peers).put("tracker", result.tracker)
+                            .put("russianRank", result.russianRelease.ordinal)
                             .put("metadata", existing[result.hash]?.metadata?.json() ?: JSONObject.NULL)
                     }))
                 } else {
@@ -68,6 +69,7 @@ class RemoteCommands(private val graph: AppGraph) {
                         .put("items", JSONArray(page.results.take(200).map { result ->
                             JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result))).put("title", result.title)
                                 .put("size", result.sizeBytes ?: 0).put("seeds", result.seeds ?: 0).put("peers", result.peers ?: 0)
+                                .put("russianRank", result.russianRelease.ordinal)
                                 .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
                         }))
                 }
@@ -99,7 +101,7 @@ class RemoteCommands(private val graph: AppGraph) {
                 if (!graph.server.foreground) throw ApplicationActionFailure(R.string.phone_open_tv)
                 val hash = hash(args); val files = graph.library.files(hash)
                 val file = files.firstOrNull { it.id == args.getInt("fileId") } ?: error("No such file")
-                graph.playback.open(graph.api.stream(hash, file), "$hash:${file.id}", graph.store.item(hash)?.title ?: file.path)
+                graph.playback.open(graph.library.playbackUri(hash, file), "$hash:${file.id}", graph.store.item(hash)?.title ?: file.path)
                 JSONObject()
             }
             "metadata.refresh" -> JSONObject().put("found", graph.library.refreshMetadata(hash(args), force = true))

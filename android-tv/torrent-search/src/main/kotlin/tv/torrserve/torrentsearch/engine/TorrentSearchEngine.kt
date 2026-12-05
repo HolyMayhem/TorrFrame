@@ -14,6 +14,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
     private data class Event(val source: SourceState, val batch: List<TorrentResult> = emptyList())
     fun search(target: SearchTarget, options: TorrentSearchOptions? = null): Flow<SearchSnapshot> = flow {
         val config=options?.normalized() ?: TorrentSearchOptions(sourceTimeoutMs=sourceTimeout)
+        val resultOrder = if (config.preferRussian) compareByDescending<TorrentResult> { it.russianRelease }.then(order) else order
         val active = providers.filter { target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
         val sources = active.associate { it.id to SourceState(it.id, it.name) }.toMutableMap()
         val results = linkedMapOf<String, TorrentResult>()
@@ -43,7 +44,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
         }.collect { event ->
             sources[event.source.id] = event.source
             event.batch.forEach { row -> results[row.key] = results[row.key]?.let { merge(it, row) } ?: row }
-            val sorted = results.values.filter(config::accepts).sortedWith(order).take(maxResults)
+            val sorted = results.values.filter(config::accepts).sortedWith(resultOrder).take(maxResults)
             if (results.size > maxResults) { results.clear(); sorted.forEach { results[it.key] = it } }
             emit(SearchSnapshot(sorted, sources.values.toList()))
         }
@@ -63,7 +64,8 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
         fun best(x: Long?, y: Long?) = listOfNotNull(x, y).maxOrNull()
         return preferred.copy(seeds = best(a.seeds, b.seeds), peers = best(a.peers, b.peers),
             sizeBytes = preferred.sizeBytes ?: a.sizeBytes ?: b.sizeBytes ?: TorrentSize.bytes(a.sizeText) ?: TorrentSize.bytes(b.sizeText),
-            sizeText = preferred.sizeText ?: a.sizeText ?: b.sizeText, trackers = a.trackers + b.trackers)
+            sizeText = preferred.sizeText ?: a.sizeText ?: b.sizeText, trackers = a.trackers + b.trackers,
+            russianRelease = maxOf(a.russianRelease, b.russianRelease))
     }
     companion object {
         val order = compareByDescending<TorrentResult> { it.seeds?.takeIf { count -> count >= 0L } ?: -1L }

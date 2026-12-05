@@ -9,7 +9,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -25,13 +27,18 @@ interface MetadataCache {
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 2), MetadataCache {
+class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 3), MetadataCache {
     private val metadataLock = Mutex()
     private val manualMetadata = mutableSetOf<String>()
     private val metadataEpochs = mutableMapOf<String, Long>()
     private var metadataSequence = 0L
     private val revision = MutableStateFlow(0L)
     val changes = revision.asStateFlow()
+    private val structural = MutableStateFlow(0L)
+    val structureChanges = structural.asStateFlow()
+    data class Progress(val hash: String, val fileId: Int, val position: Long, val duration: Long, val updatedAt: Long)
+    private val mutableProgress = MutableSharedFlow<Progress>()
+    val progressEvents = mutableProgress.asSharedFlow()
     val library = revision.mapLatest { list() }
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
     override fun onCreate(db: SQLiteDatabase) {
@@ -39,23 +46,37 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         db.execSQL("CREATE TABLE playback(hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, file_id INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(hash,file_id))")
         db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
         db.execSQL("CREATE TABLE metadata_cache(cache_key TEXT PRIMARY KEY, payload TEXT, expires_at INTEGER NOT NULL)")
+        createServerEntries(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
+        if (oldVersion < 3) createServerEntries(db)
     }
-    private fun changed() { revision.update { it+1 } }
+    private fun createServerEntries(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE server_torrents(server TEXT NOT NULL, hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, PRIMARY KEY(server,hash))")
+    }
+    private fun changed() {
+        revision.update { it + 1 }
+        structural.update { it + 1 }
+    }
     suspend fun item(hash: String): LibraryItem? = withContext(Dispatchers.IO) { readItems(hash).singleOrNull() }
     suspend fun list(): List<LibraryItem> = withContext(Dispatchers.IO) { readItems() }
-    private fun readItems(hash: String? = null): List<LibraryItem> {
-        val args = hash?.let { arrayOf(it) }
-        val origins = readableDatabase.rawQuery("SELECT hash, source FROM library_origin" + if (hash != null) " WHERE hash=?" else "", args).use { c ->
+    suspend fun listOn(server: String): List<LibraryItem> = withContext(Dispatchers.IO) { readItems(server = server) }
+    private fun readItems(hash: String? = null, server: String? = null): List<LibraryItem> {
+        val filter = when {
+            hash != null -> " WHERE hash=?"
+            server != null -> " WHERE hash IN (SELECT hash FROM server_torrents WHERE server=?)"
+            else -> ""
+        }
+        val args = (hash ?: server)?.let { arrayOf(it) }
+        val origins = readableDatabase.rawQuery("SELECT hash, source FROM library_origin" + filter, args).use { c ->
             buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
         }
-        val progress = readableDatabase.rawQuery("SELECT hash,file_id,position,duration,updated_at FROM playback" + if (hash != null) " WHERE hash=?" else "", args).use { c ->
+        val progress = readableDatabase.rawQuery("SELECT hash,file_id,position,duration,updated_at FROM playback" + filter, args).use { c ->
             buildMap { while (c.moveToNext()) put(c.getString(0) to c.getInt(1), Triple(c.getLong(2), c.getLong(3), c.getLong(4))) }
         }
         val latest = progress.entries.groupBy { it.key.first }.mapValues { (_, rows) -> rows.maxBy { it.value.third } }
-        return readableDatabase.rawQuery("SELECT * FROM library" + (if (hash != null) " WHERE hash=?" else "") + " ORDER BY added_at DESC", args).use { c ->
+        return readableDatabase.rawQuery("SELECT * FROM library" + filter + " ORDER BY added_at DESC", args).use { c ->
             buildList { while (c.moveToNext()) {
                 val identity = c.getString(0)
                 val files = JSONArray(c.getString(4)).files().map { file ->
@@ -77,24 +98,33 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         }, SQLiteDatabase.CONFLICT_IGNORE)
         changed()
     }
-    suspend fun put(t: Torrent, sourceTitle: String = t.title) = withContext(Dispatchers.IO) {
+    suspend fun put(t: Torrent, sourceTitle: String = t.title, server: String? = null) = withContext(Dispatchers.IO) {
         val db = writableDatabase; db.beginTransaction()
         try {
             put(db, t, sourceTitle)
+            if (server != null) bindServer(db, server, t.hash)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }; changed()
     }
     /** A server snapshot is one atomic update and one invalidation of the library projection. */
-    suspend fun putAll(torrents: List<Torrent>) = withContext(Dispatchers.IO) {
-        if (torrents.isEmpty()) return@withContext
+    suspend fun reconcileServer(server: String, torrents: List<Torrent>) = withContext(Dispatchers.IO) {
         val db = writableDatabase; db.beginTransaction()
         try {
+            db.delete("server_torrents", "server=?", arrayOf(server))
             for (torrent in torrents) {
                 currentCoroutineContext().ensureActive()
                 put(db, torrent, torrent.title)
+                bindServer(db, server, torrent.hash)
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+        changed()
+    }
+    private fun bindServer(db: SQLiteDatabase, server: String, hash: String) {
+        db.execSQL("INSERT OR IGNORE INTO server_torrents(server,hash) VALUES(?,?)", arrayOf(server, hash))
+    }
+    suspend fun unbindServer(server: String, hash: String) = withContext(Dispatchers.IO) {
+        writableDatabase.delete("server_torrents", "server=? AND hash=?", arrayOf(server, hash))
         changed()
     }
     private fun put(db: SQLiteDatabase, t: Torrent, sourceTitle: String) {
@@ -148,14 +178,25 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
     suspend fun checkpoint(hash: String, file: Int, position: Long, duration: Long) = withContext(Dispatchers.IO) {
         // A title may be removed while playback is stopping. Check its existence
         // in the same SQL statement, so a late checkpoint cannot create an orphan.
+        val saved = Progress(hash, file, position.coerceAtLeast(0), duration.coerceAtLeast(0), System.currentTimeMillis())
         writableDatabase.execSQL("INSERT OR REPLACE INTO playback(hash,file_id,position,duration,updated_at) " +
             "SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM library WHERE hash=?)",
-            arrayOf<Any>(hash, file, position.coerceAtLeast(0), duration.coerceAtLeast(0), System.currentTimeMillis(), hash))
-        changed()
+            arrayOf<Any>(hash, file, saved.position, saved.duration, saved.updatedAt, hash))
+        revision.update { it + 1 }
+        mutableProgress.emit(saved)
     }
     suspend fun progress(hash: String, file: Int): Long = withContext(Dispatchers.IO) {
         readableDatabase.rawQuery("SELECT position FROM playback WHERE hash=? AND file_id=?", arrayOf(hash, file.toString())).use {
             if (it.moveToFirst()) it.getLong(0) else 0
+        }
+    }
+    suspend fun resumePosition(hash: String, file: Int): Long = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT position,duration FROM playback WHERE hash=? AND file_id=?",
+            arrayOf(hash, file.toString())).use {
+            if (!it.moveToFirst()) return@use 0L
+            val position = it.getLong(0)
+            val duration = it.getLong(1)
+            if (duration > 0 && position >= duration * .95) 0L else position
         }
     }
     data class Cached(val present: Boolean, val value: Metadata?)

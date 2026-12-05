@@ -20,7 +20,8 @@ data class SearchTarget(val title: String, val originalTitle: String = "", val y
 data class TorrentResult(val providerId: String, val providerName: String, val title: String,
     val seeds: Long? = null, val peers: Long? = null, val sizeBytes: Long? = null, val sizeText: String? = null,
     val magnet: String? = null, val torrentUrl: String? = null, val detailsUrl: String? = null,
-    val trackers: Set<String> = setOf(providerName)) {
+    val trackers: Set<String> = setOf(providerName),
+    val russianRelease: RussianRelease = RussianRelease.fromTitle(title)) {
     val infoHash get() = magnet?.let(TorrentIdentity::hash)
     val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${detailsUrl ?: torrentUrl ?: title}"
     val quality get() = VideoQuality.from(title)

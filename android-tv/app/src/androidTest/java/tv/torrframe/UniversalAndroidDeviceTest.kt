@@ -6,9 +6,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,6 +44,79 @@ class UniversalAndroidDeviceTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as TorrFrameApplication
+
+    @Test fun changingServersKeepsLegacyWatchHistoryAndIsolatesDeletion() = runBlocking {
+        val name = "test-library-${java.util.UUID.randomUUID()}.sqlite"
+        val hash = "b".repeat(40)
+        val torrent = tv.torrframe.core.models.Torrent(hash, "Fixture", listOf(tv.torrframe.core.models.TorrentFile(1, "fixture.mkv", 10)))
+        app.openOrCreateDatabase(name, android.content.Context.MODE_PRIVATE, null).use { database ->
+            database.execSQL("CREATE TABLE library(hash TEXT PRIMARY KEY, source_title TEXT NOT NULL, added_at INTEGER NOT NULL, metadata TEXT, files TEXT NOT NULL DEFAULT '[]')")
+            database.execSQL("CREATE TABLE playback(hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, file_id INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(hash,file_id))")
+            database.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
+            database.execSQL("CREATE TABLE metadata_cache(cache_key TEXT PRIMARY KEY, payload TEXT, expires_at INTEGER NOT NULL)")
+            database.execSQL("INSERT INTO library(hash,source_title,added_at) VALUES(?,?,?)", arrayOf<Any>(hash, torrent.title, 1))
+            database.execSQL("INSERT INTO playback VALUES(?,?,?,?,?)", arrayOf<Any>(hash, 1, 24_000, 45_000, 1))
+            database.version = 2
+        }
+        try {
+            tv.torrframe.core.database.LibraryStore(app, name).use { store ->
+                assertTrue(store.listOn("server-a").isEmpty())
+                store.reconcileServer("server-a", listOf(torrent))
+                store.reconcileServer("server-b", listOf(torrent))
+                store.unbindServer("server-b", hash)
+                assertTrue(store.listOn("server-b").isEmpty())
+                assertEquals(24_000L, store.listOn("server-a").single().position)
+                store.reconcileServer("server-a", emptyList())
+                assertTrue(store.listOn("server-a").isEmpty())
+                assertEquals(24_000L, store.progress(hash, 1))
+                assertEquals(24_000L, store.resumePosition(hash, 1))
+                store.checkpoint(hash, 1, 45_000, 45_000)
+                assertEquals(45_000L, store.progress(hash, 1))
+                assertEquals(0L, store.resumePosition(hash, 1))
+            }
+        } finally { app.deleteDatabase(name) }
+    }
+
+    @Test fun unreadableCredentialsKeepOrdinarySettingsUsable() = runBlocking {
+        val name = "test-settings-${java.util.UUID.randomUUID()}"
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getSharedPreferences(key: String, mode: Int) = super.getSharedPreferences(name, mode)
+        }
+        try {
+            context.getSharedPreferences(name, 0).edit().putString("jackettKey", "%%%").putString("cubToken", "%%%")
+                .putBoolean("jackettEnabled", true).putString("uiLanguage", "en").putInt("uiScalePercent", 105).commit()
+            val store = tv.torrframe.core.storage.SettingsStore(context)
+            store.load()
+            assertEquals("en", store.state.value.uiLanguage)
+            assertEquals(105, store.state.value.uiScalePercent)
+            assertFalse(store.state.value.jackettEnabled)
+            assertEquals(setOf("jackettKey", "cubToken"), store.credentialRecovery.value)
+            store.update { it.copy(resume = false) }
+            assertFalse(store.state.value.resume)
+        } finally { app.deleteSharedPreferences(name) }
+    }
+
+    @Test fun pauseLabelRemainsOneLineInNarrowControls() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    ProvideDeviceProfile {
+                        TorrFrameTheme(110, animationsEnabled = false) {
+                            Box(Modifier.width(110.dp)) {
+                                tv.torrframe.ui.components.TvAction("Пауза", primary = true, singleLine = true, translate = false) {}
+                            }
+                        }
+                    }
+                }
+            }
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Пауза", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val label = layouts.single()
+            assertEquals(1, label.lineCount)
+            assertFalse(label.isLineEllipsized(0))
+        }
+    }
 
     @Test fun onePackageHasBothLauncherEntriesAndAnAdaptiveIcon() {
         for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {

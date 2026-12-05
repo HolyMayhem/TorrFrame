@@ -52,7 +52,8 @@ import tv.torrframe.ui.theme.*
 import tv.torrframe.core.models.LibraryItem
 
 @Composable fun TvAction(label: String, enabled: Boolean = true, modifier: Modifier = Modifier,
-    primary: Boolean = false, selected: Boolean = false, translate: Boolean = true, destructive: Boolean = false, @androidx.annotation.DrawableRes icon: Int? = null, action: () -> Unit) {
+    primary: Boolean = false, selected: Boolean = false, translate: Boolean = true, destructive: Boolean = false,
+    @androidx.annotation.DrawableRes icon: Int? = null, singleLine: Boolean = false, action: () -> Unit) {
     val shape = CircleShape
     val motion = rememberTvButtonMotion(enabled,
         container = if(destructive) Color(0xffa32232) else if(primary) Accent else if(selected) SurfaceSecondary else Surface,
@@ -66,7 +67,9 @@ import tv.torrframe.core.models.LibraryItem
         Row(modifier = motion.contentModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Image(painterResource(it), contentDescription = null,
                 colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(18.dp).testTag("action:icon")) }
-            TvText(label, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), translate = translate)
+            TvText(label, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), translate = translate,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                overflow = if (singleLine) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
         }
     }
 }

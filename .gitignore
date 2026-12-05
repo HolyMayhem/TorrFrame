@@ -26,7 +26,6 @@ android-tv/torrent-search/bin/
 # Local checks and internal documentation (kept on the developer machine)
 **/src/test/
 **/src/androidTest/
-android-tv/phone-remote-web/tests/
 /scripts/test-fixture/
 /scripts/run-native-tests.sh
 /scripts/profile-adb.sh

@@ -34,6 +34,10 @@ class JackettClient(private val http: Http, private val onSearch: () -> Unit = {
         val category = when(filter) { "Movies" -> "2000"; "TV Shows" -> "5000"; else -> null }
         TorznabParser.results(http.get(endpoint(s, "search", query, category), "Jackett").toString(Charsets.UTF_8))
             .also { onSearch() }
+            .let { page ->
+                if (s.torrentSearch.preferRussian) page.copy(results = page.results.sortedByDescending { it.russianRelease })
+                else page
+            }
     }
     suspend fun download(result: SearchResult): TorrentPayload = withContext(Dispatchers.Default) {
         if (result.link.startsWith("magnet:?", true)) return@withContext TorrentPayload.Magnet(result.link)

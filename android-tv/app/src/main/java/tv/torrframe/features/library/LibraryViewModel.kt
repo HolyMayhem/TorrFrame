@@ -32,7 +32,7 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
             }
         }
         viewModelScope.launch {
-            try { graph.store.library.collect { items ->
+            try { graph.library.items.collect { items ->
                 mutable.update { it.copy(items = items.groupedLibrary()) }; initialLocalLoad.complete(Unit)
             } } catch (e: Exception) {
                 if (e is CancellationException) throw e
