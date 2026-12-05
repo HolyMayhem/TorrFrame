@@ -33,6 +33,8 @@ android-tv/torrent-search/bin/
 /scripts/profile-adb.sh
 /docs/*
 !/docs/assets/
+!/docs/device-sync.md
+!/docs/reliability-1.1.0.md
 /README_ANDROID_TV.md
 /android-tv/app/src/main/java/tv/torrframe/onboarding/README.md
 /.vscode/
