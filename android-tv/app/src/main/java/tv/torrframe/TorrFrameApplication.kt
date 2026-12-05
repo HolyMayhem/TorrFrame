@@ -34,6 +34,7 @@ class AppGraph(val app: Application) {
     val developer = tv.torrframe.features.developer.DeveloperControls(developerPreferences.getBoolean("unlocked", BuildConfig.DEBUG))
     val networkDiagnostics = tv.torrframe.core.network.NetworkDiagnostics()
     val settings = SettingsStore(app)
+    internal val performance = tv.torrframe.core.performance.PerformanceManager(app, settings, scope)
     val telemetry = tv.torrframe.core.telemetry.TelemetryController(app, scope) {
         settings.state.value.let { it.uiLanguage to it.uiTheme }
     }
@@ -55,8 +56,8 @@ class AppGraph(val app: Application) {
     }) { settings.state.value.torrServerUrl }
     // Keep process health checks real even while user-facing API failures are simulated.
     private val localApi = TorrServerApi(Http(http.client)) { "http://127.0.0.1:${settings.state.value.port}" }
-    val connection = ServerConnection(api, settings.state, scope)
-    val server = ServerController(app, localApi, scope, settings)
+    val connection = ServerConnection(api, settings.state, scope) { performance.current().background.pollMs }
+    val server = ServerController(app, localApi, scope, settings, performance::current)
     val jackett = JackettClient(http) { telemetry.record(TelemetryFeature.Jackett) }
     val jackettSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(listOf(
         tv.torrframe.features.search.JackettSearchProvider(jackett) { settings.state.value }))
@@ -108,7 +109,7 @@ class AppGraph(val app: Application) {
                 settings.load(); ready.complete(Unit)
                 launch { telemetry.initialize() }
                 launch { settings.state.map { it.uiSoundsEnabled }.distinctUntilChanged().collect { uiSounds.settingsChanged() } }
-                if (settings.state.value.startOnBoot && settings.state.value.useLocalServer) {
+                if (settings.state.value.startOnBoot && settings.state.value.needsLocalService) {
                     try { LocalServerService.start(app) }
                     catch (_: RuntimeException) { server.backgroundError(app.uiString(tv.torrframe.R.string.boot_restricted)) }
                 }
@@ -126,13 +127,15 @@ class AppGraph(val app: Application) {
                 if (state is ServerState.Running) connection.check()
             }
         }
-        val imageMemoryMb = if (tv.torrframe.core.device.DeviceHardware.read(app).type != tv.torrframe.core.device.DeviceType.TV &&
-            app.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice) 12L else 24L
+        scope.launch {
+            combine(playback.state, server.externalPlayback) { internal, external -> internal.active || external }
+                .distinctUntilChanged().collect(performance::playing)
+        }
         SingletonImageLoader.setSafe { context -> ImageLoader.Builder(context)
             .components { add(NetworkFetcher.Factory(networkClient = { imageNetwork })) }
-            .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryMb * 1024 * 1024).build() }
+            .memoryCache { MemoryCache.Builder().maxSizeBytes(performance.current().imageCacheMb * 1_048_576L).build() }
             .diskCache { DiskCache.Builder().directory(app.cacheDir.resolve("images").toOkioPath()).maxSizeBytes(128L * 1024 * 1024).build() }
-            .build() }
+            .build().also { performance.bindImageCache(it.memoryCache) } }
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var visible = 0
             override fun onActivityStarted(activity: Activity) {

@@ -42,7 +42,7 @@ class LocalServerService : Service() {
                 }.distinctUntilChanged().collectLatest { enabled ->
                     if (!enabled) { stopSelf(); return@collectLatest }
                     graph.server.backgroundOwned = true
-                    graph.server.start()
+                    graph.server.start(manual = false)
                     graph.server.state.collect { state ->
                         if (state is ServerState.Running) graph.server.backgroundError("")
                         if (state is ServerState.Error || state == ServerState.Stopped) stopSelf()

@@ -26,6 +26,7 @@ object RemoteJson {
         .put("builtInPlayer", JSONObject(value.builtInPlayer.encode()))
         .put("torrentSearch", JSONObject(tv.torrframe.core.storage.TorrentSearchSettingsCodec.encode(value.torrentSearch)))
         .put("catalogNetwork", JSONObject(value.catalogNetwork.encode()).put("cubTokenConfigured", value.catalogNetwork.cubToken.isNotBlank()))
+        .put("performance", JSONObject(value.performance.encode()).put("torrentCacheMb", value.cacheMb))
         .put("lanAccess", value.lanAccess).put("useLocalServer", value.useLocalServer).put("port", value.port).put("startOnBoot", value.startOnBoot)
     fun library(items: List<LibraryItem>) = JSONArray(items.groupedLibrary().map { item ->
         JSONObject().put("hash", item.hash).put("title", item.title).put("sourceTitle", item.sourceTitle)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Actions } from "../actions";
-import type { Settings, SearchOptions, PlayerPreferences } from "../types";
+import type { Settings, SearchOptions, PlayerPreferences, PerformanceSettings } from "../types";
 import { Panel, Toggle, Button } from "./Ui";
 import { t } from "../i18n";
 
@@ -26,7 +26,7 @@ export function AdditionalSettings({
   actions,
   providers,
 }: {
-  category: "appearance" | "playback" | "search";
+  category: "appearance" | "playback" | "search" | "performance";
   draft: Settings;
   edit: (key: string, value: unknown) => void;
   actions: Actions;
@@ -271,6 +271,43 @@ export function AdditionalSettings({
           checked={p.embeddedSubtitleStyle}
           onChange={(value) => player("embeddedSubtitleStyle", value)}
         />
+      </Panel>}
+      {category === "performance" && draft.performance && <Panel title={t("Профиль", "Profile")}>
+        {(() => {
+          const preferences = draft.performance;
+          const change = <K extends keyof PerformanceSettings,>(key: K, value: PerformanceSettings[K]) =>
+            edit("performance", { ...preferences, [key]: value });
+          const levels: [string, string][] = [
+            ["Off", t("Выключены", "Off")], ["Reduced", t("Упрощённые", "Reduced")], ["Full", t("Полные", "Full")],
+          ];
+          const sizes = (current: number, values: number[]): [string, string][] => [...new Set([...values, current])]
+            .sort((a, b) => a - b).map((value) => [String(value), `${value} ${t("МБ", "MB")}`]);
+          return <>
+            {select(t("Профиль производительности", "Performance profile"), preferences.profile, [
+              ["Automatic", t("Автоматический", "Automatic")], ["Economy", t("Экономичный", "Economy")],
+              ["Balanced", t("Сбалансированный", "Balanced")], ["Maximum", t("Максимальный", "Maximum")],
+              ["Custom", t("Пользовательский", "Custom")],
+            ], (value) => {
+              change("profile", value);
+              if (value === "Maximum") edit("animationsEnabled", true);
+            })}
+            {preferences.profile === "Custom" && <>
+              {select(t("Кеш встроенного TorrServer", "Local TorrServer cache"), String(preferences.torrentCacheMb),
+                sizes(preferences.torrentCacheMb, [16, 32, 48, 64, 96, 128, 256, 512]), (value) => change("torrentCacheMb", Number(value)))}
+              {select(t("Кеш изображений в памяти", "Image cache in memory"), String(preferences.imageCacheMb),
+                sizes(preferences.imageCacheMb, [8, 12, 16, 24, 32, 48, 64, 96]), (value) => change("imageCacheMb", Number(value)))}
+              {select(t("Интенсивность анимаций", "Animation intensity"), draft.animationsEnabled ? preferences.motion : "Off", levels,
+                (value) => { change("motion", value); edit("animationsEnabled", value !== "Off"); })}
+              {select(t("Визуальные эффекты", "Visual effects"), preferences.effects, levels, (value) => change("effects", value))}
+              <Toggle label={t("Предзагрузка страниц поиска", "Preload search results")} checked={preferences.preload}
+                onChange={(value) => change("preload", value)} />
+              {select(t("Частота фоновых проверок", "Background check frequency"), preferences.background, [
+                ["Low", t("Редко", "Low")], ["Normal", t("Обычно", "Normal")], ["High", t("Часто", "High")],
+              ], (value) => change("background", value))}
+            </>}
+            <p className="muted">{t("Кеш TorrServer применяется при следующем запуске сервера.", "The TorrServer cache takes effect when the server next starts.")}</p>
+          </>;
+        })()}
       </Panel>}
       {category === "search" && <Panel title={t("Источники и фильтры", "Sources and filters")}>
         <RussianReleasePriority checked={s.preferRussian ?? true} onChange={(value) => search("preferRussian", value)} />

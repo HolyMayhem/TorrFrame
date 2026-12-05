@@ -55,7 +55,7 @@ enum class SettingsCategory(val title: Int) {
     PhoneRemote(R.string.phone_title), TorrServer(R.string.settings_torrserver), Search(R.string.settings_search),
     TorrentSearch(R.string.settings_torrent_search), Catalog(R.string.catalog_network_title),
     Metadata(R.string.settings_metadata), Playback(R.string.settings_playback), Updates(R.string.settings_updates),
-    Appearance(R.string.settings_appearance), About(R.string.settings_about), Developer(R.string.settings_developer)
+    Appearance(R.string.settings_appearance), Performance(R.string.settings_performance), About(R.string.settings_about), Developer(R.string.settings_developer)
 }
 
 @Composable fun SettingsScreen(state: SettingsUi, server: ServerState, vm: SettingsViewModel,
@@ -63,6 +63,7 @@ enum class SettingsCategory(val title: Int) {
     initialCategory: SettingsCategory? = null, dismiss: () -> Unit,
     onSetup: () -> Unit = vm::restartSetup,
     phoneRemote: @Composable () -> Unit = {}, updates: @Composable () -> Unit) {
+    val policy by vm.performance.collectAsState()
     val developerEnabled by vm.developer.accessible.collectAsState()
     val credentialRecovery by vm.credentialRecovery.collectAsState()
     val categories = remember(developerEnabled) { SettingsCategory.entries.filter { it != SettingsCategory.Developer || developerEnabled } }
@@ -195,6 +196,7 @@ enum class SettingsCategory(val title: Int) {
                                                 }
                                             }
                                             SettingsCategory.Updates -> item { SettingsGroup(stringResource(category!!.title), content = updates) }
+                                            SettingsCategory.Performance -> performanceItems(s, policy, vm::edit)
                                             SettingsCategory.Appearance -> item {
                                                 SettingsGroup(stringResource(category!!.title)) {
                                                     TvToggle(stringResource(R.string.ui_sounds), s.uiSoundsEnabled, Modifier.testTag("appearance:sounds"), vm::sounds)

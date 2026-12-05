@@ -3,6 +3,8 @@ package tv.torrframe.core.storage
 /** Retain unsaved TV edits while adopting fields changed by another interface. */
 object SettingsMerge {
     fun rebase(draft: Settings, base: Settings, current: Settings) = current.copy(
+        performance = if (draft.performance != base.performance) draft.performance else current.performance,
+        cacheMb = if (draft.cacheMb != base.cacheMb) draft.cacheMb else current.cacheMb,
         catalogNetwork = tv.torrframe.core.network.CatalogNetworkSettings.rebase(draft.catalogNetwork, base.catalogNetwork, current.catalogNetwork),
         torrentSearch = tv.torrserve.torrentsearch.model.TorrentSearchOptions.rebase(draft.torrentSearch, base.torrentSearch, current.torrentSearch),
         jackettEnabled = if (draft.jackettEnabled != base.jackettEnabled) draft.jackettEnabled else current.jackettEnabled,

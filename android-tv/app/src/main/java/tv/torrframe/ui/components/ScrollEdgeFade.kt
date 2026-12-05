@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import tv.torrframe.ui.theme.Background
 import tv.torrframe.ui.theme.LocalAnimationsEnabled
+import tv.torrframe.ui.theme.LocalPerformance
+import tv.torrframe.ui.theme.motionDuration
+import tv.torrframe.core.performance.MotionLevel
 
 /** Blend clipped scroll content into its background without an offscreen layer or input overlay. */
 @Composable internal fun Modifier.scrollEdgeFade(
@@ -25,7 +28,9 @@ import tv.torrframe.ui.theme.LocalAnimationsEnabled
     length: Dp = 24.dp,
     background: Color = Background,
 ): Modifier {
-    val duration = if (LocalAnimationsEnabled.current) 160 else 0
+    val effects = LocalPerformance.current.effects
+    if (effects == MotionLevel.Off) return this
+    val duration = if (LocalAnimationsEnabled.current && effects == MotionLevel.Full) motionDuration(160) else 0
     val backward by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(duration), label = "fadeBackward")
     val forward by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(duration), label = "fadeForward")
     val rtl = !vertical && LocalLayoutDirection.current == LayoutDirection.Rtl

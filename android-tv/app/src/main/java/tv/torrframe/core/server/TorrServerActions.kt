@@ -48,11 +48,11 @@ class TorrServerActions(private val context: Context, private val store: Setting
             LocalServerService.stop(context); server.backgroundOwned = false
             try { server.changeConnection { store.update(expectedRevision) { it.copy(torrServerUrl = normalized, useLocalServer = local, port = port) } } }
             catch (e: Exception) {
-                if (previous.useLocalServer) { server.start(); if (previous.needsLocalService && server.state.value is ServerState.Running) service() }
+                if (previous.useLocalServer) { server.start(manual = false); if (previous.needsLocalService && server.state.value is ServerState.Running) service() }
                 throw e
             }
         }
-        if (local) { server.start(); if (store.state.value.needsLocalService && server.state.value is ServerState.Running) service() }
+        if (local) { server.start(manual = false); if (store.state.value.needsLocalService && server.state.value is ServerState.Running) service() }
         if (connection.check(normalized).status == ConnectionStatus.Connected) R.string.server_address_saved else R.string.server_saved_unavailable
     }
     suspend fun start() = applicationMutation { local(); server.start(manual = true); server.requireRunning(); if (store.state.value.needsLocalService) service(); connection.check(); Unit }
@@ -67,12 +67,12 @@ class TorrServerActions(private val context: Context, private val store: Setting
             LocalServerService.stop(context); server.backgroundOwned = false
             try { server.changeConnection { store.update(expectedRevision) { it.copy(lanAccess = enabled) } } }
             catch (e: Exception) {
-                server.start()
+                server.start(manual = false)
                 if (previous.needsLocalService && server.state.value is ServerState.Running) service()
                 throw e
             }
         }
-        server.start()
+        server.start(manual = false)
         if (store.state.value.needsLocalService && server.state.value is ServerState.Running) service()
         connection.check()
         if (server.state.value is ServerState.Running) R.string.server_lan_saved else R.string.server_saved_unavailable
@@ -104,7 +104,7 @@ class TorrServerActions(private val context: Context, private val store: Setting
         val actual = api.settings()
         try { EngineSettings.verify(expected, actual, edits.keys) }
         catch (_: IllegalStateException) { throw ApplicationActionFailure(R.string.engine_not_saved) }
-        EngineResult(actual, memoryBudget(actual, R.string.engine_saved))
+        EngineResult(actual, if ("CacheSize" in edits) memoryBudget(actual, R.string.engine_saved) else R.string.engine_saved)
     }
     suspend fun resetEngine(address: String): EngineResult = applicationMutation {
         idle(); check(address == store.state.value.torrServerUrl)
@@ -119,7 +119,7 @@ class TorrServerActions(private val context: Context, private val store: Setting
         val saved = store.state.value
         if (!saved.useLocalServer || !engine.has("CacheSize")) return message
         val mb = ((engine.getLong("CacheSize") + 1048575) / 1048576).toInt().coerceIn(16, 4096)
-        if (mb == saved.cacheMb) return message
-        store.update { it.copy(cacheMb = mb) }; return R.string.engine_restart_memory
+        if (mb == saved.cacheMb && saved.performance.profile == tv.torrframe.core.performance.PerformanceProfile.Custom) return message
+        store.update { it.copy(cacheMb = mb, performance = it.performance.copy(profile = tv.torrframe.core.performance.PerformanceProfile.Custom)) }; return R.string.engine_restart_memory
     }
 }

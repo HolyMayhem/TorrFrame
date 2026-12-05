@@ -71,6 +71,13 @@ class TorrServerApi(private val http: Http, private val onInteraction: (String) 
             .put("EnableDLNA", false).put("EnableBonjour", false)
         setSettings(current)
     }
+    suspend fun applyCacheBudget(megabytes: Int) {
+        val current = settings()
+        val limit = megabytes * 1_048_576L
+        if (current.has("CacheSize") && current.optLong("CacheSize") != limit) {
+            setSettings(current.put("CacheSize", limit))
+        }
+    }
     fun stream(hash: String, file: TorrentFile) = url("stream").newBuilder().addPathSegment(file.path.substringAfterLast('/'))
         .addQueryParameter("link", hash).addQueryParameter("index", file.id.toString()).addQueryParameter("play", null).build().toString()
 }

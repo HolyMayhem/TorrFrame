@@ -104,11 +104,12 @@ class PlayerActivity : TorrFrameActivity() {
         }
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
+            val performance by graph.performance.state.collectAsStateWithLifecycle()
             val state by presentation.state.collectAsStateWithLifecycle()
             val compatibility by graph.playback.compatibilityPlayer.collectAsStateWithLifecycle()
             val recovery by graph.playback.recovery.collectAsStateWithLifecycle()
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
-            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled, performance = performance) {
                 var fullscreen by rememberSaveable { mutableStateOf(true) }
                 LaunchedEffect(fullscreen) {
                     if (!television) WindowInsetsControllerCompat(window, window.decorView).apply {

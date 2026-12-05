@@ -11,7 +11,7 @@ data class ConnectionDiagnostics(val version: String, val latencyMs: Double, val
     val megabitsPerSecond: Double? = null, val bandwidthFailure: Int? = null)
 
 class ServerConnection(private val api: TorrServerApi, private val settings: StateFlow<Settings>,
-    private val scope: CoroutineScope) {
+    private val scope: CoroutineScope, private val pollMs: () -> Long = { 15_000 }) {
     private val mutable = MutableStateFlow(ConnectionState())
     val state = mutable.asStateFlow()
     private var job: Job? = null
@@ -23,7 +23,7 @@ class ServerConnection(private val api: TorrServerApi, private val settings: Sta
                 mutable.value = ConnectionState()
                 while (isActive) {
                     check(address)
-                    delay(15_000)
+                    delay(pollMs())
                 }
             }
         }

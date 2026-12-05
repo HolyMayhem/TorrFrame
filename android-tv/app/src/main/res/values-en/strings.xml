@@ -388,4 +388,26 @@
     <string name="player_exit_fullscreen">Exit fullscreen</string>
     <string name="player_reconnecting">Reconnecting…</string>
     <string name="player_cancel_recovery">Cancel recovery</string>
+    <string name="settings_performance">Performance</string>
+    <string name="performance_profile">Profile</string>
+    <string name="performance_automatic">Automatic</string>
+    <string name="performance_economy">Economy</string>
+    <string name="performance_balanced">Balanced</string>
+    <string name="performance_maximum">Maximum</string>
+    <string name="performance_custom">Custom</string>
+    <string name="performance_active_limits">TorrServer cache on startup — %1$d MB. Image cache — %2$d MB.</string>
+    <string name="performance_next_start">The TorrServer cache takes effect when the server next starts.</string>
+    <string name="performance_server_cache">Local TorrServer cache</string>
+    <string name="performance_image_cache">Image cache in memory</string>
+    <string name="performance_mb">%1$d MB</string>
+    <string name="performance_motion">Animation intensity</string>
+    <string name="performance_effects">Visual effects</string>
+    <string name="performance_preload">Preload search results</string>
+    <string name="performance_background">Background check frequency</string>
+    <string name="performance_off">Off</string>
+    <string name="performance_reduced">Reduced</string>
+    <string name="performance_full">Full</string>
+    <string name="performance_low">Low</string>
+    <string name="performance_normal">Normal</string>
+    <string name="performance_high">High</string>
 </resources>

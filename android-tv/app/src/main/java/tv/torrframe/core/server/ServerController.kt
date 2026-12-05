@@ -30,7 +30,8 @@ sealed interface ServerState {
     data class Error(val message: String) : ServerState
 }
 class ServerController(private val context: Context, private val api: TorrServerApi,
-    private val scope: CoroutineScope, private val settings: SettingsStore) {
+    private val scope: CoroutineScope, private val settings: SettingsStore,
+    private val performance: () -> tv.torrframe.core.performance.PerformancePolicy) {
     private val executable = File(context.applicationInfo.nativeLibraryDir, "libtorrserver.so")
     private val directory = File(context.filesDir, "torrserver").apply { mkdirs() }
     private val marker = File(directory, "managed.pid")
@@ -63,7 +64,7 @@ class ServerController(private val context: Context, private val api: TorrServer
 
     fun foreground(visible: Boolean) {
         foreground = visible
-        if (visible) scope.launch { start() }
+        if (visible) scope.launch { start(manual = false) }
         scheduleIdleStop()
     }
 
@@ -75,7 +76,7 @@ class ServerController(private val context: Context, private val api: TorrServer
         }
     }
 
-    suspend fun start(manual: Boolean = false) {
+    suspend fun start(manual: Boolean = true) {
         waiters.incrementAndGet()
         try {
             val await = lock.withLock {
@@ -125,6 +126,7 @@ class ServerController(private val context: Context, private val api: TorrServer
 
     private suspend fun runChild(config: Settings, recovery: ServerRecovery): Failure {
         val began = Diagnostics.mark()
+        val policy = performance()
         val localApi = api.at(ServerAddress.local(config.port))
         var child: Process? = null
         return try {
@@ -138,7 +140,7 @@ class ServerController(private val context: Context, private val api: TorrServer
                 "torrframe", marker.absolutePath, executable.absolutePath, directory.absolutePath,
                 config.port.toString(), config.serverBindAddress)
                 .directory(directory).redirectErrorStream(true).redirectOutput(File("/dev/null"))
-                .apply { environment()["GOMEMLIMIT"] = "${config.cacheMb + 128}MiB"; environment()["GOGC"] = "50" }
+                .apply { environment()["GOMEMLIMIT"] = "${policy.goMemoryMb}MiB"; environment()["GOGC"] = policy.goGc.toString() }
                 .start()
             child = managed
             val running = withTimeoutOrNull(30_000) startup@{
@@ -157,8 +159,10 @@ class ServerController(private val context: Context, private val api: TorrServer
                 }
                 if (version == null) return@startup null
                 if (!config.engineSettingsInitialized) {
-                    localApi.configureCache(config.cacheMb)
+                    localApi.configureCache(policy.torrentCacheMb)
                     settings.update { it.copy(engineSettingsInitialized = true) }
+                } else {
+                    localApi.applyCacheBudget(policy.torrentCacheMb)
                 }
                 ServerState.Running(version, pid)
             } ?: return if (managed.isAlive) Failure.Timeout else Failure.Exited
@@ -273,7 +277,7 @@ class ServerController(private val context: Context, private val api: TorrServer
         if (!config.useLocalServer) {
             withTimeout(12_000) { api.at(config.torrServerUrl).version() }
         } else {
-            start()
+            start(manual = false)
             check(state.value is ServerState.Running) { context.uiString(R.string.server_unavailable) }
         }
     }

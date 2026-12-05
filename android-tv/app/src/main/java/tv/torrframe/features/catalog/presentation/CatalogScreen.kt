@@ -221,6 +221,8 @@ import tv.torrframe.ui.theme.*
             CatalogFeedError(feed, vm::retryResults, firstPoster, activeFilterFocus, "catalog:retry:results")
             if (!feed.loading && !feed.error && feed.items.isEmpty()) TvText(catalogText("Nothing found. Try another title.", "Ничего не найдено. Попробуйте другое название."), color = Muted, modifier = Modifier.testTag("catalog:empty"))
             if (!feed.loading && !feed.error && feed.items.isEmpty() && feed.page < feed.totalPages) TvAction(catalogText("More results", "Ещё результаты"), action = vm::moreSearch)
+            val preload = tv.torrframe.ui.theme.LocalPerformance.current.preload
+            val prefetchDistance = if (preload) 5 else 1
             LazyVerticalGrid(columns = GridCells.Adaptive(width), state = grid, modifier = Modifier.weight(1f).scrollEdgeFade(grid, vertical = true).focusRequester(firstPoster).focusGroup().testTag("catalog:results"),
                 contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 itemsIndexed(feed.items, key = { _, item -> item.ref.key }) { index, item ->
@@ -228,14 +230,14 @@ import tv.torrframe.ui.theme.*
                         .then(if (item.ref.key == focusedKey && focusedSection == "results") Modifier.focusRequester(restore) else Modifier)
                         .onFocusChanged { if (it.isFocused) {
                             focusedKey = item.ref.key; focusedSection = "results"
-                            if (index >= feed.items.size - 5 && !feed.error) vm.moreSearch()
+                            if (index >= feed.items.size - prefetchDistance && !feed.error) vm.moreSearch()
                         } }, held) { vm.open(item.ref) }
                 }
                 if (feed.loadingMore) item("loading", span = { GridItemSpan(maxLineSpan) }) { TvText(catalogText("Loading…", "Загрузка…"), color = Muted) }
             }
-            LaunchedEffect(grid, feed.page, feed.items.size, feed.error) {
+            LaunchedEffect(grid, feed.page, feed.items.size, feed.error, prefetchDistance) {
                 snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.distinctUntilChanged().collect { last ->
-                    if (last >= feed.items.size - 5 && feed.items.isNotEmpty() && !feed.error) vm.moreSearch()
+                    if (last >= feed.items.size - prefetchDistance && feed.items.isNotEmpty() && !feed.error) vm.moreSearch()
                 }
             }
         }

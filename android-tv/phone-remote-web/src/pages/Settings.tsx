@@ -7,7 +7,7 @@ import { useAction, type Actions } from "../actions";
 import type { Engine, Settings, Snapshot } from "../types";
 import { Button, Icon, Panel, CollapsiblePanel, Sheet, Toggle } from "../components/Ui";
 type Category = "phone" | "server" | "jackett" | "search" | "catalog" | "metadata" |
-  "playback" | "updates" | "appearance" | "about";
+  "playback" | "updates" | "appearance" | "performance" | "about";
 
 export function SettingsPage({ state, actions }: { state: Snapshot; actions: Actions }) {
   const [category, setCategory] = useState<Category>("appearance");
@@ -21,6 +21,7 @@ export function SettingsPage({ state, actions }: { state: Snapshot; actions: Act
     ["playback", t("Воспроизведение", "Playback")],
     ["updates", t("Обновления", "Updates")],
     ["appearance", t("Оформление", "Appearance")],
+    ["performance", t("Производительность", "Performance")],
     ["about", t("О приложении", "About")],
   ];
   const title = categories.find(([id]) => id === category)?.[1];
@@ -307,7 +308,7 @@ function AppSettings({ state, actions, category, children }: {
           </div>
         </Panel>}
         {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />}
-        {(category === "appearance" || category === "playback" || category === "search") && (
+        {(category === "appearance" || category === "playback" || category === "search" || category === "performance") && (
           <AdditionalSettings
             category={category}
             draft={draft}

@@ -75,10 +75,18 @@ val AccentText: Color @Composable get() {
     return if ((maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= 3f) Accent else TextPrimary
 }
 val LocalAnimationsEnabled = staticCompositionLocalOf { true }
+internal val LocalPerformance = staticCompositionLocalOf { tv.torrframe.core.performance.PerformancePolicy() }
+@Composable internal fun motionDuration(ms: Int): Int = when (LocalPerformance.current.motion) {
+    tv.torrframe.core.performance.MotionLevel.Off -> 0
+    tv.torrframe.core.performance.MotionLevel.Reduced -> ms / 2
+    tv.torrframe.core.performance.MotionLevel.Full -> ms
+}
 val Positive = Color(0xFF90B78E)
 
 @Composable fun TorrFrameTheme(uiScalePercent: Int = UiScale.DEFAULT, light: Boolean = false,
-    accent: String = UiAccent.DEFAULT, animationsEnabled: Boolean = true, content: @Composable () -> Unit) {
+    accent: String = UiAccent.DEFAULT, animationsEnabled: Boolean = true,
+    performance: tv.torrframe.core.performance.PerformancePolicy = tv.torrframe.core.performance.PerformancePolicy(),
+    content: @Composable () -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val platformDensity = LocalDensity.current
     val density = Density(platformDensity.density * UiScale.factor(uiScalePercent), platformDensity.fontScale)
@@ -89,7 +97,8 @@ val Positive = Color(0xFF90B78E)
     val headingScale = if(layout.short) .92f else 1f
     // Changing density causes an actual reflow: smaller controls expose more content.
     CompositionLocalProvider(LocalDensity provides density, LocalTvLayout provides layout,
-        LocalAnimationsEnabled provides animationsEnabled,
+        LocalPerformance provides performance,
+        LocalAnimationsEnabled provides (animationsEnabled && performance.motion != tv.torrframe.core.performance.MotionLevel.Off),
         LocalTvPalette provides if (light) LightPalette else DarkPalette,
         LocalAccent provides Color(UiAccent.colors.getValue(UiAccent.normalized(accent)))) {
     val colors = if (light) lightColorScheme() else darkColorScheme()

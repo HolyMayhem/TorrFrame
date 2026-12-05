@@ -64,6 +64,16 @@ export interface Settings {
   builtInPlayer: PlayerPreferences;
   torrentSearch: SearchOptions;
   catalogNetwork: CatalogNetworkSettings;
+  performance?: PerformanceSettings;
+}
+export interface PerformanceSettings {
+  profile: string;
+  torrentCacheMb: number;
+  imageCacheMb: number;
+  motion: string;
+  effects: string;
+  preload: boolean;
+  background: string;
 }
 export interface CatalogNetworkSettings {
   route: "Direct" | "Auto" | "Proxy";

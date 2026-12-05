@@ -34,7 +34,8 @@ data class Settings(val jackettUrl: String = "", val jackettKey: String = "",
     val playerMode: tv.torrframe.features.player.PlayerMode = tv.torrframe.features.player.PlayerMode.Internal,
     val externalPlayer: String = "",
     val builtInPlayer: tv.torrframe.features.player.PlayerPreferences = tv.torrframe.features.player.PlayerPreferences(),
-    val jackettEnabled: Boolean = false, val uiSoundsEnabled: Boolean = true) {
+    val jackettEnabled: Boolean = false, val uiSoundsEnabled: Boolean = true,
+    val performance: tv.torrframe.core.performance.PerformancePreferences = tv.torrframe.core.performance.PerformancePreferences()) {
     val jackettConfigured get() = jackettUrl.isNotBlank() && jackettKey.isNotBlank()
     val needsLocalService get() = useLocalServer && !localServerPaused && (lanAccess || startOnBoot)
     val serverBindAddress get() = if (lanAccess) "0.0.0.0" else "127.0.0.1"
@@ -123,11 +124,17 @@ class SettingsStore(context: Context) {
             uiSoundsEnabled = prefs.getBoolean("uiSoundsEnabled", true),
             torrentSearch = TorrentSearchSettingsCodec.decode(prefs.getString("torrentSearch", null)),
             catalogNetwork = tv.torrframe.core.network.CatalogNetworkSettings.decode(prefs.getString("catalogNetwork", null), catalogToken),
-            uiAccent = UiAccent.normalized(prefs.getString("uiAccent", UiAccent.DEFAULT)))
+            uiAccent = UiAccent.normalized(prefs.getString("uiAccent", UiAccent.DEFAULT)),
+            performance = tv.torrframe.core.performance.PerformancePreferences.decode(prefs.getString("performance", null),
+                tv.torrframe.core.performance.PerformancePreferences(profile =
+                    if (prefs.contains("cacheMb") || prefs.contains("animationsEnabled") || prefs.getBoolean("engineSettingsInitialized", false))
+                        tv.torrframe.core.performance.PerformanceProfile.Custom
+                    else tv.torrframe.core.performance.PerformanceProfile.Automatic)))
         mutableRevision.value = prefs.getLong("revision", 0)
         // Persist migration before removing legacy keys; Jackett's encrypted key is retained.
         val migration = prefs.edit().putBoolean("aniListEnabled", mutable.value.aniListEnabled)
             .putString("metadataOrder", mutable.value.metadataOrder.joinToString(",")).remove("provider")
+            .putString("performance", mutable.value.performance.encode())
         prefs.all.keys.filter { it.startsWith("metadataKey_") }.forEach { migration.remove(it) }
         if ("jackettKey" in unreadable) migration.putBoolean("jackettEnabled", false)
         if (migration.commit()) persisted = mutable.value
@@ -147,6 +154,7 @@ class SettingsStore(context: Context) {
         require(s.uiAccent in UiAccent.colors)
         require(s.torrentSearch==s.torrentSearch.normalized()) { "Некорректные настройки TorrentSearch." }
         require(s.builtInPlayer == s.builtInPlayer.normalized())
+        require(s.performance.imageCacheMb in 8..96)
         s.catalogNetwork.validated()
         val address = ServerAddress.normalize(s.torrServerUrl)
         require(!s.useLocalServer || ServerAddress.isLocal(address, s.port)) { "Адрес встроенного сервера должен соответствовать локальному порту." }
@@ -180,6 +188,7 @@ class SettingsStore(context: Context) {
         write(previous?.language, next.language) { editor.putString("language", next.language) }
         write(previous?.port, next.port) { editor.putInt("port", next.port) }
         write(previous?.cacheMb, next.cacheMb) { editor.putInt("cacheMb", next.cacheMb) }
+        write(previous?.performance, next.performance) { editor.putString("performance", next.performance.encode()) }
         write(previous?.resume, next.resume) { editor.putBoolean("resume", next.resume) }
         write(previous?.audioLanguage, next.audioLanguage) { editor.putString("audio", next.audioLanguage) }
         write(previous?.subtitleLanguage, next.subtitleLanguage) { editor.putString("subtitles", next.subtitleLanguage) }

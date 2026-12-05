@@ -75,6 +75,7 @@ class MainActivity : TorrFrameActivity() {
         frameMonitor = tv.torrframe.core.performance.FrameMonitor(window,(1_000_000_000 / refresh).toLong())
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
+            val performance by graph.performance.state.collectAsStateWithLifecycle()
             SideEffect {
                 if (!television) WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = settings.uiTheme == "light"
@@ -92,7 +93,7 @@ class MainActivity : TorrFrameActivity() {
                 reportFullyDrawn()
                 if(BuildConfig.DEBUG) Log.i("TorrFrameTiming", "activity_ui_ms=${SystemClock.elapsedRealtime() - began}")
             }, soundEnabled = preferencesReady && settings.uiSoundsEnabled) { covered ->
-                ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == "light", accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled) {
+                ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == "light", accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled, performance = performance) {
                     CompositionLocalProvider(LocalCatalogImageSettings provides settings.catalogNetwork) {
                         CatalogImageRecovery {
                             AppLanguage(settings.uiLanguage) {

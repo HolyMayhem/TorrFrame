@@ -52,9 +52,10 @@ private val LocalImageRecovery = staticCompositionLocalOf { 0 }
     val context = LocalContext.current
     val settings = LocalCatalogImageSettings.current
     val recovery = LocalImageRecovery.current
-    val request = remember(context, url, size) {
+    val decodeSize = if (tv.torrframe.ui.theme.LocalPerformance.current.effects == tv.torrframe.core.performance.MotionLevel.Full) 1280 else 960
+    val request = remember(context, url, size, decodeSize) {
         ImageRequest.Builder(context).data(url).apply {
-            if (size == null) size(1280, 1280) else size(size)
+            if (size == null) size(decodeSize, decodeSize) else size(size)
         }.build()
     }
     val painter = rememberAsyncImagePainter(request)

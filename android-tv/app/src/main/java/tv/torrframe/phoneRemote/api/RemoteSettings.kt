@@ -5,10 +5,12 @@ import tv.torrframe.core.storage.*
 import tv.torrframe.features.player.*
 
 /** Only explicitly editable preferences cross the API. Server changes use TorrServerActions. */
+import tv.torrframe.core.performance.*
+
 internal object RemoteSettings {
     private val fields = setOf("jackettEnabled", "jackettUrl", "jackettKey", "metadataOrder", "aniListEnabled", "language", "resume",
         "audioLanguage", "subtitleLanguage", "uiLanguage", "uiTheme", "uiAccent",
-        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "builtInPlayer", "torrentSearch", "catalogNetwork")
+        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "builtInPlayer", "torrentSearch", "catalogNetwork", "performance")
     fun edit(current: Settings, edits: JSONObject): Settings {
         require(edits.keys().asSequence().all { it in fields })
         fun text(key: String, old: String, limit: Int) = if (edits.has(key)) edits.getString(key).also { require(it.length <= limit) } else old
@@ -43,15 +45,26 @@ internal object RemoteSettings {
         val mode = text("playerMode", current.playerMode.name, 10); require(mode in PlayerMode.entries.map { it.name })
         val order = edits.optJSONArray("metadataOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: current.metadataOrder
         val network = catalogNetwork(current.catalogNetwork, if (edits.has("catalogNetwork")) edits.getJSONObject("catalogNetwork") else null)
+        val performance = merge(JSONObject(current.performance.encode()).put("torrentCacheMb", current.cacheMb),
+            if (edits.has("performance")) edits.getJSONObject("performance") else null)
+        val cacheMb = performance.getInt("torrentCacheMb")
+        val imageMb = performance.getInt("imageCacheMb")
+        require(cacheMb in 16..4096 && imageMb in 8..96 && performance.get("preload") is Boolean)
+        val animations = flag("animationsEnabled", current.animationsEnabled)
+        val motion = MotionLevel.valueOf(performance.getString("motion"))
+        val preferences = PerformancePreferences(PerformanceProfile.valueOf(performance.getString("profile")),
+            imageMb, if (edits.has("animationsEnabled") && animations && motion == MotionLevel.Off) MotionLevel.Full else motion,
+            MotionLevel.valueOf(performance.getString("effects")), performance.getBoolean("preload"),
+            BackgroundLevel.valueOf(performance.getString("background")))
         return current.copy(jackettEnabled = flag("jackettEnabled", current.jackettEnabled), jackettUrl = text("jackettUrl", current.jackettUrl, 4096), jackettKey = text("jackettKey", current.jackettKey, 4096),
             metadataOrder = MetadataPriority.normalized(order), aniListEnabled = flag("aniListEnabled", current.aniListEnabled), language = language,
             resume = flag("resume", current.resume), audioLanguage = text("audioLanguage", current.audioLanguage, 40).trim(),
             subtitleLanguage = text("subtitleLanguage", current.subtitleLanguage, 40).trim(),
             uiLanguage = uiLanguage, uiTheme = theme, uiAccent = accent, uiScalePercent = scale,
             uiSoundsEnabled = flag("uiSoundsEnabled", current.uiSoundsEnabled),
-            animationsEnabled = flag("animationsEnabled", current.animationsEnabled), showNavigationHints = flag("showNavigationHints", current.showNavigationHints),
+            animationsEnabled = animations, showNavigationHints = flag("showNavigationHints", current.showNavigationHints),
             playerMode = PlayerMode.valueOf(mode), externalPlayer = text("externalPlayer", current.externalPlayer, 500),
-            builtInPlayer = PlayerPreferences.decode(player.toString()), torrentSearch = options, catalogNetwork = network)
+            builtInPlayer = PlayerPreferences.decode(player.toString()), torrentSearch = options, catalogNetwork = network, performance = preferences, cacheMb = cacheMb)
     }
     private fun catalogNetwork(current: tv.torrframe.core.network.CatalogNetworkSettings, edits: JSONObject?): tv.torrframe.core.network.CatalogNetworkSettings {
         if (edits == null) return current

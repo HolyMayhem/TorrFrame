@@ -47,7 +47,8 @@ class PlayerChoiceActivity : TorrFrameActivity() {
         if (intent.getStringExtra("stream").isNullOrBlank() || intent.getStringExtra("identity").isNullOrBlank()) { finish(); return }
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
-            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
+            val performance by graph.performance.state.collectAsStateWithLifecycle()
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled, performance = performance) {
                 AppLanguage(settings.uiLanguage) {
                     Box(Modifier.fillMaxSize().background(Background)
                         .then(if (television) Modifier else Modifier.safeDrawingPadding()).padding(if (television) 28.dp else 12.dp), contentAlignment = Alignment.Center) {

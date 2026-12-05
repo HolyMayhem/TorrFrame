@@ -103,10 +103,11 @@ internal data class TvButtonMotion(
     val interactions = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     val animations = LocalAnimationsEnabled.current
+    val fullMotion = animations && LocalPerformance.current.motion == tv.torrframe.core.performance.MotionLevel.Full
     var clickSerial by remember { mutableIntStateOf(0) }
     var clickPulse by remember { mutableStateOf(false) }
     LaunchedEffect(clickSerial) {
-        if (clickSerial > 0 && animations) {
+        if (clickSerial > 0 && fullMotion) {
             clickPulse = true
             try { delay(130) } finally { clickPulse = false }
         } else clickPulse = false
@@ -115,11 +116,11 @@ internal data class TvButtonMotion(
     val visibleFocus = focused && tv.torrframe.core.device.showDirectionalFocus
     val active = enabled && visibleFocus
     val targetContent = if (!enabled) Muted.copy(alpha = .55f) else if (active) focusedContent else content
-    val duration = if (animations) 200 else 0
-    val pressActive = enabled && animations && (pressed || clickPulse)
+    val duration = if (animations) motionDuration(200) else 0
+    val pressActive = enabled && fullMotion && (pressed || clickPulse)
     val pressScale by animateFloatAsState(if (pressActive) .94f else 1f,
         tween(if (!animations) 0 else if (pressActive) 70 else 170), label = "buttonPress")
-    val contentScale by animateFloatAsState(if (animations && active) 1.06f else 1f,
+    val contentScale by animateFloatAsState(if (fullMotion && active) 1.06f else 1f,
         tween(duration), label = "buttonFocusContent")
     val base = if (!enabled) Surface else if (active) focusedContainer else container
     val background by animateColorAsState(
@@ -135,7 +136,7 @@ internal data class TvButtonMotion(
     return TvButtonMotion(interactions, background, foreground, border,
         Modifier.onFocusChanged { focused = it.isFocused }.graphicsLayer { scaleX = pressScale; scaleY = pressScale },
         Modifier.graphicsLayer { scaleX = contentScale; scaleY = contentScale },
-        { if (enabled) { sounds?.play(sound); if (animations) clickSerial++ } })
+        { if (enabled) { sounds?.play(sound); if (fullMotion) clickSerial++ } })
 }
 
 /** TV Material handles DPAD; this also supports clicks in the emulator without losing focus. */

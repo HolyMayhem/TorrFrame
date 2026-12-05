@@ -392,4 +392,26 @@
     <string name="player_exit_fullscreen">Выйти из полноэкранного режима</string>
     <string name="player_reconnecting">Восстанавливаем подключение…</string>
     <string name="player_cancel_recovery">Отменить восстановление</string>
+    <string name="settings_performance">Производительность</string>
+    <string name="performance_profile">Профиль</string>
+    <string name="performance_automatic">Автоматический</string>
+    <string name="performance_economy">Экономичный</string>
+    <string name="performance_balanced">Сбалансированный</string>
+    <string name="performance_maximum">Максимальный</string>
+    <string name="performance_custom">Пользовательский</string>
+    <string name="performance_active_limits">Кеш TorrServer при запуске — %1$d МБ. Кеш изображений — %2$d МБ.</string>
+    <string name="performance_next_start">Кеш TorrServer применяется при следующем запуске сервера.</string>
+    <string name="performance_server_cache">Кеш встроенного TorrServer</string>
+    <string name="performance_image_cache">Кеш изображений в памяти</string>
+    <string name="performance_mb">%1$d МБ</string>
+    <string name="performance_motion">Интенсивность анимаций</string>
+    <string name="performance_effects">Визуальные эффекты</string>
+    <string name="performance_preload">Предзагрузка страниц поиска</string>
+    <string name="performance_background">Частота фоновых проверок</string>
+    <string name="performance_off">Выключены</string>
+    <string name="performance_reduced">Упрощённые</string>
+    <string name="performance_full">Полные</string>
+    <string name="performance_low">Редко</string>
+    <string name="performance_normal">Обычно</string>
+    <string name="performance_high">Часто</string>
 </resources>

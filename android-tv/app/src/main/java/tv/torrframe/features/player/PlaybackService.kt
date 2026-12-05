@@ -40,7 +40,12 @@ class PlaybackService : MediaSessionService() {
         val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
             .setExtensionRendererMode(if (s.builtInPlayer.decoder == AudioDecoder.Ffmpeg)
                 DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val player = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(source).setHandleAudioBecomingNoisy(true).build().apply {
+        val playerBuilder = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(source).setHandleAudioBecomingNoisy(true)
+        if (graph.performance.current().constrainedDecoder) {
+            playerBuilder.setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setTargetBufferBytes(64 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true).build())
+        }
+        val player = playerBuilder.build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setWakeMode(C.WAKE_MODE_LOCAL)
             addAnalyticsListener(object : AnalyticsListener {
@@ -98,7 +103,7 @@ class PlaybackService : MediaSessionService() {
                     if (changed) SessionResult.RESULT_SUCCESS else SessionResult.RESULT_ERROR_INVALID_STATE))
             }
         }).build()
-        scope.launch { graph.ready.await(); if (graph.settings.state.value.useLocalServer) graph.server.start() }
+        scope.launch { graph.ready.await(); if (graph.settings.state.value.useLocalServer) graph.server.start(manual = false) }
         scope.launch {
             graph.settings.state.map { it.builtInPlayer }.distinctUntilChanged().collect { options ->
                 session?.player?.setPlaybackSpeed(options.speed)

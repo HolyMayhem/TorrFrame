@@ -11,6 +11,7 @@ import tv.torrframe.core.storage.UiScale
 
 data class SettingsUi(val draft: Settings = Settings(), val message: String = "", val busy: Boolean = false, val connection: Int = tv.torrframe.R.string.settings_disconnected)
 class SettingsViewModel(private val graph: AppGraph): ViewModel() {
+    internal val performance get() = graph.performance.state
     val credentialRecovery = graph.settings.credentialRecovery
     private val mutable = MutableStateFlow(SettingsUi())
     val state = mutable.asStateFlow()
@@ -68,7 +69,12 @@ class SettingsViewModel(private val graph: AppGraph): ViewModel() {
     fun resetScale() = appearance { it.copy(uiScalePercent = UiScale.DEFAULT) }
     fun theme(value: String) = appearance { it.copy(uiTheme = value) }
     fun sounds(value: Boolean) = appearance { it.copy(uiSoundsEnabled = value) }
-    fun animations(value: Boolean) = appearance { it.copy(animationsEnabled = value) }
+    fun animations(value: Boolean) = appearance {
+        val preferences = it.performance
+        val motion = if (value && preferences.motion == tv.torrframe.core.performance.MotionLevel.Off)
+            tv.torrframe.core.performance.MotionLevel.Full else preferences.motion
+        it.copy(animationsEnabled = value, performance = preferences.copy(motion = motion))
+    }
     fun hints(value: Boolean) = appearance { it.copy(showNavigationHints = value) }
     fun language(value: String) = appearance { it.copy(uiLanguage = value) }
     fun accent(value: String) = appearance { it.copy(uiAccent = value) }
