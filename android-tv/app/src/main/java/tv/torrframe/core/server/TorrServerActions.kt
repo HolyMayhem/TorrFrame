@@ -55,7 +55,7 @@ class TorrServerActions(private val context: Context, private val store: Setting
         if (local) { server.start(); if (store.state.value.needsLocalService && server.state.value is ServerState.Running) service() }
         if (connection.check(normalized).status == ConnectionStatus.Connected) R.string.server_address_saved else R.string.server_saved_unavailable
     }
-    suspend fun start() = applicationMutation { local(); server.requireRunning(); if (store.state.value.needsLocalService) service(); connection.check(); Unit }
+    suspend fun start() = applicationMutation { local(); server.start(manual = true); server.requireRunning(); if (store.state.value.needsLocalService) service(); connection.check(); Unit }
     suspend fun stop() = applicationMutation { local(); idle(); LocalServerService.stop(context); server.backgroundOwned = false; server.stop(); connection.check(); Unit }
     suspend fun restart() = applicationMutation { local(); idle(); server.restart(); if (store.state.value.needsLocalService && server.state.value is ServerState.Running) service(); connection.check(); Unit }
     suspend fun boot(enabled: Boolean, expectedRevision: Long? = null) = applicationMutation { local(); store.update(expectedRevision) { it.copy(startOnBoot = enabled) }; if (store.state.value.needsLocalService || server.externalPlayback.value) service() else LocalServerService.stop(context); Unit }

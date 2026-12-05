@@ -38,17 +38,14 @@ class LocalServerService : Service() {
             try {
                 graph.ready.await()
                 combine(graph.settings.state, graph.server.externalPlayback) { settings, external ->
-                    settings.needsLocalService || (settings.useLocalServer && external)
+                    settings.needsLocalService || (settings.useLocalServer && !settings.localServerPaused && external)
                 }.distinctUntilChanged().collectLatest { enabled ->
                     if (!enabled) { stopSelf(); return@collectLatest }
                     graph.server.backgroundOwned = true
                     graph.server.start()
-                    if (graph.server.state.value !is ServerState.Running) stopSelf()
-                    else {
-                        graph.server.backgroundError("")
-                        graph.server.state.collect { state ->
-                            if (state is ServerState.Error) stopSelf()
-                        }
+                    graph.server.state.collect { state ->
+                        if (state is ServerState.Running) graph.server.backgroundError("")
+                        if (state is ServerState.Error || state == ServerState.Stopped) stopSelf()
                     }
                 }
             } catch (e: Exception) {

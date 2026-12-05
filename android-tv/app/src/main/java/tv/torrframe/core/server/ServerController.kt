@@ -2,14 +2,25 @@ package tv.torrframe.core.server
 
 import tv.torrframe.core.localization.uiString
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import android.system.Os
 import android.system.OsConstants
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import tv.torrframe.R
+import tv.torrframe.core.performance.Diagnostics
+import tv.torrframe.core.storage.Settings
+import tv.torrframe.core.storage.SettingsStore
 
 sealed interface ServerState {
     data object Stopped : ServerState
@@ -19,133 +30,255 @@ sealed interface ServerState {
     data class Error(val message: String) : ServerState
 }
 class ServerController(private val context: Context, private val api: TorrServerApi,
-    private val scope: CoroutineScope, private val settings: tv.torrframe.core.storage.SettingsStore) {
-    private fun port() = settings.state.value.port
-    private fun cacheMb() = settings.state.value.cacheMb
+    private val scope: CoroutineScope, private val settings: SettingsStore) {
     private val executable = File(context.applicationInfo.nativeLibraryDir, "libtorrserver.so")
     private val directory = File(context.filesDir, "torrserver").apply { mkdirs() }
     private val marker = File(directory, "managed.pid")
+    private val events = File(directory, "server-events.log")
     private val lock = Mutex()
-    private var process: Process? = null
+    private var supervisor: Job? = null
     private var idleJob: Job? = null
+    private val waiters = AtomicInteger()
+
     @Volatile var foreground = false
+        private set
     @Volatile var playbackOwned = false
+    @Volatile var backgroundOwned = false
     private val mutableExternalPlayback = MutableStateFlow(false)
     val externalPlayback = mutableExternalPlayback.asStateFlow()
     val hasPlayback get() = playbackOwned || externalPlayback.value
+    private val needed get() = foreground || hasPlayback || backgroundOwned || waiters.get() > 0
+
+    private val mutable = MutableStateFlow<ServerState>(ServerState.Stopped)
+    val state = mutable.asStateFlow()
+    private val mutableConnectionGeneration = MutableStateFlow(0L)
+    val connectionGeneration = mutableConnectionGeneration.asStateFlow()
+    private val backgroundFailure = MutableStateFlow("")
+    val backgroundError = backgroundFailure.asStateFlow()
+
     fun externalPlayback(active: Boolean) {
         mutableExternalPlayback.value = active
         scheduleIdleStop()
     }
-    @Volatile var backgroundOwned = false
-    private val mutable = MutableStateFlow<ServerState>(ServerState.Stopped)
-    val state = mutable.asStateFlow()
-    private val backgroundFailure = MutableStateFlow("")
-    val backgroundError = backgroundFailure.asStateFlow()
+
     fun foreground(visible: Boolean) {
-        foreground = visible; idleJob?.cancel()
+        foreground = visible
         if (visible) scope.launch { start() }
-        else scheduleIdleStop()
+        scheduleIdleStop()
     }
-    fun scheduleIdleStop() {
+
+    @Synchronized fun scheduleIdleStop() {
         idleJob?.cancel()
-        if (!foreground && !hasPlayback && !backgroundOwned) idleJob = scope.launch {
+        if (!needed) idleJob = scope.launch(Dispatchers.IO) {
             delay(15_000)
-            withContext(Dispatchers.IO) { lock.withLock { stopManagedProcess(whenIdle = true) } }
+            lock.withLock { if (!needed) stopManagedProcess() }
         }
     }
-    suspend fun start() = scope.async(Dispatchers.IO) { lock.withLock {
-        if (!settings.state.value.useLocalServer) return@withLock
-        if (process?.isAlive == true && mutable.value is ServerState.Running) return@withLock
-        mutable.value = ServerState.Starting
-        val began = tv.torrframe.core.performance.Diagnostics.mark()
+
+    suspend fun start(manual: Boolean = false) {
+        waiters.incrementAndGet()
         try {
-            check(executable.isFile && executable.canExecute()) { context.uiString(tv.torrframe.R.string.server_apk_missing) }
-            recoverOrphan()
-            val bindAddress = settings.state.value.serverBindAddress
-            java.net.ServerSocket().use { it.bind(java.net.InetSocketAddress(bindAddress,port())) }
-            // Android's java.lang.Process has no pid(). The shell records its own PID
-            // then exec replaces it with the packaged ELF. Arguments stay positional.
-            val child = ProcessBuilder("/system/bin/sh", "-c",
-                "echo \$\$ > \"\$1\"; exec \"\$2\" --path \"\$3\" --port \"\$4\" --ip \"\$5\"",
-                "torrframe", marker.absolutePath, executable.absolutePath, directory.absolutePath, port().toString(), bindAddress)
-                .directory(directory).redirectErrorStream(true).redirectOutput(File("/dev/null"))
-                .apply { environment()["GOMEMLIMIT"] = "${cacheMb()+128}MiB"; environment()["GOGC"] = "50" }.start()
-            process = child
-            val pid = withTimeout(3000) {
-                var value: Long? = null
-                while (value == null) { value = marker.takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull(); if (value == null) delay(20) }
-                value
+            val await = lock.withLock {
+                val config = settings.state.value
+                if (!config.useLocalServer || (config.localServerPaused && !manual)) return@withLock false
+                if (manual && config.localServerPaused) settings.update { it.copy(localServerPaused = false) }
+                if (mutable.value is ServerState.Running) return@withLock false
+                if (mutable.value is ServerState.Error && !manual) return@withLock false
+                if (mutable.value is ServerState.Error || mutable.value == ServerState.Stopped) supervisor?.join()
+                if (supervisor?.isActive != true) {
+                    mutable.value = ServerState.Starting
+                    supervisor = scope.launch(Dispatchers.IO) { supervise() }
+                }
+                true
             }
-            val version = withTimeout(30_000) {
-                var found: String? = null
-                while (found == null) {
-                    check(child.isAlive) { context.uiString(tv.torrframe.R.string.server_exited_early) }
-                    found = try { api.version().takeIf { it.startsWith("MatriX") || it.startsWith("TorrServer") } }
-                        catch (e: Exception) { if (e is CancellationException) throw e; null }
-                    if (found == null) delay(250)
-                }; found
-            }
-            if (!settings.state.value.engineSettingsInitialized) {
-                api.configureCache(cacheMb())
-                settings.update { it.copy(engineSettingsInitialized = true) }
-            }
-            mutable.value = ServerState.Running(version, pid)
+            if (await) state.first { it is ServerState.Running || it is ServerState.Error || it == ServerState.Stopped }
+        } finally {
+            waiters.decrementAndGet()
             scheduleIdleStop()
-            tv.torrframe.core.performance.Diagnostics.elapsed("server_start",began)
-            scope.launch(Dispatchers.IO) {
-                child.waitFor()
-                lock.withLock {
-                    if (process === child) {
-                        process = null; marker.delete()
-                        mutable.value = ServerState.Error(context.uiString(tv.torrframe.R.string.server_exited))
+        }
+    }
+
+    private enum class Failure(val message: Int) {
+        Start(R.string.server_start_failed), Timeout(R.string.server_start_failed),
+        Exited(R.string.server_exited), Unhealthy(R.string.server_unavailable)
+    }
+
+    private suspend fun supervise() {
+        val recovery = ServerRecovery()
+        while (currentCoroutineContext().isActive) {
+            val config = settings.state.value
+            if (!config.useLocalServer || config.localServerPaused || !needed) {
+                mutable.value = ServerState.Stopped
+                return
+            }
+            val failure = runChild(config, recovery)
+            val delayMs = recovery.retryDelay()
+            record("${failure.name} retry_ms=${delayMs ?: 0}")
+            if (delayMs == null) {
+                mutable.value = ServerState.Error(context.uiString(failure.message))
+                return
+            }
+            mutable.value = ServerState.Starting
+            delay(delayMs)
+        }
+    }
+
+    private suspend fun runChild(config: Settings, recovery: ServerRecovery): Failure {
+        val began = Diagnostics.mark()
+        val localApi = api.at(ServerAddress.local(config.port))
+        var child: Process? = null
+        return try {
+            check(executable.isFile && executable.canExecute())
+            recoverOrphan()
+            marker.delete()
+            ServerSocket().use { it.bind(InetSocketAddress(config.serverBindAddress, config.port)) }
+            // The PID survives exec, and all values are supplied as positional arguments.
+            val managed = ProcessBuilder("/system/bin/sh", "-c",
+                "echo \$\$ > \"\$1\"; exec \"\$2\" --path \"\$3\" --port \"\$4\" --ip \"\$5\"",
+                "torrframe", marker.absolutePath, executable.absolutePath, directory.absolutePath,
+                config.port.toString(), config.serverBindAddress)
+                .directory(directory).redirectErrorStream(true).redirectOutput(File("/dev/null"))
+                .apply { environment()["GOMEMLIMIT"] = "${config.cacheMb + 128}MiB"; environment()["GOGC"] = "50" }
+                .start()
+            child = managed
+            val running = withTimeoutOrNull(30_000) startup@{
+                val pid = withTimeoutOrNull(3_000) {
+                    var value: Long? = null
+                    while (value == null && managed.isAlive) {
+                        value = marker.takeIf(File::isFile)?.readText()?.trim()?.toLongOrNull()
+                        if (value == null) delay(20)
                     }
+                    value
+                } ?: return@startup null
+                var version: String? = null
+                while (version == null && managed.isAlive) {
+                    version = probe(localApi)
+                    if (version == null) delay(250)
+                }
+                if (version == null) return@startup null
+                if (!config.engineSettingsInitialized) {
+                    localApi.configureCache(config.cacheMb)
+                    settings.update { it.copy(engineSettingsInitialized = true) }
+                }
+                ServerState.Running(version, pid)
+            } ?: return if (managed.isAlive) Failure.Timeout else Failure.Exited
+            mutable.value = running
+            Diagnostics.elapsed("server_start", began)
+            var nextProbe = SystemClock.elapsedRealtime() + PROBE_MS
+            while (currentCoroutineContext().isActive) {
+                if (runInterruptible { managed.waitFor(1, TimeUnit.SECONDS) }) return Failure.Exited
+                if (SystemClock.elapsedRealtime() >= nextProbe) {
+                    val healthy = probe(localApi) != null
+                    val now = SystemClock.elapsedRealtime()
+                    if (!recovery.health(healthy, now)) return Failure.Unhealthy
+                    nextProbe = now + PROBE_MS
                 }
             }
+            Failure.Exited
         } catch (e: Exception) {
-            process?.destroyForcibly(); process = null; marker.delete()
-            if (e is CancellationException) { mutable.value = ServerState.Stopped; throw e }
-            mutable.value = ServerState.Error(context.uiString(tv.torrframe.R.string.server_start_failed))
-        }
-    } }.await()
-    private fun recoverOrphan() {
-        val pid = marker.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: return
-        if (pid > 1) {
-            val cmd = runCatching { File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8).split('\u0000') }.getOrNull()
-            val owner = runCatching { Os.stat("/proc/$pid").st_uid == Os.getuid() }.getOrDefault(false)
-            if (owner && cmd?.firstOrNull() == executable.absolutePath && cmd.contains(directory.absolutePath)) {
-                runCatching { Os.kill(pid, OsConstants.SIGTERM) }
-                repeat(20) { if (File("/proc/$pid").exists()) Thread.sleep(50) }
-                if (File("/proc/$pid").exists() && runCatching { Os.stat("/proc/$pid").st_uid == Os.getuid() }.getOrDefault(false)) {
-                    val current = runCatching { File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8).split('\u0000') }.getOrNull()
-                    if (current == cmd) runCatching { Os.kill(pid, OsConstants.SIGKILL) }
-                }
+            if (e is CancellationException) throw e
+            Failure.Start
+        } finally {
+            withContext(NonCancellable) {
+                if (child?.let(::terminate) == true) marker.delete()
             }
-        }; marker.delete()
+        }
     }
-    private fun stopManagedProcess(whenIdle: Boolean = false) {
-        if (whenIdle && (foreground || hasPlayback || backgroundOwned)) return
-        check(whenIdle || !hasPlayback) { context.uiString(tv.torrframe.R.string.server_stop_playback) }
+
+    private suspend fun probe(target: TorrServerApi): String? = withTimeoutOrNull(2_500) {
+        try { target.version().takeIf { it.startsWith("MatriX") || it.startsWith("TorrServer") } }
+        catch (e: Exception) { if (e is CancellationException) throw e else null }
+    }
+
+    private fun terminate(child: Process): Boolean {
+        if (!child.isAlive) return true
+        child.destroy()
+        if (child.waitFor(3, TimeUnit.SECONDS)) return true
+        child.destroyForcibly()
+        return child.waitFor(3, TimeUnit.SECONDS)
+    }
+
+    private fun ownedCommand(pid: Int): List<String>? = runCatching {
+        if (Os.stat("/proc/$pid").st_uid != Os.getuid()) return null
+        File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8).split('\u0000')
+            .takeIf { it.firstOrNull() == executable.absolutePath && directory.absolutePath in it }
+    }.getOrNull()
+
+    private suspend fun recoverOrphan() {
+        val pid = marker.takeIf(File::isFile)?.readText()?.trim()?.toIntOrNull()?.takeIf { it > 1 } ?: return
+        val command = ownedCommand(pid) ?: return
+        for (signal in listOf(OsConstants.SIGTERM, OsConstants.SIGKILL)) {
+            if (ownedCommand(pid) != command) return
+            runCatching { Os.kill(pid, signal) }
+            repeat(20) {
+                if (ownedCommand(pid) != command) return
+                delay(50)
+            }
+        }
+        check(ownedCommand(pid) != command)
+    }
+
+    private fun record(event: String) {
+        Log.i("TorrFrameServer", event)
+        runCatching {
+            if (events.length() >= 4_096L) events.writeText("")
+            events.appendText("${System.currentTimeMillis()} $event\n")
+        }
+    }
+
+    private suspend fun stopManagedProcess() {
         mutable.value = ServerState.Stopping
-        val child = process; process = null
-        if (child == null) recoverOrphan()
-        child?.destroy()
-        if (child != null && !child.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
-            child.destroyForcibly(); child.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+        supervisor?.cancelAndJoin()
+        supervisor = null
+        try {
+            recoverOrphan()
+            marker.delete()
+            mutable.value = ServerState.Stopped
+        } catch (e: Exception) {
+            mutable.value = ServerState.Error(context.uiString(R.string.server_unavailable))
+            throw e
         }
-        marker.delete(); mutable.value = ServerState.Stopped
     }
-    suspend fun stop() = withContext(Dispatchers.IO) { lock.withLock { stopManagedProcess() } }
+
+    suspend fun stop() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            ensureIdle()
+            settings.update { it.copy(localServerPaused = true) }
+            stopManagedProcess()
+            record("StoppedByUser")
+        }
+    }
+
     suspend fun changeConnection(save: suspend () -> Unit) = withContext(Dispatchers.IO) {
-        lock.withLock { stopManagedProcess(); save() }
-    }
-    fun backgroundError(message: String) { backgroundFailure.value = message }
-    suspend fun restart() { stop(); start() }
-    suspend fun requireRunning() {
-        if (!settings.state.value.useLocalServer) {
-            withTimeout(12_000) { api.at(settings.state.value.torrServerUrl).version() }
-        } else {
-            start(); check(state.value is ServerState.Running) { context.uiString(tv.torrframe.R.string.server_unavailable) }
+        lock.withLock {
+            ensureIdle()
+            mutableConnectionGeneration.value++
+            stopManagedProcess()
+            save()
         }
+    }
+
+    private fun ensureIdle() {
+        check(!hasPlayback) { context.uiString(R.string.server_stop_playback) }
+    }
+
+    fun backgroundError(message: String) { backgroundFailure.value = message }
+    suspend fun restart() {
+        withContext(Dispatchers.IO) { lock.withLock { ensureIdle(); stopManagedProcess() } }
+        start(manual = true)
+    }
+
+    suspend fun requireRunning() {
+        val config = settings.state.value
+        if (!config.useLocalServer) {
+            withTimeout(12_000) { api.at(config.torrServerUrl).version() }
+        } else {
+            start()
+            check(state.value is ServerState.Running) { context.uiString(R.string.server_unavailable) }
+        }
+    }
+
+    private companion object {
+        const val PROBE_MS = 8_000L
     }
 }

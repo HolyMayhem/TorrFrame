@@ -25,6 +25,7 @@ data class Settings(val jackettUrl: String = "", val jackettKey: String = "",
     val updateRepository: String = tv.torrframe.features.updates.AppReleases.REPOSITORY, val uiLanguage: String = "ru", val aniListEnabled: Boolean = false,
     val torrServerUrl: String = ServerAddress.DEFAULT, val useLocalServer: Boolean = true,
     val startOnBoot: Boolean = false, val engineSettingsInitialized: Boolean = false,
+    val localServerPaused: Boolean = false,
     val lanAccess: Boolean = true, val uiScalePercent: Int = UiScale.DEFAULT,
     val uiTheme: String = "dark", val showNavigationHints: Boolean = false,
     val uiAccent: String = UiAccent.DEFAULT, val animationsEnabled: Boolean = true,
@@ -35,7 +36,7 @@ data class Settings(val jackettUrl: String = "", val jackettKey: String = "",
     val builtInPlayer: tv.torrframe.features.player.PlayerPreferences = tv.torrframe.features.player.PlayerPreferences(),
     val jackettEnabled: Boolean = false, val uiSoundsEnabled: Boolean = true) {
     val jackettConfigured get() = jackettUrl.isNotBlank() && jackettKey.isNotBlank()
-    val needsLocalService get() = useLocalServer && (lanAccess || startOnBoot)
+    val needsLocalService get() = useLocalServer && !localServerPaused && (lanAccess || startOnBoot)
     val serverBindAddress get() = if (lanAccess) "0.0.0.0" else "127.0.0.1"
 }
 class SettingsConflict : IllegalStateException("Настройки изменились. Обновите данные и повторите сохранение.")
@@ -113,6 +114,7 @@ class SettingsStore(context: Context) {
             torrServerUrl = prefs.getString("torrServerUrl", null) ?: ServerAddress.local(prefs.getInt("port", 8090)),
             useLocalServer = prefs.getBoolean("useLocalServer", true), startOnBoot = prefs.getBoolean("startOnBoot", false),
             engineSettingsInitialized = prefs.getBoolean("engineSettingsInitialized", false),
+            localServerPaused = prefs.getBoolean("localServerPaused", false),
             lanAccess = prefs.getBoolean("lanAccess", true),
             uiScalePercent = UiScale.normalized(prefs.getInt("uiScalePercent", UiScale.DEFAULT)),
             uiTheme = prefs.getString("uiTheme", "dark").takeIf { it == "light" } ?: "dark",
@@ -164,6 +166,7 @@ class SettingsStore(context: Context) {
         write(previous?.useLocalServer, next.useLocalServer) { editor.putBoolean("useLocalServer", next.useLocalServer) }
         write(previous?.startOnBoot, next.startOnBoot) { editor.putBoolean("startOnBoot", next.startOnBoot) }
         write(previous?.engineSettingsInitialized, next.engineSettingsInitialized) { editor.putBoolean("engineSettingsInitialized", next.engineSettingsInitialized) }
+        write(previous?.localServerPaused, next.localServerPaused) { editor.putBoolean("localServerPaused", next.localServerPaused) }
         write(previous?.lanAccess, next.lanAccess) { editor.putBoolean("lanAccess", next.lanAccess) }
         write(previous?.uiScalePercent, next.uiScalePercent) { editor.putInt("uiScalePercent", next.uiScalePercent) }
         write(previous?.uiTheme, next.uiTheme) { editor.putString("uiTheme", next.uiTheme) }

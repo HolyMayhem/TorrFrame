@@ -18,7 +18,7 @@ class ServerBootReceiver : BroadcastReceiver() {
                 withTimeout(8_000) {
                     graph.ready.await()
                     val settings = graph.settings.state.value
-                    if (settings.startOnBoot && settings.useLocalServer) LocalServerService.start(context)
+                    if (settings.startOnBoot && settings.needsLocalService) LocalServerService.start(context)
                 }
             } catch (_: Exception) {
                 graph.server.backgroundError(context.uiString(tv.torrframe.R.string.boot_restricted))
