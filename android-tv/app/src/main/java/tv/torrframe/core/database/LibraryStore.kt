@@ -62,6 +62,10 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
     suspend fun item(hash: String): LibraryItem? = withContext(Dispatchers.IO) { readItems(hash).singleOrNull() }
     suspend fun list(): List<LibraryItem> = withContext(Dispatchers.IO) { readItems() }
     suspend fun listOn(server: String): List<LibraryItem> = withContext(Dispatchers.IO) { readItems(server = server) }
+    suspend fun isBound(server: String, hash: String): Boolean = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT 1 FROM server_torrents WHERE server=? AND hash=?", arrayOf(server, hash))
+            .use { it.moveToFirst() }
+    }
     private fun readItems(hash: String? = null, server: String? = null): List<LibraryItem> {
         val filter = when {
             hash != null -> " WHERE hash=?"
