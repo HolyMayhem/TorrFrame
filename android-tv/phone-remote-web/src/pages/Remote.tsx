@@ -28,8 +28,7 @@ export function RemotePage({
   if (!p.active)
     return (
       <>
-        <div className="page-heading">
-          <small>{t("УПРАВЛЕНИЕ БЕЗ ПУЛЬТА")} </small>
+        <div className="page-heading remote-heading">
           <h1>{t("Пульт")} </h1>
           <p>{state.device.name}</p>
         </div>
@@ -45,15 +44,15 @@ export function RemotePage({
   );
   return (
     <>
-      <div className="page-heading">
-        <small>{t("СЕЙЧАС НА TV")} </small>
+      <div className="page-heading remote-heading">
         <h1>{t("Пульт")} </h1>
         <p>{state.device.name}</p>
       </div>
-      <section className="remote-player">
+      <div className="remote-layout">
         <div className="remote-art">
           <Poster metadata={item?.metadata} title={p.title} />
         </div>
+      <section className="remote-player">
         <h2>{p.title}</h2>
         <p className="muted">
           {p.error
@@ -183,6 +182,7 @@ export function RemotePage({
           </label>
         </div>
       </Panel>
+      </div>
     </>
   );
 }

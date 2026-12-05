@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import type { Actions } from "../actions";
 import type { Settings, SearchOptions, PlayerPreferences } from "../types";
-import { CollapsiblePanel as Panel, Toggle, Button } from "./Ui";
+import { Panel, Toggle, Button } from "./Ui";
 import { t } from "../i18n";
 export function AdditionalSettings({
+  category,
   draft,
   edit,
   actions,
   providers,
 }: {
+  category: "appearance" | "playback" | "search";
   draft: Settings;
   edit: (key: string, value: unknown) => void;
   actions: Actions;
@@ -18,7 +20,7 @@ export function AdditionalSettings({
     { component: string; label: string }[]
   >([]);
   useEffect(() => {
-    if (!actions.remote.connected) return;
+    if (category !== "playback" || !actions.remote.connected) return;
     let active = true;
     void actions.remote
       .command<{ items: typeof players }>("settings.players")
@@ -29,7 +31,7 @@ export function AdditionalSettings({
     return () => {
       active = false;
     };
-  }, [actions.remote.connected]);
+  }, [actions.remote.connected, actions.remote.command, category]);
   const p = draft.builtInPlayer,
     s = draft.torrentSearch;
   const player = (key: keyof PlayerPreferences, value: unknown) =>
@@ -39,15 +41,15 @@ export function AdditionalSettings({
   function select(
     label: string,
     value: string | number,
-    values: [string | number, string][],
+    values: [string | number, string, boolean?][],
     change: (value: string) => void,
   ) {
     return (
       <label className="field">
         {label}
         <select value={value} onChange={(e) => change(e.target.value)}>
-          {values.map(([key, title]) => (
-            <option key={key} value={key}>
+          {values.map(([key, title, disabled]) => (
+            <option key={key} value={key} disabled={disabled}>
               {title}
             </option>
           ))}
@@ -87,7 +89,7 @@ export function AdditionalSettings({
   }
   return (
     <>
-      <Panel title={t("Оформление TV", "TV appearance")}>
+      {category === "appearance" && <Panel title={t("Интерфейс TorrFrame", "TorrFrame interface")}>
         <div className="field-grid">
           {select(
             t("Тема", "Theme"),
@@ -116,6 +118,12 @@ export function AdditionalSettings({
             [70, 75, 80, 85, 90, 95, 100, 105, 110].map((v) => [v, `${v}%`]),
             (value) => edit("uiScalePercent", Number(value)),
           )}
+          {select(
+            t("Язык интерфейса", "Interface language"),
+            draft.uiLanguage,
+            [["ru", "Русский"], ["en", "English"]],
+            (value) => edit("uiLanguage", value),
+          )}
         </div>
         <Toggle
           label={t("Анимации интерфейса", "Interface animations")}
@@ -123,7 +131,7 @@ export function AdditionalSettings({
           onChange={(value) => edit("animationsEnabled", value)}
         />
         <Toggle
-          label={t("Звуки интерфейса TV", "TV interface sounds")}
+          label={t("Звуки интерфейса", "Interface sounds")}
           checked={draft.uiSoundsEnabled}
           onChange={(value) => edit("uiSoundsEnabled", value)}
         />
@@ -132,14 +140,17 @@ export function AdditionalSettings({
           checked={draft.showNavigationHints}
           onChange={(value) => edit("showNavigationHints", value)}
         />
-      </Panel>
-      <Panel title={t("Плеер", "Player")}>
+        <Button disabled={draft.uiScalePercent === 85} onClick={() => edit("uiScalePercent", 85)}>
+          {t("Сбросить масштаб", "Reset interface scale")}
+        </Button>
+      </Panel>}
+      {category === "playback" && <Panel title={t("Плеер", "Player")}>
         {select(
           t("Режим воспроизведения", "Playback mode"),
           draft.playerMode,
           [
             ["Internal", t("Встроенный", "Built-in")],
-            ["External", t("Внешний", "External")],
+              ["External", t("Внешний", "External"), !players.some(({ component }) => component === draft.externalPlayer)],
             ["Ask", t("Спрашивать", "Ask each time")],
           ],
           (value) => edit("playerMode", value),
@@ -148,7 +159,12 @@ export function AdditionalSettings({
           {t("Внешний плеер", "External player")}
           <select
             value={draft.externalPlayer}
-            onChange={(e) => edit("externalPlayer", e.target.value)}
+            onChange={(e) => {
+              const component = e.target.value;
+              edit("externalPlayer", component);
+              if (component) edit("playerMode", "External");
+              else if (draft.playerMode === "External") edit("playerMode", "Internal");
+            }}
           >
             <option value="">{t("Не выбран", "Not selected")}</option>
             {draft.externalPlayer &&
@@ -239,14 +255,8 @@ export function AdditionalSettings({
           checked={p.embeddedSubtitleStyle}
           onChange={(value) => player("embeddedSubtitleStyle", value)}
         />
-      </Panel>
-      <Panel title="TorrentSearch">
-        <p>
-          {t(
-            "Те же источники и фильтры, что на TV.",
-            "The same sources and filters as on your TV.",
-          )}
-        </p>
+      </Panel>}
+      {category === "search" && <Panel title={t("Источники и фильтры", "Sources and filters")}>
         <div className="button-row">
           <Button onClick={() => search("sources", null)}>
             {t("Все источники", "All sources")}
@@ -390,7 +400,7 @@ export function AdditionalSettings({
             "Reset TorrentSearch settings",
           )}
         </Button>
-      </Panel>
+      </Panel>}
     </>
   );
 }

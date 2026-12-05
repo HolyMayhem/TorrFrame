@@ -42,7 +42,10 @@ class StateSyncManager(private val graph: AppGraph, parent: CoroutineScope, sess
         scope.launch { sessions.sessions.collect { active -> operations.revokeExcept(active.map { it.id }.toSet()) } }
         scope.launch { graph.catalogUserLists.entries.collect { emit("catalog.updated", JSONObject()) } }
         scope.launch { graph.store.changes.collect { emit("library.updated", JSONObject().put("revision", it)) } }
-        scope.launch { graph.settings.state.collect { val (revision, settings) = graph.settings.snapshot(); emit("settings.updated", RemoteJson.settings(settings, revision)) } }
+        scope.launch { graph.settings.revision.map { graph.settings.snapshot() }.distinctUntilChanged().collect { (revision, settings) ->
+            emit("settings.updated", RemoteJson.settings(settings, revision))
+        } }
+        scope.launch { graph.telemetry.consent.collect { emit("privacy.updated", it.name) } }
         scope.launch { combine(graph.server.state, graph.connection.state) { _, _ -> RemoteJson.server(graph).toString() }
             .distinctUntilChanged().collect { emit("torrserver.updated", JSONObject(it)) } }
         scope.launch { graph.playback.state.collect { emit("playback.updated", RemoteJson.playback(it)) } }
@@ -66,6 +69,7 @@ class StateSyncManager(private val graph: AppGraph, parent: CoroutineScope, sess
             .put("csrf", session.csrf).put("device", RemoteJson.device()).put("settings", RemoteJson.settings(settings, revision))
             .put("library", RemoteJson.library(graph.store.list())).put("server", RemoteJson.server(graph))
             .put("playback", RemoteJson.playback(graph.playback.state.value)).put("updates", RemoteJson.updates(graph))
+            .put("telemetryConsent", graph.telemetry.consent.value.name)
             .put("operations", org.json.JSONArray(operations.summaries(session)))
     }
     override suspend fun command(session: RemoteSession, request: JSONObject) = operations.submit(session, request)

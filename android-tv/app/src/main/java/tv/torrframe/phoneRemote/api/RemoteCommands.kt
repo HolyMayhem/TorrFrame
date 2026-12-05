@@ -16,6 +16,7 @@ import tv.torrframe.core.server.*
 import tv.torrframe.features.metadata.MetadataMatch
 import tv.torrframe.features.search.SearchResult
 import tv.torrframe.phoneRemote.security.RemoteSession
+import tv.torrframe.ui.components.licenseDocuments
 import java.util.UUID
 
 /** Session-scoped handles refer to actual provider responses, not client-supplied download URLs. */
@@ -113,6 +114,30 @@ class RemoteCommands(private val graph: AppGraph) {
             "settings.update" -> { updateSettings(args); JSONObject() }
             "settings.testJackett" -> { require(graph.settings.state.value.jackettEnabled) { "Jackett is disabled." }; graph.jackett.test(graph.settings.state.value); JSONObject() }
             "settings.clearMetadataCache" -> { confirmed(args); graph.store.clearCache(); JSONObject() }
+            "settings.licenses" -> {
+                val name = args.optString("name")
+                if (name.isBlank()) JSONObject().put("documents", JSONArray(licenseDocuments))
+                else withContext(Dispatchers.IO) {
+                    require(name in licenseDocuments)
+                    val content = graph.app.assets.open("licenses/$name").bufferedReader().use { it.readText() }
+                    JSONObject().put("content", content)
+                }
+            }
+            "privacy.choose" -> withContext(Dispatchers.Main.immediate) {
+                require(args.get("enabled") is Boolean)
+                check(graph.telemetry.choose(args.getBoolean("enabled")))
+                JSONObject()
+            }
+            "privacy.preview" -> {
+                val report = JSONObject(graph.telemetry.preview())
+                report.remove("installationID")
+                JSONObject().put("report", report)
+            }
+            "privacy.reset" -> withContext(Dispatchers.Main.immediate) {
+                confirmed(args)
+                check(graph.telemetry.reset())
+                JSONObject()
+            }
             "server.connect" -> {
                 val local = args.getBoolean("local"); val port = args.optInt("port", graph.settings.state.value.port)
                 val address = if (local) ServerAddress.local(port) else value(args, "address", 4096)
@@ -175,6 +200,7 @@ class RemoteCommands(private val graph: AppGraph) {
     }
     companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.clearMetadataCache",
+        "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",
         "playback.command", "updates.server", "updates.check", "updates.download", "updates.install") }
 }

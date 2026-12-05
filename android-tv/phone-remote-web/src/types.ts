@@ -128,6 +128,7 @@ export interface Snapshot {
   server: Server;
   playback: Playback;
   updates: Updates;
+  telemetryConsent?: "Loading" | "Unasked" | "Enabled" | "Disabled";
   operations: Operation[];
   searchProviders: { id: string; name: string }[];
   catalogRevision?: number;
@@ -163,6 +164,10 @@ export type Command =
   | "settings.update"
   | "settings.testJackett"
   | "settings.clearMetadataCache"
+  | "settings.licenses"
+  | "privacy.choose"
+  | "privacy.preview"
+  | "privacy.reset"
   | "server.connect"
   | "server.boot"
   | "server.start"

@@ -243,7 +243,10 @@ export function useRemote() {
             if (!op || op.status === "running") return;
             cleanup();
             if (op.status === "completed") resolve(op.result as T);
-            else reject(new RemoteError(op.error || t("Операция отменена.")));
+            else {
+              if (op.conflict) void refresh().catch(() => {});
+              reject(new RemoteError(op.error || t("Операция отменена.")));
+            }
           };
           const check = async () => {
             if (finished) return;

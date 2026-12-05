@@ -239,9 +239,11 @@ export function Panel({
   );
 }
 /** Native disclosure keeps drafts mounted while categories are folded. */
-export function CollapsiblePanel({ title, children }: { title: string; children: ReactNode }) {
+export function CollapsiblePanel({ title, children, openByDefault }: {
+  title: string; children: ReactNode; openByDefault?: boolean;
+}) {
   return (
-    <details className="panel settings-panel">
+    <details className="panel settings-panel" open={openByDefault}>
       <summary><h3>{title}</h3><Icon name="chevron" size={18} /></summary>
       <div className="settings-panel-body">{children}</div>
     </details>

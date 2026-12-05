@@ -44,8 +44,8 @@ internal object RemoteSettings {
         val network = catalogNetwork(current.catalogNetwork, if (edits.has("catalogNetwork")) edits.getJSONObject("catalogNetwork") else null)
         return current.copy(jackettEnabled = flag("jackettEnabled", current.jackettEnabled), jackettUrl = text("jackettUrl", current.jackettUrl, 4096), jackettKey = text("jackettKey", current.jackettKey, 4096),
             metadataOrder = MetadataPriority.normalized(order), aniListEnabled = flag("aniListEnabled", current.aniListEnabled), language = language,
-            resume = flag("resume", current.resume), audioLanguage = text("audioLanguage", current.audioLanguage, 40),
-            subtitleLanguage = text("subtitleLanguage", current.subtitleLanguage, 40),
+            resume = flag("resume", current.resume), audioLanguage = text("audioLanguage", current.audioLanguage, 40).trim(),
+            subtitleLanguage = text("subtitleLanguage", current.subtitleLanguage, 40).trim(),
             uiLanguage = uiLanguage, uiTheme = theme, uiAccent = accent, uiScalePercent = scale,
             uiSoundsEnabled = flag("uiSoundsEnabled", current.uiSoundsEnabled),
             animationsEnabled = flag("animationsEnabled", current.animationsEnabled), showNavigationHints = flag("showNavigationHints", current.showNavigationHints),

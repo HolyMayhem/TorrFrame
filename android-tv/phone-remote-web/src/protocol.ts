@@ -19,8 +19,14 @@ export function applyEvent(
       };
     case "library.updated":
       return { state: next, refresh: true };
-    case "settings.updated":
-      next.settings = event.data as Snapshot["settings"];
+    case "settings.updated": {
+      const settings = event.data as Snapshot["settings"];
+      // The HTTP snapshot can include a write whose WebSocket event is still in flight.
+      if (settings.revision >= current.settings.revision) next.settings = settings;
+      break;
+    }
+    case "privacy.updated":
+      next.telemetryConsent = event.data as Snapshot["telemetryConsent"];
       break;
     case "playback.updated":
       next.playback = event.data as Snapshot["playback"];

@@ -123,13 +123,14 @@ class SettingsStore(context: Context) {
         val address = ServerAddress.normalize(s.torrServerUrl)
         require(!s.useLocalServer || ServerAddress.isLocal(address, s.port)) { "Адрес встроенного сервера должен соответствовать локальному порту." }
         val revision = mutableRevision.value + 1
-        val next = s.copy(torrServerUrl = address, metadataOrder = MetadataPriority.normalized(s.metadataOrder))
+        val next = s.copy(torrServerUrl = address, metadataOrder = MetadataPriority.normalized(s.metadataOrder),
+            jackettUrl = s.jackettUrl.trim(), jackettKey = s.jackettKey.trim())
         val previous = persisted.takeUnless { full || prefs.getLong("revision", 0) != mutableRevision.value }
         val editor = prefs.edit()
         editor.putLong("revision", revision)
         fun <T> write(old: T?, value: T, put: () -> Unit) { if (previous == null || old != value) put() }
-        write(previous?.jackettUrl?.trim(), next.jackettUrl.trim()) { editor.putString("jackettUrl", next.jackettUrl.trim()) }
-        write(previous?.jackettKey?.trim(), next.jackettKey.trim()) { editor.putString("jackettKey", encode(next.jackettKey.trim())) }
+        write(previous?.jackettUrl, next.jackettUrl) { editor.putString("jackettUrl", next.jackettUrl) }
+        write(previous?.jackettKey, next.jackettKey) { editor.putString("jackettKey", encode(next.jackettKey)) }
         write(previous?.jackettEnabled, next.jackettEnabled) { editor.putBoolean("jackettEnabled", next.jackettEnabled) }
         write(previous?.metadataOrder, next.metadataOrder) { editor.putString("metadataOrder", next.metadataOrder.joinToString(",")) }
         write(previous?.aniListEnabled, next.aniListEnabled) { editor.putBoolean("aniListEnabled", next.aniListEnabled) }

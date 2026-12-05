@@ -1,5 +1,6 @@
 package tv.torrframe.features.startup
 
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -39,7 +41,8 @@ import tv.torrframe.R
 @Composable fun StartupSplash(state: StartupSplashState, ready: Boolean, close: () -> Unit,
     revealed: () -> Unit, soundEnabled: Boolean = true, content: @Composable (covered: Boolean) -> Unit) {
     val frame by state.state.collectAsState()
-    val visible = frame.phase != StartupPhase.Finished
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val visible = landscape && frame.phase != StartupPhase.Finished
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = LocalActivity.current
     val onRevealed by rememberUpdatedState(revealed)
@@ -50,7 +53,9 @@ import tv.torrframe.R
             loadingHintVisible = true
         }
     }
-    LaunchedEffect(Unit) { state.begin() }
+    LaunchedEffect(state, landscape) {
+        if (landscape) state.begin() else state.finish()
+    }
     DisposableEffect(lifecycle, state) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) state.stopped(activity?.isChangingConfigurations == true)
@@ -58,10 +63,10 @@ import tv.torrframe.R
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(state, ready) {
+    LaunchedEffect(state, ready, landscape) {
         state.setUiReady(false)
         if (ready) {
-            awaitDeadline(state::readyDelayRemainingMs)
+            if (landscape) awaitDeadline(state::readyDelayRemainingMs)
             state.setUiReady(true)
         }
     }

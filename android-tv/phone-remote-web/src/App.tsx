@@ -81,7 +81,6 @@ export function App() {
               <Icon name="remote" size={34} />
             </span>
           </div>
-          <small className="eyebrow">{t("ВАШ ТЕЛЕВИЗОР РЯДОМ")} </small>
           <h1>
             {remote.pairRequired ? t("Подключимся к TV?") : t("Подключаемся…")}
           </h1>
@@ -150,22 +149,9 @@ export function App() {
               </small>
             </form>
           )}
-          <div className="pair-steps">
-            <span>
-              <b>01</b>
-              {t("Та же сеть Wi-Fi")}{" "}
-            </span>
-            <span>
-              <b>02</b>
-              {t("QR или код на TV")}{" "}
-            </span>
-            <span>
-              <b>03</b>
-              {t("Готово к просмотру")}{" "}
-            </span>
-          </div>
           <small className="muted">
-            {t("Без регистрации и облака. Доступ можно отозвать на TV.")}{" "}
+            {t("Подключите браузер и устройство с TorrFrame к одной локальной сети.",
+              "Connect this browser and the device running TorrFrame to the same local network.")}
           </small>
         </div>
       </div>
@@ -176,12 +162,12 @@ export function App() {
       <div className="app-shell">
         <aside className="desktop-sidebar">
           <Brand />
-          <div className="sidebar-label">{t("ВАШЕ ПРОСТРАНСТВО")} </div>
-          <nav>
+          <nav aria-label={t("Разделы Phone Remote")}>
             {tabs.map(([id, label]) => (
               <button
                 key={id}
                 className={tab === id ? "selected" : ""}
+                aria-current={tab === id ? "page" : undefined}
                 onClick={() => chooseTab(id)}
               >
                 <Icon name={id} />
@@ -211,7 +197,7 @@ export function App() {
               {remote.error || t("Переподключаемся к TV…")}
             </div>
           )}
-          <main key={tab} className="page">
+          {tab !== "settings" && <main key={tab} className="page">
             {tab === "search" ? (
               <Search
                 actions={actions}
@@ -221,11 +207,10 @@ export function App() {
               />
             ) : tab === "library" ? (
               <Library state={remote.state} actions={actions} />
-            ) : tab === "remote" ? (
-              <RemotePage state={remote.state} actions={actions} />
-            ) : (
-              <SettingsPage state={remote.state} actions={actions} />
-            )}
+            ) : <RemotePage state={remote.state} actions={actions} />}
+          </main>}
+          <main hidden={tab !== "settings"} className="page settings-page">
+            <SettingsPage state={remote.state} actions={actions} />
           </main>
         </div>
         <nav className="bottom-nav" aria-label={t("Разделы Phone Remote")}>

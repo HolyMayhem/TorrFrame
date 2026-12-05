@@ -1,85 +1,105 @@
 import { AdditionalSettings } from "../components/AdditionalSettings";
 import { CatalogNetworkSettings } from "../components/CatalogNetworkSettings";
 import { t, webLanguage, setWebLanguage } from "../i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { request } from "../api";
 import { useAction, type Actions } from "../actions";
 import type { Engine, Settings, Snapshot } from "../types";
-import { Button, Icon, CollapsiblePanel as Panel, Toggle } from "../components/Ui";
-export function SettingsPage({
-  state,
-  actions,
-}: {
-  state: Snapshot;
-  actions: Actions;
-}) {
-  const [tab, setTab] = useState("app");
+import { Button, Icon, Panel, CollapsiblePanel, Sheet, Toggle } from "../components/Ui";
+type Category = "phone" | "server" | "jackett" | "search" | "catalog" | "metadata" |
+  "playback" | "updates" | "appearance" | "about";
+
+export function SettingsPage({ state, actions }: { state: Snapshot; actions: Actions }) {
+  const [category, setCategory] = useState<Category>("appearance");
+  const categories: [Category, string][] = [
+    ["phone", "Phone Remote"],
+    ["server", "TorrServer"],
+    ["jackett", "Jackett"],
+    ["search", "TorrentSearch"],
+    ["catalog", t("Каталог", "Catalog")],
+    ["metadata", t("Метаданные", "Metadata")],
+    ["playback", t("Воспроизведение", "Playback")],
+    ["updates", t("Обновления", "Updates")],
+    ["appearance", t("Оформление", "Appearance")],
+    ["about", t("О приложении", "About")],
+  ];
+  const title = categories.find(([id]) => id === category)?.[1];
   return (
     <>
-      <div className="page-heading">
-        <small>{t("НАСТРОЙКИ ВАШЕГО TV")} </small>
-        <h1>{t("Настройки")} </h1>
-        <p>{t("Изменения сразу доступны на телевизоре.")} </p>
+      <div className="page-heading settings-heading">
+        <h1>{t("Настройки")}</h1>
+        <p>{state.device.name}</p>
       </div>
-      <div className="segmented">
-        <button
-          className={tab === "app" ? "selected" : ""}
-          onClick={() => setTab("app")}
-        >
-          {t("Приложение")}{" "}
-        </button>
-        <button
-          className={tab === "server" ? "selected" : ""}
-          onClick={() => setTab("server")}
-        >
-          TorrServer
-        </button>
-      </div>
-      {tab === "app" ? (
-        <AppSettings state={state} actions={actions} />
-      ) : (
-        <ServerSettings state={state} actions={actions} />
-      )}
-      <div className="support-links">
-        <a className="button" href="https://pay.cloudtips.ru/p/8b994ba5" target="_blank" rel="noopener noreferrer">{t("Поддержать TorrFrame", "Support TorrFrame")}</a>
-        <a className="button" href="https://t.me/holymayhem" target="_blank" rel="noopener noreferrer">{t("Обратная связь", "Contact the developer")}</a>
+      <div className="settings-layout">
+        <label className="field settings-select">
+          {t("Категория", "Category")}
+          <select value={category} onChange={(event) => setCategory(event.target.value as Category)}>
+            {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <nav className="settings-categories" aria-label={t("Категории настроек", "Settings categories")}>
+          {categories.map(([id, name]) => (
+            <button key={id} type="button" aria-current={id === category ? "true" : undefined}
+              onClick={() => setCategory(id)}>
+              <span>{name}</span><Icon name="chevron" size={16} />
+            </button>
+          ))}
+        </nav>
+        <section className="settings-content" aria-labelledby="settings-category-title">
+          <h2 id="settings-category-title">{title}</h2>
+          <AppSettings state={state} actions={actions} category={category}>
+            <div hidden={category !== "server"}>
+              <ServerSettings state={state} actions={actions} />
+            </div>
+            {category === "about" && <AboutSettings state={state} actions={actions} />}
+          </AppSettings>
+        </section>
       </div>
     </>
   );
 }
-function AppSettings({
-  state,
-  actions,
-}: {
+function AppSettings({ state, actions, category, children }: {
   state: Snapshot;
   actions: Actions;
+  category: Category;
+  children: ReactNode;
 }) {
-  const [base, setBase] = useState(state.settings),
+  const [original, setOriginal] = useState<Settings | null>(null),
     [edits, setEdits] = useState<Record<string, unknown>>({}),
-    [key, setKey] = useState("");
+    [key, setKey] = useState<string | null>(null);
   const { run, busy, disabled } = useAction(actions);
-  useEffect(() => {
-    if (Object.keys(edits).length === 0 && !key) setBase(state.settings);
-  }, [state.settings, edits, key]);
+  const base = original ?? state.settings;
   const draft = { ...base, ...edits } as Settings;
-  const changed = Object.keys(edits).length > 0 || key.length > 0;
+  const changed = original !== null;
+  const conflict = changed && base.revision !== state.settings.revision;
   const markDraft = actions.remote.setDraftDirty;
   useEffect(() => {
     markDraft("app-settings", changed);
     return () => markDraft("app-settings", false);
   }, [changed, markDraft]);
-  const edit = (name: string, value: unknown) =>
-    setEdits((prev) => ({ ...prev, [name]: value }));
+  function edit(name: string, value: unknown) {
+    setOriginal((previous) => previous ?? state.settings);
+    setEdits((previous) => ({ ...previous, [name]: value }));
+  }
+  function editKey(value: string) {
+    setOriginal((previous) => previous ?? state.settings);
+    setKey(value);
+  }
+  function discard() {
+    setEdits({});
+    setKey(null);
+    setOriginal(null);
+  }
   const save = async () => {
-    const result = await run("settings.update", {
-      revision: base.revision,
-      edits: { ...edits, ...(key ? { jackettKey: key } : {}) },
-    });
+    const changes: Record<string, unknown> = { ...edits, ...(key !== null ? { jackettKey: key.trim() } : {}) };
+    if (edits.catalogNetwork) {
+      const { cubTokenConfigured: _, imageMirrors, ...network } = draft.catalogNetwork;
+      changes.catalogNetwork = { ...network, imageMirrors: imageMirrors.filter(Boolean) };
+    }
+    const result = await run("settings.update", { revision: base.revision, edits: changes });
     if (result) {
-      setEdits({});
-      setKey("");
-      await actions.remote.refresh();
-      actions.notify(t("Настройки сохранены на TV."));
+      discard();
+      actions.notify(t("Настройки сохранены в TorrFrame.", "Settings saved in TorrFrame."));
     }
   };
   const move = (index: number, direction: number) => {
@@ -92,263 +112,347 @@ function AppSettings({
   };
   return (
     <>
-      {changed && base.revision !== state.settings.revision && (
-        <div className="notice">
-          {t("Настройки изменились на другом устройстве.")}{" "}
-          <Button
-            onClick={() => {
-              setEdits({});
-              setKey("");
-              setBase(state.settings);
-            }}
-          >
-            {t("Загрузить актуальные")}{" "}
-          </Button>
+      {conflict && !busy && (
+        <div className="notice" role="status">
+          <p>{t("Настройки изменились на другом устройстве.", "Settings changed on another device.")}</p>
+          <Button onClick={discard}>{t("Загрузить актуальные")}</Button>
         </div>
       )}
-      <Panel title={t("Язык Phone Remote", "Phone Remote language")}>
-        <label className="field">
-          {t("Язык Phone Remote", "Phone Remote language")}
-          <select value={webLanguage()} onChange={event => setWebLanguage(event.target.value as "ru" | "en")}>
-            <option value="ru">Русский</option><option value="en">English</option>
-          </select>
-        </label>
-      </Panel>
-      <Panel title="Jackett">
-        <Toggle label={t("Использовать Jackett", "Use Jackett")} checked={draft.jackettEnabled}
-          disabled={disabled} onChange={value => edit("jackettEnabled", value)} />
-        <label className="field">
-          {t("Адрес Jackett")}{" "}
-          <input
-            type="url"
-            placeholder="http://192.168.1.10:9117"
-            value={draft.jackettUrl}
-            onChange={(e) => edit("jackettUrl", e.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        </label>
-        <label className="field">
-          {t("API-ключ")}{" "}
-          <input
-            type="password"
-            autoComplete="new-password"
-            placeholder={
-              base.jackettKeyConfigured
-                ? t("Ключ сохранён · пустое поле сохраняет его")
-                : t("Введите API-ключ")
-            }
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-          />
-        </label>
-        <Button
-          disabled={disabled || changed || !draft.jackettEnabled}
-          onClick={() =>
-            void run("settings.testJackett").then((result) => {
-              if (result)
-                actions.notify(t("Подключение к Jackett установлено."));
-            })
-          }
-        >
-          {t("Проверить сохранённое подключение")}{" "}
-        </Button>
-      </Panel>
-      <Panel title={t("Источники метаданных")}>
-        <p className="muted">
-          {t(
-            "Первый уверенный результат завершает поиск. Здесь тот же порядок, что на телевизоре.",
-          )}{" "}
-        </p>
-        <div className="priority">
-          {draft.metadataOrder.map((provider, index) => (
-            <div key={provider}>
-              <span className="priority-number">{index + 1}</span>
-              <strong>
-                {provider === "OMDb"
-                  ? "OMDB"
-                  : provider === "Kinopoisk"
-                    ? t("Кинопоиск")
-                    : provider}
-              </strong>
-              <button
-                aria-label={t("Поднять {v0}", { v0: provider })}
-                disabled={index === 0}
-                onClick={() => move(index, -1)}
-              >
-                ↑
-              </button>
-              <button
-                aria-label={t("Опустить {v0}", { v0: provider })}
-                disabled={index === draft.metadataOrder.length - 1}
-                onClick={() => move(index, 1)}
-              >
-                ↓
-              </button>
-            </div>
-          ))}
-        </div>
-        <Toggle
-          label={t("AniList для аниме")}
-          checked={draft.aniListEnabled}
-          onChange={(value) => edit("aniListEnabled", value)}
-        />
-        <label className="field">
-          {t("Язык метаданных")}{" "}
-          <select
-            value={draft.language}
-            onChange={(e) => edit("language", e.target.value)}
-          >
-            <option value="ru-RU">{t("Русский")} </option>
-            <option value="en-US">{t("Английский")} </option>
-          </select>
-        </label>
-        <Button
-          kind="danger"
-          disabled={disabled}
-          onClick={() =>
-            void actions
-              .confirm(
-                t("Очистить кеш метаданных?"),
-                t("Сохранённые карточки фильмов остаются в медиатеке."),
-              )
-              .then((ok) => {
-                if (ok)
-                  return run("settings.clearMetadataCache", {
-                    confirmed: true,
-                  });
-              })
-          }
-        >
-          {t("Очистить кеш метаданных")}{" "}
-        </Button>
-      </Panel>
-      <Panel title={t("Воспроизведение и оформление")}>
-        <Toggle
-          label={t("Продолжать просмотр")}
-          checked={draft.resume}
-          onChange={(value) => edit("resume", value)}
-        />
-        <div className="field-grid">
+      <fieldset className="settings-fields" disabled={busy} hidden={category === "server" || category === "about"}>
+        {category === "phone" && <>
+        <Panel title={t("Язык Phone Remote", "Phone Remote language")}>
           <label className="field">
-            {t("Язык аудио")}{" "}
-            <input
-              value={draft.audioLanguage}
-              placeholder="ru / en"
-              maxLength={40}
-              onChange={(e) => edit("audioLanguage", e.target.value)}
-            />
+            {t("Язык Phone Remote", "Phone Remote language")}
+            <select value={webLanguage()} onChange={event => setWebLanguage(event.target.value as "ru" | "en")}>
+              <option value="ru">Русский</option><option value="en">English</option>
+            </select>
           </label>
-          <label className="field">
-            {t("Язык субтитров")}{" "}
-            <input
-              value={draft.subtitleLanguage}
-              placeholder="ru / en"
-              maxLength={40}
-              onChange={(e) => edit("subtitleLanguage", e.target.value)}
-            />
-          </label>
-        </div>
-        <label className="field">
-          {t("Язык TV-интерфейса")}{" "}
-          <select
-            value={draft.uiLanguage}
-            onChange={(e) => edit("uiLanguage", e.target.value)}
-          >
-            <option value="ru">{t("Русский")} </option>
-            <option value="en">{t("Английский")} </option>
-          </select>
-        </label>
-      </Panel>
-      <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />
-      <AdditionalSettings
-        draft={draft}
-        edit={edit}
-        actions={actions}
-        providers={state.searchProviders}
-      />
-      <Panel title={t("Обновления приложения")}>
-        <p className="muted"><a href="https://github.com/HolyMayhem/TorrFrame/releases" target="_blank" rel="noreferrer">HolyMayhem/TorrFrame</a></p>
-        <p className="muted">{t("Установка требует подтверждения на TV.", "Installation requires confirmation on the TV.")}</p>
-        <div className="button-row">
+        </Panel>
+        <Panel title={t("Текущая сессия", "Current session")}>
+          <p className="muted">
+            {location.host}<br />TorrFrame {state.device.appVersion}
+            {t(
+              ". Доступ действует 7 дней. Его можно отозвать в настройках телевизора. HTTP в локальной сети не шифрует трафик.",
+            )}{" "}
+          </p>
+          <p className="muted">{t("QR-код, порт и список устройств доступны в Phone Remote на Android.",
+            "The QR code, port and paired devices are available in Phone Remote on Android.")}</p>
           <Button
-            disabled={disabled || state.updates.busy || changed}
-            onClick={() => void run("updates.check")}
+            kind="danger"
+            disabled={!actions.remote.connected}
+            onClick={() =>
+              void actions
+                .confirm(
+                  t("Завершить эту сессию?"),
+                  t("Для нового подключения откройте Phone Remote в TorrFrame."),
+                )
+                .then(async (ok) => {
+                  if (ok) {
+                    await request("/api/logout", {}, state.csrf);
+                    location.reload();
+                  }
+                })
+            }
           >
-            {t("Проверить обновления")}{" "}
+            {t("Отключить этот браузер")}{" "}
           </Button>
-          {state.updates.availableVersion && (
-            <Button
-              disabled={disabled || state.updates.busy}
-              onClick={() => void run("updates.download")}
-            >
-              {t("Скачать")} {state.updates.availableVersion}
-            </Button>
-          )}
-          {state.updates.downloaded && (
-            <Button
-              disabled={disabled}
-              onClick={() =>
-                void actions
-                  .confirm(
-                    t("Открыть установщик на TV?"),
-                    t(
-                      "Завершите подтверждение обновления непосредственно на телевизоре.",
-                    ),
-                  )
-                  .then((ok) => {
-                    if (ok) return run("updates.install", { confirmed: true });
-                  })
+        </Panel>
+        </>}
+        {category === "jackett" && <Panel title={t("Подключение", "Connection")}>
+          <Toggle label={t("Использовать Jackett", "Use Jackett")} checked={draft.jackettEnabled}
+            disabled={disabled} onChange={value => edit("jackettEnabled", value)} />
+          <label className="field">
+            {t("Адрес Jackett")}{" "}
+            <input
+              type="url"
+              placeholder="http://192.168.1.10:9117"
+              value={draft.jackettUrl}
+              onChange={(e) => edit("jackettUrl", e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </label>
+          <label className="field">
+            {t("API-ключ")}{" "}
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder={
+                key === null && base.jackettKeyConfigured
+                  ? t("Ключ сохранён", "Key saved")
+                  : t("Введите API-ключ")
               }
-            >
-              {t("Установить на TV")}{" "}
-            </Button>
+              value={key ?? ""}
+              onChange={(e) => editKey(e.target.value)}
+            />
+          </label>
+          <div className="button-row">
+          {base.jackettKeyConfigured && key !== "" && (
+            <Button onClick={() => editKey("")}>{t("Удалить API-ключ", "Remove API key")}</Button>
           )}
-        </div>
-        <p className="muted">
-          {state.updates.busy
-            ? t("Выполняется проверка или загрузка…")
-            : state.updates.message}
-        </p>
-      </Panel>
-      <div className="sticky-save">
+          <Button
+            disabled={disabled || changed || !draft.jackettEnabled}
+            onClick={() =>
+              void run("settings.testJackett").then((result) => {
+                if (result)
+                  actions.notify(t("Подключение к Jackett установлено."));
+              })
+            }
+          >
+            {t("Проверить сохранённое подключение")}{" "}
+          </Button>
+          </div>
+        </Panel>}
+        {category === "metadata" && <Panel title={t("Источники метаданных")}>
+          <p className="muted">
+            {t(
+              "Первый уверенный результат завершает поиск.", "The first confident match ends the search.",
+            )}{" "}
+          </p>
+          <div className="priority">
+            {draft.metadataOrder.map((provider, index) => (
+              <div key={provider}>
+                <span className="priority-number">{index + 1}</span>
+                <strong>
+                  {provider === "OMDb"
+                    ? "OMDB"
+                    : provider === "Kinopoisk"
+                      ? t("Кинопоиск")
+                      : provider}
+                </strong>
+                <button
+                  aria-label={t("Поднять {v0}", { v0: provider })}
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                >
+                  ↑
+                </button>
+                <button
+                  aria-label={t("Опустить {v0}", { v0: provider })}
+                  disabled={index === draft.metadataOrder.length - 1}
+                  onClick={() => move(index, 1)}
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+          </div>
+          <Toggle
+            label={t("AniList для аниме")}
+            checked={draft.aniListEnabled}
+            onChange={(value) => edit("aniListEnabled", value)}
+          />
+          <label className="field">
+            {t("Язык метаданных")}{" "}
+            <select
+              value={draft.language}
+              onChange={(e) => edit("language", e.target.value)}
+            >
+              <option value="ru-RU">{t("Русский")} </option>
+              <option value="en-US">{t("Английский")} </option>
+            </select>
+          </label>
+          <Button
+            kind="danger"
+            disabled={disabled}
+            onClick={() =>
+              void actions
+                .confirm(
+                  t("Очистить кеш метаданных?"),
+                  t("Сохранённые карточки фильмов остаются в медиатеке."),
+                )
+                .then((ok) => {
+                  if (ok)
+                    return run("settings.clearMetadataCache", {
+                      confirmed: true,
+                    });
+                })
+            }
+          >
+            {t("Очистить кеш метаданных")}{" "}
+          </Button>
+        </Panel>}
+        {category === "playback" && <Panel title={t("Продолжение просмотра и языки", "Resume and languages")}>
+          <Toggle
+            label={t("Продолжать просмотр")}
+            checked={draft.resume}
+            onChange={(value) => edit("resume", value)}
+          />
+          <div className="field-grid">
+            <label className="field">
+              {t("Язык аудио")}{" "}
+              <input
+                value={draft.audioLanguage}
+                placeholder="ru / en"
+                maxLength={40}
+                onChange={(e) => edit("audioLanguage", e.target.value)}
+              />
+            </label>
+            <label className="field">
+              {t("Язык субтитров")}{" "}
+              <input
+                value={draft.subtitleLanguage}
+                placeholder="ru / en"
+                maxLength={40}
+                onChange={(e) => edit("subtitleLanguage", e.target.value)}
+              />
+            </label>
+          </div>
+        </Panel>}
+        {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />}
+        {(category === "appearance" || category === "playback" || category === "search") && (
+          <AdditionalSettings
+            category={category}
+            draft={draft}
+            edit={edit}
+            actions={actions}
+            providers={state.searchProviders}
+          />
+        )}
+        {category === "updates" && <>
+        <Panel title={t("Обновления приложения")}>
+          <p className="muted"><a href="https://github.com/HolyMayhem/TorrFrame/releases" target="_blank" rel="noreferrer">HolyMayhem/TorrFrame</a></p>
+          <p className="muted">{t("Установка требует подтверждения на TV.", "Installation requires confirmation on the TV.")}</p>
+          <div className="button-row">
+            <Button
+              disabled={disabled || state.updates.busy || changed}
+              onClick={() => void run("updates.check")}
+            >
+              {t("Проверить обновления")}{" "}
+            </Button>
+            {state.updates.availableVersion && (
+              <Button
+                disabled={disabled || state.updates.busy}
+                onClick={() => void run("updates.download")}
+              >
+                {t("Скачать")} {state.updates.availableVersion}
+              </Button>
+            )}
+            {state.updates.downloaded && (
+              <Button
+                disabled={disabled}
+                onClick={() =>
+                  void actions
+                    .confirm(
+                      t("Открыть установщик на TV?"),
+                      t(
+                        "Завершите подтверждение обновления непосредственно на телевизоре.",
+                      ),
+                    )
+                    .then((ok) => {
+                      if (ok) return run("updates.install", { confirmed: true });
+                    })
+                }
+              >
+                {t("Установить на TV")}{" "}
+              </Button>
+            )}
+          </div>
+          <p className="muted">
+            {state.updates.busy
+              ? t("Выполняется проверка или загрузка…")
+              : state.updates.message}
+          </p>
+        </Panel>
+        <Panel title={t("Обновление TorrServer")}>
+          <p className="muted">
+            {t(
+              "Встроенный бинарник обновляется вместе с APK. Обновление внешнего сервера выполняет его владелец.",
+            )}{" "}
+          </p>
+          <Button
+            disabled={disabled || state.updates.busy}
+            onClick={() => void run("updates.server")}
+          >
+            {t("Проверить последнюю версию")}{" "}
+          </Button>
+          <p className="muted">
+            {state.updates.serverVersion || t("Проверка ещё не выполнялась.")}
+          </p>
+        </Panel>
+        </>}
+      </fieldset>
+      {children}
+      {changed && <div className="sticky-save">
+        <Button disabled={busy} onClick={discard}>{t("Отменить правки", "Discard changes")}</Button>
         <Button
           kind="save-settings"
-          disabled={disabled || !changed}
+          disabled={disabled || conflict}
           onClick={() => void save()}
         >
           <Icon name="check" size={18} />
           {busy ? t("Сохранение…") : t("Сохранить настройки")}
         </Button>
-      </div>
-      <Panel title={t("Подключение Phone Remote", "Phone Remote session")}>
-        <p className="muted">
-          TorrFrame {state.device.appVersion}
-          {t(
-            ". Доступ действует 7 дней. Его можно отозвать в настройках телевизора. HTTP в локальной сети не шифрует трафик.",
-          )}{" "}
-        </p>
-        <Button
-          kind="danger"
-          disabled={!actions.remote.connected}
-          onClick={() =>
-            void actions
-              .confirm(
-                t("Завершить эту сессию?"),
-                t("Для нового подключения понадобится QR-код с телевизора."),
-              )
-              .then(async (ok) => {
-                if (ok) {
-                  await request("/api/logout", {}, state.csrf);
-                  location.reload();
-                }
-              })
-          }
-        >
-          {t("Отключить этот браузер")}{" "}
-        </Button>
+      </div>}
+    </>
+  );
+}
+function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }) {
+  const { run, disabled } = useAction(actions);
+  const [report, setReport] = useState<object | null>(null);
+  const [documents, setDocuments] = useState<string[] | null>(null);
+  const [license, setLicense] = useState({ name: "", content: "" });
+  const consent = state.telemetryConsent;
+  async function openLicenses() {
+    const result = await run<{ documents: string[] }>("settings.licenses");
+    if (result) setDocuments(result.documents);
+  }
+  async function selectLicense(name: string) {
+    const result = await run<{ content: string }>("settings.licenses", { name });
+    if (result) setLicense({ name, content: result.content });
+  }
+  return (
+    <>
+      <Panel title={`TorrFrame ${state.device.appVersion}`}>
+        <p className="muted">TorrServer by YouROK · Android · Media3</p>
+        <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <div className="button-row">
+          <Button disabled={disabled} onClick={() => void openLicenses()}>{t("Лицензии", "Licenses")}</Button>
+          <a className="button" href="https://pay.cloudtips.ru/p/8b994ba5" target="_blank" rel="noopener noreferrer">
+            {t("Поддержать TorrFrame", "Support TorrFrame")}
+          </a>
+          <a className="button" href="https://t.me/holymayhem" target="_blank" rel="noopener noreferrer">
+            {t("Обратная связь", "Contact the developer")}
+          </a>
+        </div>
+        <p className="muted">{t("Мастер первоначальной настройки доступен в приложении Android.",
+          "The setup wizard is available in the Android app.")}</p>
       </Panel>
+      {consent && <Panel title={t("Конфиденциальность", "Privacy")}>
+        <p className="muted">{t(
+          "Отправляйте обезличенную статистику использования приложения и сведения об устройстве. В отчёт не входят история просмотра, запросы, названия фильмов и торрент-ссылки.",
+          "Share anonymized app usage and device information. The report excludes viewing history, search queries, movie titles and torrent links.",
+        )}</p>
+        <Toggle label={t("Статистика использования", "Usage statistics")}
+          checked={consent === "Enabled"} disabled={disabled || consent === "Loading"}
+          onChange={(enabled) => void run("privacy.choose", { enabled })} />
+        <div className="button-row">
+          <Button disabled={disabled} onClick={() => void run<{ report: object }>("privacy.preview")
+            .then((result) => { if (result) setReport(result.report); })}>
+            {t("Какие данные отправляются", "What gets shared")}
+          </Button>
+          <Button disabled={disabled || consent !== "Enabled"} onClick={() => void actions.confirm(
+            t("Сбросить идентификатор статистики?", "Reset statistics ID?"),
+            t("Локальная статистика очистится, а приложение получит новый идентификатор.",
+              "Local statistics will be cleared and the app will receive a new ID."),
+          ).then((confirmed) => { if (confirmed) return run("privacy.reset", { confirmed }); })}>
+            {t("Сбросить идентификатор статистики", "Reset statistics ID")}
+          </Button>
+        </div>
+      </Panel>}
+      {report && <Sheet title={t("Какие данные отправляются", "What gets shared")} close={() => setReport(null)}>
+        <pre className="settings-document">{JSON.stringify(report, null, 2)}</pre>
+      </Sheet>}
+      {documents && <Sheet title={t("Лицензии", "Licenses")} close={() => setDocuments(null)}>
+        <label className="field">{t("Документ", "Document")}
+          <select value={license.name} disabled={disabled} onChange={(e) => void selectLicense(e.target.value)}>
+            <option value="" disabled>{t("Выберите лицензию", "Choose a license")}</option>
+            {documents.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        {license.content && <pre className="settings-document">{license.content}</pre>}
+      </Sheet>}
     </>
   );
 }
@@ -453,7 +557,7 @@ function ServerSettings({
   };
   return (
     <>
-      <Panel title={t("Подключение")}>
+      <CollapsiblePanel openByDefault title={t("Подключение")}>
         <div className="server-status">
           <i
             className={`dot ${state.server.connection === "Connected" ? "live" : ""}`}
@@ -499,21 +603,24 @@ function ServerSettings({
             />
           </label>
         )}
-        <Button
-          disabled={disabled || state.playback.active}
-          kind="primary"
-          onClick={() => void connect()}
-        >
-          {t("Сохранить подключение")}{" "}
-        </Button>
+        <div className="button-row">
+          <Button disabled={disabled || state.playback.active} kind="primary" onClick={() => void connect()}>
+            {t("Сохранить подключение")}
+          </Button>
+          <Button disabled={disabled} onClick={() => {
+            setLocal(true);
+            setAddress("http://localhost:8090");
+            setPort("8090");
+          }}>{t("Адрес по умолчанию", "Default address")}</Button>
+        </div>
         <p className="muted">
           {t(
             "HTTP / HTTPS. При смене адреса медиатека сохраняется. Нужные раздачи должны существовать на выбранном сервере.",
           )}{" "}
         </p>
-      </Panel>
+      </CollapsiblePanel>
       {state.server.local && (
-        <Panel title={t("Встроенный TorrServer")}>
+        <CollapsiblePanel title={t("Встроенный TorrServer")}>
           <p>
             {state.server.process === "Running"
               ? t("Сервер запущен")
@@ -576,10 +683,10 @@ function ServerSettings({
               })
             }
           />
-        </Panel>
+        </CollapsiblePanel>
       )}
       {state.server.local && (
-        <Panel title={t("Локальная сеть", "Local network")}>
+        <CollapsiblePanel title={t("Локальная сеть", "Local network")}>
           <Toggle
             label={t(
               "Доступ к TorrServer по сети",
@@ -606,9 +713,9 @@ function ServerSettings({
                 });
             }}
           />
-        </Panel>
+        </CollapsiblePanel>
       )}
-      <Panel title={t("Диагностика соединения")}>
+      <CollapsiblePanel title={t("Диагностика соединения")}>
         <p className="muted">
           {t(
             "Реальная загрузка 8 МиБ с сервера. На localhost измеряется соединение внутри приставки.",
@@ -652,8 +759,8 @@ function ServerSettings({
             </div>
           </div>
         )}
-      </Panel>
-      <Panel title={t("Параметры Torrent-движка")}>
+      </CollapsiblePanel>
+      <CollapsiblePanel title={t("Параметры Torrent-движка")}>
         <p className="muted">
           {t(
             "Показаны только поля, предоставленные вашим сервером. Сохранение пересоздаёт движок и сбрасывает активные раздачи.",
@@ -729,23 +836,7 @@ function ServerSettings({
             </div>
           </>
         )}
-      </Panel>
-      <Panel title={t("Обновление TorrServer")}>
-        <p className="muted">
-          {t(
-            "Встроенный бинарник обновляется вместе с APK. Обновление внешнего сервера выполняет его владелец.",
-          )}{" "}
-        </p>
-        <Button
-          disabled={disabled || state.updates.busy}
-          onClick={() => void run("updates.server")}
-        >
-          {t("Проверить последнюю версию")}{" "}
-        </Button>
-        <p className="muted">
-          {state.updates.serverVersion || t("Проверка ещё не выполнялась.")}
-        </p>
-      </Panel>
+      </CollapsiblePanel>
       {busy && (
         <div className="inline-loading">
           <span className="spinner" />

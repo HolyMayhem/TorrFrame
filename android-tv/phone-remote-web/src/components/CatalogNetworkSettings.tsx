@@ -1,6 +1,6 @@
 import type { CatalogNetworkSettings as Network } from "../types";
 import { t } from "../i18n";
-import { Button, CollapsiblePanel as Panel, Toggle } from "./Ui";
+import { Button, Panel, Toggle } from "./Ui";
 
 export function CatalogNetworkSettings({ value, edit }: {
   value: Network;
@@ -8,10 +8,9 @@ export function CatalogNetworkSettings({ value, edit }: {
 }) {
   const network = value ?? { route: "Direct", source: "Tmdb", apiProxy: "", imageMirrors: [], cubUrl: "", cubTokenConfigured: false, showFavorites: true, showWatchLater: true };
   function change(key: keyof Network, value: unknown) {
-    const { cubTokenConfigured: _, ...editable } = network;
-    edit("catalogNetwork", { ...editable, [key]: value });
+    edit("catalogNetwork", { ...network, [key]: value });
   }
-  return <Panel title={t("Каталог", "Catalog")}>
+  return <Panel title={t("Источник и разделы", "Source and sections")}>
     <label className="field">{t("Источник каталога", "Catalog source")}
       <select value={network.source} onChange={e => change("source", e.target.value)}>
         <option value="Tmdb">TMDB</option>
@@ -27,7 +26,7 @@ export function CatalogNetworkSettings({ value, edit }: {
       <select value={network.route} onChange={e => change("route", e.target.value)}>
         <option value="Direct">{t("Напрямую", "Direct")}</option>
         <option value="Auto">{t("Автоматически: прямое подключение, затем прокси", "Automatic: direct, then proxy")}</option>
-        <option value="Proxy" disabled={!network.apiProxy || !network.imageMirrors.length}>{t("Только прокси и зеркала", "Proxy and mirrors only")}</option>
+        <option value="Proxy" disabled={!network.apiProxy || !network.imageMirrors.some(Boolean)}>{t("Только прокси и зеркала", "Proxy and mirrors only")}</option>
       </select>
     </label>
     <p className="muted">{t("Укажите HTTPS-адреса сервисов, которыми вам разрешено пользоваться. Для API адрес включает /3/, для постеров — путь перед /t/p/.", "Enter HTTPS endpoints you are authorized to use. The API base includes /3/; image bases precede /t/p/.")}</p>
@@ -39,7 +38,7 @@ export function CatalogNetworkSettings({ value, edit }: {
         const mirrors = [...network.imageMirrors];
         while (mirrors.length <= index) mirrors.push("");
         mirrors[index] = e.target.value.trim();
-        change("imageMirrors", [...new Set(mirrors.filter(Boolean))]);
+        change("imageMirrors", mirrors);
       }} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
     </label>)}
     <p className="muted">{t("Публичный tmdb.cub.best работает без токена. Пустой адрес использует этот сервис; другой адрес и токен необязательны.", "The public tmdb.cub.best catalog requires no token. An empty URL uses this service; a custom URL and token are optional.")}</p>
@@ -50,8 +49,7 @@ export function CatalogNetworkSettings({ value, edit }: {
       <input type="password" autoComplete="new-password" value={network.cubToken ?? ""} placeholder={network.cubTokenConfigured ? t("Токен сохранён", "Token saved") : ""} onChange={e => change("cubToken", e.target.value)} />
     </label>
     {network.cubTokenConfigured && <Button onClick={() => {
-      const { cubTokenConfigured: _, ...editable } = network;
-      edit("catalogNetwork", { ...editable, source: "Tmdb", cubToken: "" });
+      edit("catalogNetwork", { ...network, source: "Tmdb", cubToken: "" });
     }}>{t("Удалить токен CUB и выбрать TMDB", "Remove CUB token and select TMDB")}</Button>}
     </details>
   </Panel>;

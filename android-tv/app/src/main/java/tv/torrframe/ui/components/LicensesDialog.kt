@@ -21,6 +21,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import tv.torrframe.ui.theme.Surface
 
+internal val licenseDocuments = listOf("TorrServer-GPL-3.0.txt", "Apache-2.0.txt", "TorrentSearch-MIT.txt",
+    "jsoup-MIT.txt", "JustPlayer-Unlicense.txt", "FFmpeg-LGPL-2.1.txt", "Player-Notices.txt")
+
 @Composable fun LicensesDialog(dismiss: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val scroll = rememberLazyListState()
     var source by remember { mutableStateOf("TorrServer-GPL-3.0.txt") }; var paragraphs by remember { mutableStateOf(emptyList<String>()) }
@@ -30,7 +33,7 @@ import tv.torrframe.ui.theme.Surface
     Dialog(onDismissRequest = dismiss) {
         Column(Modifier.width(640.dp).height(430.dp).background(Surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("TorrServer-GPL-3.0.txt", "Apache-2.0.txt", "TorrentSearch-MIT.txt", "jsoup-MIT.txt", "JustPlayer-Unlicense.txt", "FFmpeg-LGPL-2.1.txt", "Player-Notices.txt")) { license ->
+                items(licenseDocuments) { license ->
                     TvAction(license, selected = source == license, translate = false) { source = license }
                 }
             }
