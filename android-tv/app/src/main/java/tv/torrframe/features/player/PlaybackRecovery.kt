@@ -82,7 +82,10 @@ internal class PlaybackRecovery(
         } else stalledSince = null
         val error = source.playerError
         val recoverable = error != null && isRecoverable(error, source is VlcPlaybackPlayer)
-        if (recoverable || stalledSince?.let { now - it >= 35_000 } == true) reconnect(source, current)
+        // LibVLC can surface a truncated HTTP stream as EOF instead of a network error.
+        val earlyEof = source is VlcPlaybackPlayer && source.playbackState == Player.STATE_ENDED &&
+            source.playWhenReady && source.duration > 0 && source.currentPosition in 1 until (source.duration - 5_000)
+        if (recoverable || earlyEof || stalledSince?.let { now - it >= 35_000 } == true) reconnect(source, current)
     }
 
     fun retry(): Boolean {
