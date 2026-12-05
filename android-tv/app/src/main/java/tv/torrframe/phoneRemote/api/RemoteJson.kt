@@ -61,4 +61,5 @@ object RemoteJson {
             .put("availableVersion", value.asset?.version ?: "").put("downloaded", value.downloaded != null)
     }
     fun device() = JSONObject().put("name", Build.MODEL ?: "Android TV").put("appVersion", BuildConfig.VERSION_NAME)
+        .put("buildDate", BuildConfig.BUILD_DATE)
 }

@@ -1,5 +1,9 @@
 import java.security.MessageDigest
 import java.util.Properties
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 plugins {
     id("com.android.application")
@@ -35,8 +39,11 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.0"
+        versionCode = 13
+        versionName = "1.1.0"
+        val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
+            .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
+        buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         buildConfigField("String", "TMDB_API_KEY", embeddedKey("TMDB", "TORRFRAME_TMDB_API_KEY", "TORRSERVE_TMDB_API_KEY"))
         buildConfigField("String", "OMDB_API_KEY", embeddedKey("OMDB", "TORRFRAME_OMDB_API_KEY", "TORRSERVE_OMDB_API_KEY"))
         buildConfigField("String", "KINOPOISK_API_KEY", embeddedKey("Kinopoisk", "TORRFRAME_KINOPOISK_API_KEY", "TORRSERVE_KINOPOISK_API_KEY"))

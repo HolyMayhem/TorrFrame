@@ -410,4 +410,5 @@
     <string name="performance_low">Low</string>
     <string name="performance_normal">Normal</string>
     <string name="performance_high">High</string>
+    <string name="settings_build_date">Build date %1$s</string>
 </resources>

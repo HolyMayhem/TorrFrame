@@ -134,7 +134,7 @@ export interface Snapshot {
   epoch: string;
   sequence: number;
   csrf: string;
-  device: { name: string; appVersion: string };
+  device: { name: string; appVersion: string; buildDate?: string };
   settings: Settings;
   library: LibraryItem[];
   server: Server;

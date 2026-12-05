@@ -412,6 +412,7 @@ function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }
   return (
     <>
       <Panel title={`TorrFrame ${state.device.appVersion}`}>
+        {state.device.buildDate && <p className="muted">{t("Дата сборки", "Build date")} {state.device.buildDate}</p>}
         <p className="muted">TorrServer by YouROK · Android · Media3</p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <div className="button-row">

@@ -414,4 +414,5 @@
     <string name="performance_low">Редко</string>
     <string name="performance_normal">Обычно</string>
     <string name="performance_high">Часто</string>
+    <string name="settings_build_date">Дата сборки %1$s</string>
 </resources>
