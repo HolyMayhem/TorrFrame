@@ -194,16 +194,21 @@ internal class VlcPlaybackPlayer(context: Context, private val settings: Setting
     override fun handleSetTrackSelectionParameters(parameters: TrackSelectionParameters) = Futures.immediateVoidFuture().also {
         chosen = parameters
         if (started) {
-            if (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes) vlc.spuTrack = -1
-            for (override in parameters.overrides.values) {
-                val group = override.mediaTrackGroup
-                val id = group.id.substringAfter(':').toIntOrNull() ?: continue
-                when (group.type) {
-                    C.TRACK_TYPE_AUDIO -> vlc.audioTrack = id
-                    C.TRACK_TYPE_TEXT -> if (C.TRACK_TYPE_TEXT !in parameters.disabledTrackTypes) vlc.spuTrack = id
-                }
-            }
+            applyChosenTracks()
             updateTracks()
+        }
+    }
+
+    private fun applyChosenTracks() {
+        val muteText = C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes
+        if (muteText) vlc.spuTrack = -1
+        for (override in chosen.overrides.values) {
+            val group = override.mediaTrackGroup
+            val id = group.id.substringAfter(':').toIntOrNull() ?: continue
+            when (group.type) {
+                C.TRACK_TYPE_AUDIO -> if (vlc.audioTracks.orEmpty().any { it.id == id }) vlc.audioTrack = id
+                C.TRACK_TYPE_TEXT -> if (!muteText && vlc.spuTracks.orEmpty().any { it.id == id }) vlc.spuTrack = id
+            }
         }
     }
 
@@ -267,6 +272,7 @@ internal class VlcPlaybackPlayer(context: Context, private val settings: Setting
                 if (wantsPlay && isHostVisible() && requestFocus()) vlc.volume = 100
                 else { wantsPlay = false; vlc.pause() }
                 vlc.rate = speed.speed
+                applyChosenTracks()
                 updateTracks()
             }
             VlcPlayer.Event.Paused -> { phase = STATE_READY; abandonFocus() }

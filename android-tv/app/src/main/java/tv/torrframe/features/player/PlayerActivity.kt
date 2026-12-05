@@ -106,6 +106,7 @@ class PlayerActivity : TorrFrameActivity() {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
             val state by presentation.state.collectAsStateWithLifecycle()
             val compatibility by graph.playback.compatibilityPlayer.collectAsStateWithLifecycle()
+            val recovery by graph.playback.recovery.collectAsStateWithLifecycle()
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
             ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled) {
                 var fullscreen by rememberSaveable { mutableStateOf(true) }
@@ -120,7 +121,9 @@ class PlayerActivity : TorrFrameActivity() {
                 AppLanguage(settings.uiLanguage) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
-                            PlayerScreen(state.copy(compatibility = compatibility != null), settings.builtInPlayer, presentation, ::change,
+                            PlayerScreen(state.copy(compatibility = compatibility != null,
+                                error = recovery == RecoveryState.Failed || (state.error && recovery != RecoveryState.Reconnecting),
+                                reconnecting = recovery == RecoveryState.Reconnecting), settings.builtInPlayer, presentation, ::change,
                                 close = { graph.playback.stopHost(playbackHost) }, file = ::openSubtitleFile,
                                 url = { subtitleUrl = true }, fullscreen = fullscreen, toggleFullscreen = { fullscreen = !fullscreen },
                                 adjustBrightness = { delta -> changeBrightness(delta) }) {

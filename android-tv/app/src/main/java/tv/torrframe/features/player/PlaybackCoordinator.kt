@@ -23,6 +23,9 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
     private var checkpoint: (() -> Unit)? = null
     private val mutable = MutableStateFlow(PlaybackSnapshot())
     val state = mutable.asStateFlow()
+    private val mutableRecovery = MutableStateFlow(RecoveryState.Idle)
+    internal val recovery = mutableRecovery.asStateFlow()
+    internal fun recoveryChanged(state: RecoveryState) { mutableRecovery.value = state }
     private val host = MutableStateFlow<Any?>(null)
     val activeHost = host.asStateFlow()
     private val compatibility = MutableStateFlow<VlcPlaybackPlayer?>(null)
@@ -55,6 +58,7 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
         compatibility.value = null
     }
     fun serviceStopped() {
+        recoveryChanged(RecoveryState.Idle)
         mutable.value = PlaybackSnapshot()
         serviceStop?.complete(Unit)
         serviceStop = null

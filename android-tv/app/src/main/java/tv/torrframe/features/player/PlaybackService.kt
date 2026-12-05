@@ -19,6 +19,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import kotlinx.coroutines.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tv.torrframe.TorrFrameApplication
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -27,9 +28,11 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val graph get() = (application as TorrFrameApplication).graph
     private var fallbackAttempted = false
+    private lateinit var recovery: PlaybackRecovery
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(newBase.withUiLanguage()) }
     override fun onCreate() {
         super.onCreate(); graph.server.playbackOwned = true
+        recovery = PlaybackRecovery(scope, { graph.playback.hasVisibleHost }, ::canReconnect, graph.playback::recoveryChanged)
         val television = tv.torrframe.core.device.DeviceHardware.read(this).type == tv.torrframe.core.device.DeviceType.TV
         val s = graph.settings.state.value
         val source = DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, DefaultHttpDataSource.Factory()
@@ -73,23 +76,29 @@ class PlaybackService : MediaSessionService() {
             })
         }
         graph.playback.attach(player, ::checkpoint)
+        recovery.bind(player)
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
                 if (controller.packageName == packageName) MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                        .add(compatibilityCommand).build()).build()
+                        .add(compatibilityCommand).add(retryStreamCommand).add(cancelRecoveryCommand).build()).build()
                 else if (controller.isTrusted)
                     super.onConnect(session, controller) else MediaSession.ConnectionResult.reject()
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                 customCommand: SessionCommand, args: android.os.Bundle): com.google.common.util.concurrent.ListenableFuture<SessionResult> {
-                if (controller.packageName != packageName || customCommand != compatibilityCommand)
+                if (controller.packageName != packageName)
                     return super.onCustomCommand(session, controller, customCommand, args)
-                val changed = switchToCompatibility()
+                val changed = when (customCommand) {
+                    compatibilityCommand -> switchToCompatibility()
+                    retryStreamCommand -> recovery.retry()
+                    cancelRecoveryCommand -> recovery.cancel()
+                    else -> return super.onCustomCommand(session, controller, customCommand, args)
+                }
                 return com.google.common.util.concurrent.Futures.immediateFuture(SessionResult(
                     if (changed) SessionResult.RESULT_SUCCESS else SessionResult.RESULT_ERROR_INVALID_STATE))
             }
         }).build()
-        scope.launch { try { graph.ready.await(); graph.server.requireRunning() } catch (e: Exception) { if (e is CancellationException) throw e; stopSelf() } }
+        scope.launch { graph.ready.await(); if (graph.settings.state.value.useLocalServer) graph.server.start() }
         scope.launch {
             graph.settings.state.map { it.builtInPlayer }.distinctUntilChanged().collect { options ->
                 session?.player?.setPlaybackSpeed(options.speed)
@@ -102,6 +111,24 @@ class PlaybackService : MediaSessionService() {
         }
         scope.launch { while (isActive) { delay(30_000); checkpoint() } }
     }
+    private suspend fun canReconnect(item: MediaItem): Boolean {
+        val config = graph.settings.state.value
+        val url = item.localConfiguration?.uri?.toString()?.toHttpUrlOrNull() ?: return false
+        val address = config.torrServerUrl.toHttpUrlOrNull() ?: return false
+        if (url.host != address.host || url.port != address.port || url.scheme != address.scheme) return true
+        val target = graph.api.at(config.torrServerUrl)
+        return withTimeoutOrNull(12_000) {
+            repeat(4) {
+                if (withTimeoutOrNull(2_500) {
+                        try { target.version(); true }
+                        catch (e: Exception) { if (e is CancellationException) throw e else false }
+                    } == true) return@withTimeoutOrNull true
+                delay(500)
+            }
+            false
+        } == true
+    }
+
     private fun switchToCompatibility(softwareOnly: Boolean = false): Boolean {
         val current = session ?: return false
         val previous = current.player
@@ -122,6 +149,7 @@ class PlaybackService : MediaSessionService() {
         compatible.setMediaItem(item, position)
         current.player = compatible
         graph.playback.attach(compatible, ::checkpoint)
+        recovery.bind(compatible)
         previous.release()
         compatible.playWhenReady = play
         compatible.prepare()
@@ -130,6 +158,7 @@ class PlaybackService : MediaSessionService() {
     }
     private fun checkpoint() {
         val player = session?.player ?: return
+        if (graph.playback.recovery.value != RecoveryState.Idle) return
         val identity = player.currentMediaItem?.mediaId?.split(':') ?: return
         val hash = identity.getOrNull(0) ?: return
         // Only library torrent identities have a history row. Preview/invalid media
@@ -164,6 +193,8 @@ class PlaybackService : MediaSessionService() {
 }
 
 internal val compatibilityCommand = SessionCommand("tv.torrframe.PLAY_WITH_LIBVLC", android.os.Bundle.EMPTY)
+internal val retryStreamCommand = SessionCommand("tv.torrframe.RETRY_STREAM", android.os.Bundle.EMPTY)
+internal val cancelRecoveryCommand = SessionCommand("tv.torrframe.CANCEL_RECOVERY", android.os.Bundle.EMPTY)
 private val decoderErrors = setOf(
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
     PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,

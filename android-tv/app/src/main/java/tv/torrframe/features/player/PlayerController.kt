@@ -43,7 +43,8 @@ class PlayerController {
     }
     fun seekBy(delta: Long) { player?.let { if (it.isCurrentMediaItemSeekable) it.seekTo((it.currentPosition + delta).coerceIn(0, it.duration.coerceAtLeast(0))) }; refresh() }
     fun seekTo(position: Long) { player?.let { if (it.isCurrentMediaItemSeekable) it.seekTo(position.coerceIn(0, it.duration.coerceAtLeast(0))) }; refresh() }
-    fun retry() { player?.prepare(); player?.play(); refresh() }
+    fun retry() { player?.sendCustomCommand(retryStreamCommand, android.os.Bundle.EMPTY) }
+    fun cancelRecovery() { player?.sendCustomCommand(cancelRecoveryCommand, android.os.Bundle.EMPTY) }
     fun useCompatibility() { player?.sendCustomCommand(compatibilityCommand, android.os.Bundle.EMPTY) }
     fun track(id: String?) {
         val p = player ?: return
@@ -67,4 +68,4 @@ data class PlayerUiState(val connected: Boolean = false, val title: String = "",
     val playWhenReady: Boolean = false, val buffering: Boolean = true, val ended: Boolean = false,
     val seekable: Boolean = false, val position: Long = 0, val duration: Long = 0, val buffered: Long = 0,
     val tracks: List<PlaybackTrack> = emptyList(), val error: Boolean = false, val frameRate: Float = -1f,
-    val videoInfo: String = "", val compatibility: Boolean = false)
+    val videoInfo: String = "", val compatibility: Boolean = false, val reconnecting: Boolean = false)

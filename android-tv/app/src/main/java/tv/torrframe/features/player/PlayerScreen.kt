@@ -55,6 +55,7 @@ import tv.torrframe.ui.theme.*
     var lastPanel by remember { mutableStateOf(PlayerPanel.Options) }
     val playFocus = remember { FocusRequester() }
     val retryFocus = remember { FocusRequester() }
+    val cancelRecoveryFocus = remember { FocusRequester() }
     val hiddenFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }; val subtitleFocus = remember { FocusRequester() }; val optionsFocus = remember { FocusRequester() }
     val duration = if (LocalAnimationsEnabled.current) 160 else 0
@@ -70,6 +71,7 @@ import tv.torrframe.ui.theme.*
     }
     BackHandler { if (panel != null) backMenu() else close() }
     LaunchedEffect(state.error) { if (state.error) visible = true }
+    LaunchedEffect(state.reconnecting) { if (state.reconnecting) { withFrameNanos { }; cancelRecoveryFocus.requestFocus() } }
     LaunchedEffect(visible, state.connected, state.error) {
         withFrameNanos { }
         if (visible && state.error) retryFocus.requestFocus() else if (visible && state.connected) playFocus.requestFocus() else if (!visible) hiddenFocus.requestFocus()
@@ -111,13 +113,8 @@ import tv.torrframe.ui.theme.*
             tap = { if (!state.error) visible = !visible; activity++ },
             seek = { controller.seekBy(it); activity++ }, adjustBrightness = adjustBrightness, onGesture = { activity++ })
 
-        if (state.buffering && !state.error) TvText(stringResource(R.string.player_buffering),
+        if (state.buffering && !state.error && !state.reconnecting) TvText(stringResource(R.string.player_buffering),
             modifier = Modifier.align(Alignment.Center).background(Surface, RoundedCornerShape(14.dp)).padding(16.dp).testTag("player:buffering"))
-        if (state.error) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp).background(Surface, RoundedCornerShape(20.dp)).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TvText(stringResource(R.string.player_failed))
-            TvAction(stringResource(R.string.player_retry), modifier = Modifier.focusRequester(retryFocus).testTag("player:retry"), action = controller::retry)
-        }
         AnimatedVisibility(visible, enter = fadeIn(tween(duration)), exit = fadeOut(tween(duration))) {
             Box(Modifier.fillMaxSize().then(if (television) Modifier else Modifier.safeDrawingPadding()).testTag("player:controls")) {
                 Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .8f), Color.Transparent))).padding(if (television) 24.dp else 8.dp),
@@ -160,6 +157,17 @@ import tv.torrframe.ui.theme.*
             }
         }
         panel?.let { value -> PlayerMenu(value, state, preferences, change, controller, ::showMenu, ::backMenu, file, url) }
+        if (state.error) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp).background(Surface, RoundedCornerShape(20.dp)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TvText(stringResource(R.string.player_failed))
+            TvAction(stringResource(R.string.player_retry), modifier = Modifier.focusRequester(retryFocus).testTag("player:retry"), action = controller::retry)
+        }
+        if (state.reconnecting) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp)
+            .background(Surface, RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TvText(stringResource(R.string.player_reconnecting))
+            TvAction(stringResource(R.string.player_cancel_recovery), modifier = Modifier.focusRequester(cancelRecoveryFocus)
+                .testTag("player:cancel-recovery"), action = controller::cancelRecovery)
+        }
     }
 }
 
