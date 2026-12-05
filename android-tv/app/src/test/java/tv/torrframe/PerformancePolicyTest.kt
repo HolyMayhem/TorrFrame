@@ -13,6 +13,7 @@ class PerformancePolicyTest {
 
     @Test fun automaticStartsConservativelyAndLowersOptionalWorkDuringPlayback() {
         assertEquals(PerformanceProfile.Automatic, Settings().performance.profile)
+        assertFalse(Settings().lanAccess)
         val tv = PerformancePolicy.select(Settings(), limitedTv, false)
         assertEquals(48, tv.torrentCacheMb)
         assertTrue(tv.constrainedDecoder)
