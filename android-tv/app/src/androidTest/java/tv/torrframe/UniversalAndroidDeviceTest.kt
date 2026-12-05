@@ -96,6 +96,32 @@ class UniversalAndroidDeviceTest {
         } finally { app.deleteSharedPreferences(name) }
     }
 
+    @Test fun performancePreferencesAndExplicitLanChoiceSurviveReload() = runBlocking {
+        val name = "test-performance-${java.util.UUID.randomUUID()}"
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getSharedPreferences(key: String, mode: Int) = super.getSharedPreferences(name, mode)
+        }
+        try {
+            val fresh = tv.torrframe.core.storage.SettingsStore(context).also { it.load() }
+            assertFalse(fresh.state.value.lanAccess)
+            assertEquals(tv.torrframe.core.performance.PerformanceProfile.Automatic, fresh.state.value.performance.profile)
+            val prefs = context.getSharedPreferences(name, 0)
+            assertTrue(prefs.edit().clear().putInt("cacheMb", 96).putBoolean("animationsEnabled", false)
+                .putBoolean("lanAccess", true).commit())
+            val migrated = tv.torrframe.core.storage.SettingsStore(context).also { it.load() }
+            assertEquals(96, migrated.state.value.cacheMb)
+            assertFalse(migrated.state.value.animationsEnabled)
+            assertTrue(migrated.state.value.lanAccess)
+            assertEquals(tv.torrframe.core.performance.PerformanceProfile.Custom, migrated.state.value.performance.profile)
+            migrated.update { it.copy(cacheMb = 16, animationsEnabled = true, performance = it.performance.copy(imageCacheMb = 32)) }
+            val reloaded = tv.torrframe.core.storage.SettingsStore(context).also { it.load() }
+            assertEquals(16, reloaded.state.value.cacheMb)
+            assertEquals(32, reloaded.state.value.performance.imageCacheMb)
+            assertTrue(reloaded.state.value.animationsEnabled)
+            assertTrue(reloaded.state.value.lanAccess)
+        } finally { app.deleteSharedPreferences(name) }
+    }
+
     @Test fun pauseLabelRemainsOneLineInNarrowControls() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
