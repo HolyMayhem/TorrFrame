@@ -27,7 +27,7 @@ interface MetadataCache {
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 3), MetadataCache {
+class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 4), MetadataCache {
     private val metadataLock = Mutex()
     private val manualMetadata = mutableSetOf<String>()
     private val metadataEpochs = mutableMapOf<String, Long>()
@@ -42,7 +42,7 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
     val library = revision.mapLatest { list() }
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE library(hash TEXT PRIMARY KEY, source_title TEXT NOT NULL, added_at INTEGER NOT NULL, metadata TEXT, files TEXT NOT NULL DEFAULT '[]')")
+        db.execSQL("CREATE TABLE library(hash TEXT PRIMARY KEY, source_title TEXT NOT NULL, added_at INTEGER NOT NULL, metadata TEXT, files TEXT NOT NULL DEFAULT '[]', group_by_seasons INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE playback(hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, file_id INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(hash,file_id))")
         db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
         db.execSQL("CREATE TABLE metadata_cache(cache_key TEXT PRIMARY KEY, payload TEXT, expires_at INTEGER NOT NULL)")
@@ -51,6 +51,7 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
         if (oldVersion < 3) createServerEntries(db)
+        if (oldVersion < 4) db.execSQL("ALTER TABLE library ADD COLUMN group_by_seasons INTEGER NOT NULL DEFAULT 0")
     }
     private fun createServerEntries(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE server_torrents(server TEXT NOT NULL, hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, PRIMARY KEY(server,hash))")
@@ -91,7 +92,8 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
                 val recent = latest[identity]
                 add(LibraryItem(identity, c.getString(1), c.getLong(2),
                     c.getString(3)?.let { Metadata.from(JSONObject(it)) }, files,
-                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0))
+                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0,
+                    groupBySeasons = c.getInt(c.getColumnIndexOrThrow("group_by_seasons")) != 0))
             } }
         }
     }
@@ -179,6 +181,11 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         metadataEpochs.remove(hash); manualMetadata.remove(hash)
         writableDatabase.delete("library", "hash=?", arrayOf(hash)); changed()
     } }
+    suspend fun setSeasonGrouping(hash: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        writableDatabase.update("library", ContentValues().apply { put("group_by_seasons", if (enabled) 1 else 0) },
+            "hash=?", arrayOf(hash))
+        changed()
+    }
     suspend fun checkpoint(hash: String, file: Int, position: Long, duration: Long) = withContext(Dispatchers.IO) {
         // A title may be removed while playback is stopping. Check its existence
         // in the same SQL statement, so a late checkpoint cannot create an orphan.

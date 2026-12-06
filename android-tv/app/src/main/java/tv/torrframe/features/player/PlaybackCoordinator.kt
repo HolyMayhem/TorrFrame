@@ -90,7 +90,13 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
     suspend fun open(stream: String, identity: String, title: String) = withContext(Dispatchers.Main.immediate) {
         serviceStop?.let { withTimeout(10_000) { it.await() } }
         if (!visible()) throw ApplicationActionFailure(R.string.phone_open_tv)
-        val activity = if (settings().playerMode == PlayerMode.Internal) PlayerActivity::class.java else PlayerChoiceActivity::class.java
+        launchActivity(stream, identity, title, settings().playerMode == PlayerMode.Internal)
+    }
+    internal fun openNextEpisode(stream: String, identity: String, title: String) {
+        if (hasVisibleHost && serviceStop == null && visible()) launchActivity(stream, identity, title, internal = true)
+    }
+    private fun launchActivity(stream: String, identity: String, title: String, internal: Boolean) {
+        val activity = if (internal) PlayerActivity::class.java else PlayerChoiceActivity::class.java
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or if (activity == PlayerActivity::class.java)
             Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP else 0
         context.startActivity(Intent(context, activity).addFlags(flags)

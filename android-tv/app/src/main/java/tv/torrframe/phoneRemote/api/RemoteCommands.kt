@@ -96,11 +96,33 @@ class RemoteCommands(private val graph: AppGraph) {
             "library.sync" -> { graph.library.sync(); JSONObject() }
             "library.remove" -> { confirmed(args); graph.library.removeGroup(hash(args)); JSONObject() }
             "library.clear" -> { confirmed(args); graph.library.clear(); JSONObject() }
+            "library.groupBySeasons" -> {
+                require(args.get("enabled") is Boolean)
+                graph.library.setSeasonGrouping(hash(args), args.getBoolean("enabled"))
+                JSONObject()
+            }
             "library.files" -> {
-                val hash = hash(args); val files = graph.library.groupFiles(hash)
-                val preferred = tv.torrframe.features.player.preferredVideo(graph.library.group(hash), files)
-                JSONObject().put("files", JSONArray(files.map { it.json() })).put("preferredId", preferred?.id ?: JSONObject.NULL)
+                val hash = hash(args)
+                val files = graph.library.groupFiles(hash)
+                val item = graph.library.group(hash)
+                val grouping = graph.library.seasons(hash, files)
+                val preferred = if (grouping.hasEpisodes || item?.metadata?.kind == MediaKind.Tv)
+                    grouping.continueWatching(item?.metadata?.kind == MediaKind.Tv) ?: files.singleOrNull()
+                else tv.torrframe.features.player.preferredVideo(item, files)
+                val result = JSONObject().put("files", JSONArray(files.map { it.json() }))
+                    .put("preferredId", preferred?.id ?: JSONObject.NULL)
                     .put("preferredHash", preferred?.hash ?: JSONObject.NULL)
+                if (item?.groupBySeasons == true) {
+                    result.put("seasons", JSONArray(grouping.groups.map { group ->
+                        JSONObject().put("number", group.number ?: JSONObject.NULL).put("episodeCount", group.episodeCount)
+                            .put("watchedCount", group.watchedCount).put("progress", group.progress)
+                            .put("hasHistory", group.hasHistory).put("entries", JSONArray(group.entries.map { entry ->
+                                JSONObject().put("hash", entry.file.hash).put("id", entry.file.id)
+                                    .put("episodes", JSONArray(entry.label.episodes))
+                            }))
+                    }))
+                }
+                result
             }
             "library.play" -> {
                 if (!graph.server.foreground) throw ApplicationActionFailure(R.string.phone_open_tv)
@@ -205,7 +227,7 @@ class RemoteCommands(private val graph: AppGraph) {
             next
         }
     }
-    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
+    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.groupBySeasons", "library.play",
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",

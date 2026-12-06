@@ -32,6 +32,7 @@ object RemoteJson {
         JSONObject().put("hash", item.hash).put("title", item.title).put("sourceTitle", item.sourceTitle)
             .put("torrentHashes", JSONArray(item.torrentHashes)).put("addedAt", item.addedAt).put("metadata", item.metadata?.json() ?: JSONObject.NULL)
             .put("position", item.position).put("duration", item.duration).put("lastFileId", item.lastFileId)
+            .put("groupBySeasons", item.groupBySeasons)
             .put("files", JSONArray(item.files.filter { it.isVideo }.map { it.json() }))
     })
     fun playback(value: PlaybackSnapshot) = JSONObject().put("active", value.active).put("identity", value.identity)

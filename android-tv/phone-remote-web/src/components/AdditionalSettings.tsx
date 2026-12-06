@@ -247,6 +247,11 @@ export function AdditionalSettings({
           )}
         </p>
         <Toggle
+          label={t("Автоматически включать следующую серию", "Automatically play next episode")}
+          checked={p.autoNextEpisode ?? false}
+          onChange={(value) => player("autoNextEpisode", value)}
+        />
+        <Toggle
           label={t("Подстройка частоты кадров", "Match frame rate")}
           checked={p.matchFrameRate}
           onChange={(value) => player("matchFrameRate", value)}

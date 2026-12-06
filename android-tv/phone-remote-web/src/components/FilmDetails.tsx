@@ -2,7 +2,34 @@ import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { useAction, type Actions } from "../actions";
 import type { LibraryItem, MetadataChoice, VideoFile } from "../types";
-import { Button, Icon, Panel, Poster, Sheet, size, time } from "./Ui";
+import { Button, Icon, Panel, Poster, Sheet, Toggle, size, time } from "./Ui";
+type Season = {
+  number: number | null;
+  episodeCount: number;
+  watchedCount: number;
+  progress: number;
+  hasHistory: boolean;
+  entries: { hash: string; id: number; episodes: number[] }[];
+};
+type FileView = {
+  files: VideoFile[];
+  preferredId: number | null;
+  preferredHash: string | null;
+  seasons?: Season[];
+};
+const fileKey = (file: { hash?: string; id: number }) => `${file.hash ?? ""}:${file.id}`;
+function seasonTitle(number: number | null) {
+  if (number === null) return t("Без сезона", "Unknown season");
+  if (number === 0) return t("Спецвыпуски", "Specials");
+  return t(`Сезон ${number}`, `Season ${number}`);
+}
+function episodeTitle(episodes: number[]) {
+  if (episodes.length === 0) return undefined;
+  if (episodes.length === 1) return t(`Серия ${episodes[0]}`, `Episode ${episodes[0]}`);
+  const consecutive = episodes.every((value, index) => value === episodes[0] + index);
+  const numbers = consecutive ? `${episodes[0]}–${episodes[episodes.length - 1]}` : episodes.join(", ");
+  return t(`Серии ${numbers}`, `Episodes ${numbers}`);
+}
 export function FilmDetails({
   item,
   actions,
@@ -12,7 +39,9 @@ export function FilmDetails({
   actions: Actions;
   close: () => void;
 }) {
-  const [files, setFiles] = useState<VideoFile[] | null>(null),
+  const [fileView, setFileView] = useState<FileView | null>(null),
+    [season, setSeason] = useState<Season | null>(null),
+    [loadFailed, setLoadFailed] = useState(false),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(item.title),
     [query, setQuery] = useState(item.title),
@@ -26,22 +55,30 @@ export function FilmDetails({
     markDraft("metadata-title", renamed);
     return () => markDraft("metadata-title", false);
   }, [renamed, markDraft]);
+  const grouped = item.groupBySeasons === true;
+  const { command, connected } = actions.remote;
+  useEffect(() => {
+    setSeason(null);
+    setFileView(null);
+    setLoadFailed(false);
+    if (!grouped || !connected) return;
+    let active = true;
+    void command<FileView>("library.files", { hash: item.hash }).then(
+      (value) => { if (active) setFileView(value); },
+      () => { if (active) setLoadFailed(true); },
+    );
+    return () => { active = false; };
+  }, [grouped, connected, command, item.hash]);
   const watch = async () => {
-    const response = await run<{
-      files: VideoFile[];
-      preferredId: number | null;
-      preferredHash: string | null;
-    }>("library.files", {
-      hash: item.hash,
-    });
-    if (response) {
-      const preferred = response.files.find(
-        (file) => file.id === response.preferredId && (!response.preferredHash || file.hash === response.preferredHash),
-      );
-      if (preferred) await play(preferred);
-      else setFiles(response.files);
-    }
+    const response = await run<FileView>("library.files", { hash: item.hash });
+    if (!response) return;
+    const preferred = response.files.find(
+      (file) => file.id === response.preferredId && (!response.preferredHash || file.hash === response.preferredHash),
+    );
+    if (preferred) await play(preferred);
+    else { setFileView(response); setSeason(null); setLoadFailed(false); }
   };
+  const changeGrouping = (enabled: boolean) => run("library.groupBySeasons", { hash: item.hash, enabled });
   const play = async (file: VideoFile) => {
     const response = await run("library.play", {
       hash: file.hash || item.hash,
@@ -49,7 +86,7 @@ export function FilmDetails({
     });
     if (response) {
       actions.notify(t("Открываем плеер на телевизоре."));
-      setFiles(null);
+      if (!grouped) setFileView(null);
     }
   };
   const remove = async () => {
@@ -117,27 +154,58 @@ export function FilmDetails({
               ? t("Продолжить на TV")
               : t("Смотреть на TV")}
           </Button>
-          {files && (
-            <Panel title={t("Выберите видео")}>
-              {files.length ? (
-                files.map((file) => (
-                  <button
-                    className="file-row"
-                    key={`${file.hash}:${file.id}`}
-                    disabled={disabled}
-                    onClick={() => void play(file)}
-                  >
-                    <span className="file-info"><span>{file.path}</span><small className="muted">{file.source === "Jackett" ? "via Jackett" : file.source === "TorrentSearch" ? "via TorrentSearch" : file.source === "Manual" ? t("Вручную", "Manual") : t("Источник не сохранён", "Source not recorded")}</small>
-                      {(file.duration || 0) > 0 && <progress className="file-progress" max={1} value={file.watchedFraction || 0} aria-label={t("Просмотрено", "Watched")} />}</span>
+          <div className="detail-actions">
+            <Toggle label={t("Группировка по сезонам", "Group by seasons")} checked={grouped}
+              disabled={disabled} onChange={(enabled) => void changeGrouping(enabled)} />
+          </div>
+          {grouped && !fileView && connected && (
+            loadFailed ? <Button disabled={disabled} onClick={() => void run<FileView>("library.files", { hash: item.hash })
+              .then((response) => { if (response) { setFileView(response); setLoadFailed(false); } })}>
+              {t("Загрузить файлы", "Load files")}
+            </Button> : <p className="muted" role="status">{t("Загрузка…", "Loading…")}</p>
+          )}
+          {fileView && (
+            <Panel title={season ? seasonTitle(season.number) : grouped ? t("Сезоны", "Seasons") : t("Выберите видео")}>
+              {season && <button className="text-button" onClick={() => setSeason(null)}>
+                <Icon name="back" size={16} /> {t("Все сезоны", "All seasons")}
+              </button>}
+              {grouped && !season && fileView.seasons?.map((row) => (
+                <button className="file-row" key={row.number ?? "unknown"} onClick={() => setSeason(row)}>
+                  <span className="file-info">
+                    <strong>{seasonTitle(row.number)}</strong>
+                    <small>{row.episodeCount > 0
+                      ? t(`Серий: ${row.episodeCount}`, `Episodes: ${row.episodeCount}`)
+                      : t(`Файлов: ${row.entries.length}`, `Files: ${row.entries.length}`)}
+                      {row.hasHistory && row.episodeCount > 0 && t(` · просмотрено ${row.watchedCount}`, ` · ${row.watchedCount} watched`)}
+                    </small>
+                    {row.episodeCount > 0 && <progress className="file-progress" value={row.progress} max={1}
+                      aria-label={t("Прогресс сезона", "Season progress")} />}
+                  </span>
+                </button>
+              ))}
+              {(!grouped || season) && (() => {
+                const liveFiles = new Map(item.files.map((file) => [fileKey(file), file]));
+                const files = new Map(fileView.files.map((file) => [fileKey(file), liveFiles.get(fileKey(file)) ?? file]));
+                const rows = season ? season.entries.flatMap((entry) => {
+                  const file = files.get(fileKey(entry));
+                  return file ? [{ file, label: episodeTitle(entry.episodes) }] : [];
+                }) : [...files.values()].map((file) => ({ file, label: undefined }));
+                return rows.map(({ file, label }) => (
+                  <button className="file-row" key={fileKey(file)} disabled={disabled} onClick={() => void play(file)}>
+                    <span className="file-info">
+                      {label && <strong>{label}</strong>}
+                      <span>{file.path}</span>
+                      <small className="muted">{file.source === "Jackett" ? "via Jackett" : file.source === "TorrentSearch" ? "via TorrentSearch" : file.source === "Manual" ? t("Вручную", "Manual") : t("Источник не сохранён", "Source not recorded")}</small>
+                      {grouped && (file.position ?? 0) > 0 && <small>{file.watchedFraction === 1
+                        ? t("Просмотрено", "Watched") : t("Просмотр начат", "In progress")}</small>}
+                      {(file.duration || 0) > 0 && <progress className="file-progress" max={1} value={file.watchedFraction || 0} aria-label={t("Просмотрено", "Watched")} />}
+                    </span>
                     <small>{size(file.length)}</small>
                     <Icon name="play" size={18} />
                   </button>
-                ))
-              ) : (
-                <p className="muted">
-                  {t("Поддерживаемых видеофайлов не найдено.")}{" "}
-                </p>
-              )}
+                ));
+              })()}
+              {fileView.files.length === 0 && <p className="muted">{t("Поддерживаемых видеофайлов не найдено.")}</p>}
             </Panel>
           )}
           <div className="detail-actions">

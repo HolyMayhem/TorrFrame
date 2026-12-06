@@ -15,6 +15,7 @@ data class PlayerPreferences(
     val subtitleBold: Boolean = false,
     val embeddedSubtitleStyle: Boolean = true,
     val subtitleMargin: Int = 4,
+    val autoNextEpisode: Boolean = false,
 ) {
     fun normalized() = copy(speed = speed.takeIf { it in SPEEDS } ?: 1f,
         subtitleSize = subtitleSize.takeIf { it in SUBTITLE_SIZES } ?: 100,
@@ -23,7 +24,8 @@ data class PlayerPreferences(
         .put("decoder", decoder.name).put("matchFrameRate", matchFrameRate).put("skipSilence", skipSilence)
         .put("subtitleSize", subtitleSize).put("subtitleColor", subtitleColor.name)
         .put("subtitleBackground", subtitleBackground).put("subtitleBold", subtitleBold)
-        .put("embeddedSubtitleStyle", embeddedSubtitleStyle).put("subtitleMargin", subtitleMargin).toString()
+        .put("embeddedSubtitleStyle", embeddedSubtitleStyle).put("subtitleMargin", subtitleMargin)
+        .put("autoNextEpisode", autoNextEpisode).toString()
 
     companion object {
         val SPEEDS = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
@@ -36,7 +38,7 @@ data class PlayerPreferences(
                 AudioDecoder.entries.firstOrNull { it.name == j.optString("decoder") } ?: AudioDecoder.Device,
                 j.optBoolean("matchFrameRate"), j.optBoolean("skipSilence"), j.optInt("subtitleSize", 100),
                 SubtitleColor.entries.firstOrNull { it.name == j.optString("subtitleColor") } ?: SubtitleColor.White,
-                j.optBoolean("subtitleBackground"), j.optBoolean("subtitleBold"), j.optBoolean("embeddedSubtitleStyle", true), j.optInt("subtitleMargin", 4)
+                j.optBoolean("subtitleBackground"), j.optBoolean("subtitleBold"), j.optBoolean("embeddedSubtitleStyle", true), j.optInt("subtitleMargin", 4), j.optBoolean("autoNextEpisode")
             ).normalized()
         }.getOrDefault(PlayerPreferences())
 
@@ -52,7 +54,8 @@ data class PlayerPreferences(
             subtitleBackground = if (draft.subtitleBackground != base.subtitleBackground) draft.subtitleBackground else current.subtitleBackground,
             subtitleBold = if (draft.subtitleBold != base.subtitleBold) draft.subtitleBold else current.subtitleBold,
             embeddedSubtitleStyle = if (draft.embeddedSubtitleStyle != base.embeddedSubtitleStyle) draft.embeddedSubtitleStyle else current.embeddedSubtitleStyle,
-            subtitleMargin = if (draft.subtitleMargin != base.subtitleMargin) draft.subtitleMargin else current.subtitleMargin)
+            subtitleMargin = if (draft.subtitleMargin != base.subtitleMargin) draft.subtitleMargin else current.subtitleMargin,
+            autoNextEpisode = if (draft.autoNextEpisode != base.autoNextEpisode) draft.autoNextEpisode else current.autoNextEpisode)
     }
 }
 enum class VideoAspect { Fit, Zoom, Fill }

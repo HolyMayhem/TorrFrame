@@ -104,7 +104,7 @@ import java.util.Locale
 }
 
 @Composable internal fun MovieFileAction(file: TorrentFile, number: Int, modifier: Modifier = Modifier,
-    enabled: Boolean = true, action: () -> Unit) {
+    enabled: Boolean = true, episode: String? = null, showFileDetails: Boolean = false, action: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val motion = rememberTvButtonMotion(enabled, shape = shape)
     Button(onClick = { motion.activate(); action() }, enabled = enabled,
@@ -118,7 +118,8 @@ import java.util.Locale
                 TvText(number.toString().padStart(2, '0'), Modifier.width(24.dp),
                     style = MaterialTheme.typography.labelLarge, translate = false)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TvText(file.path.substringAfterLast('/'), maxLines = 2,
+                    if (episode != null) TvText(episode, style = MaterialTheme.typography.titleMedium, translate = false)
+                    TvText(file.path.substringAfterLast('/').substringAfterLast('\\'), maxLines = 2,
                         overflow = TextOverflow.Ellipsis, translate = false)
                     TvText(when (file.source) {
                         "Jackett" -> "via Jackett"
@@ -128,11 +129,20 @@ import java.util.Locale
                     }, color = LocalContentColor.current.copy(alpha = .6f),
                         style = MaterialTheme.typography.bodySmall, translate = false)
                 }
-                TvText(file.path.substringAfterLast('.', "").uppercase(Locale.ROOT),
-                    style = MaterialTheme.typography.labelLarge, translate = false)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TvText(file.path.substringAfterLast('.', "").uppercase(Locale.ROOT),
+                        style = MaterialTheme.typography.labelLarge, translate = false)
+                    if (showFileDetails && file.size > 0) TvText(
+                        android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, file.size),
+                        style = MaterialTheme.typography.labelSmall, translate = false)
+                }
                 Image(painterResource(R.drawable.ic_play), contentDescription = null,
                     colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(18.dp).then(motion.contentModifier))
             }
+            if (showFileDetails && file.position > 0) TvText(
+                if (file.watchedFraction == 1f) stringResource(R.string.library_episode_watched)
+                else stringResource(R.string.library_episode_in_progress),
+                Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.labelSmall, translate = false)
             if (file.duration > 0) Box(Modifier.fillMaxWidth().height(3.dp).background(Muted.copy(alpha = .2f))
                 .testTag("movie:file-progress:${file.hash}:${file.id}")) {
                 Box(Modifier.fillMaxWidth(file.watchedFraction).height(3.dp).background(Accent))

@@ -33,6 +33,7 @@ export interface LibraryItem {
   position: number;
   duration: number;
   lastFileId: number;
+  groupBySeasons?: boolean;
   files: VideoFile[];
 }
 export interface Settings {
@@ -167,6 +168,7 @@ export type Command =
   | "library.clear"
   | "library.remove"
   | "library.files"
+  | "library.groupBySeasons"
   | "library.play"
   | "metadata.refresh"
   | "metadata.reset"
@@ -234,6 +236,7 @@ export interface PlayerPreferences {
   decoder: string;
   matchFrameRate: boolean;
   skipSilence: boolean;
+  autoNextEpisode?: boolean;
   subtitleMargin: number;
   subtitleSize: number;
   subtitleColor: string;

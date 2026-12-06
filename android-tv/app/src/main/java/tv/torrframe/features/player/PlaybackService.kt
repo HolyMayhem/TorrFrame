@@ -29,6 +29,12 @@ class PlaybackService : MediaSessionService() {
     private val graph get() = (application as TorrFrameApplication).graph
     private var fallbackAttempted = false
     private lateinit var recovery: PlaybackRecovery
+    private var nextEpisodeJob: Job? = null
+    private val advanceListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) advanceEpisode()
+        }
+    }
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(newBase.withUiLanguage()) }
     override fun onCreate() {
         super.onCreate(); graph.server.playbackOwned = true
@@ -82,6 +88,7 @@ class PlaybackService : MediaSessionService() {
         }
         graph.playback.attach(player, ::checkpoint)
         recovery.bind(player)
+        player.addListener(advanceListener)
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
                 if (controller.packageName == packageName) MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
@@ -155,11 +162,37 @@ class PlaybackService : MediaSessionService() {
         current.player = compatible
         graph.playback.attach(compatible, ::checkpoint)
         recovery.bind(compatible)
+        compatible.addListener(advanceListener)
         previous.release()
         compatible.playWhenReady = play
         compatible.prepare()
         android.util.Log.i("TorrFramePlayback", "Switched to LibVLC (softwareOnly=$softwareOnly)")
         return true
+    }
+    private fun advanceEpisode() {
+        val source = session?.player ?: return
+        val identity = source.currentMediaItem?.mediaId ?: return
+        fun canAdvance(): Boolean =
+            session?.player === source && source.currentMediaItem?.mediaId == identity &&
+                graph.settings.state.value.builtInPlayer.autoNextEpisode && graph.playback.hasVisibleHost &&
+                !graph.playback.state.value.stopping && graph.playback.recovery.value == RecoveryState.Idle &&
+                source.playbackState == Player.STATE_ENDED && source.playerError == null && source.playWhenReady &&
+                completedEpisode(source.currentPosition, source.duration)
+        if (!canAdvance() || nextEpisodeJob?.isActive == true) return
+        val hash = identity.substringBefore(':')
+        if (!hash.matches(torrentHash)) return
+        val id = identity.substringAfter(':', "").toIntOrNull() ?: return
+        nextEpisodeJob = scope.launch {
+            try {
+                val (item, file) = graph.library.nextEpisode(hash, id) ?: return@launch
+                if (!canAdvance()) return@launch
+                val stream = graph.library.playbackUri(file.hash, file)
+                graph.playback.openNextEpisode(stream, "${file.hash}:${file.id}", item.title)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                android.util.Log.w("TorrFramePlayback", "Could not open the next episode", e)
+            }
+        }
     }
     private fun checkpoint() {
         val player = session?.player ?: return
@@ -168,7 +201,7 @@ class PlaybackService : MediaSessionService() {
         val hash = identity.getOrNull(0) ?: return
         // Only library torrent identities have a history row. Preview/invalid media
         // IDs must not cause a foreign-key failure when controls stop the session.
-        if (!hash.matches(Regex("[a-f0-9]{40}|[a-f0-9]{64}"))) return
+        if (!hash.matches(torrentHash)) return
         val file = identity.getOrNull(1)?.toIntOrNull() ?: return
         val position = player.currentPosition; val duration = player.duration.coerceAtLeast(0)
         graph.scope.launch { graph.store.checkpoint(hash, file, position, duration) }
@@ -196,6 +229,8 @@ class PlaybackService : MediaSessionService() {
     }
     override fun onTaskRemoved(rootIntent: Intent?) { if (!graph.playback.hasVisibleHost) { graph.playback.stopInternal(); stopSelf() } }
 }
+
+private val torrentHash = Regex("[a-f0-9]{40}|[a-f0-9]{64}")
 
 internal val compatibilityCommand = SessionCommand("tv.torrframe.PLAY_WITH_LIBVLC", android.os.Bundle.EMPTY)
 internal val retryStreamCommand = SessionCommand("tv.torrframe.RETRY_STREAM", android.os.Bundle.EMPTY)

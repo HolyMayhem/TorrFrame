@@ -45,6 +45,10 @@ import tv.torrframe.ui.theme.Muted
         }
     }
     BuiltInPlaybackSettings(settings, vm)
+    tv.torrframe.ui.components.TvToggle(stringResource(R.string.player_auto_next_episode), settings.builtInPlayer.autoNextEpisode,
+        Modifier.testTag("playback:auto-next-episode")) { enabled ->
+        vm.edit { it.copy(builtInPlayer = it.builtInPlayer.copy(autoNextEpisode = enabled)) }
+    }
     val preferred = players.firstOrNull { it.component == settings.externalPlayer }
     TvAction(stringResource(R.string.player_selected, preferred?.label ?: stringResource(
         if (settings.externalPlayer.isBlank()) R.string.player_not_selected else R.string.player_unavailable)),

@@ -412,4 +412,20 @@
     <string name="performance_high">High</string>
     <string name="settings_build_date">Build date %1$s</string>
     <string name="torrent_search_link_unavailable">This torrent link is unavailable. Select another result.</string>
+    <string name="library_group_seasons">Group by seasons</string>
+    <string name="library_seasons">Seasons</string>
+    <string name="library_all_seasons">All seasons</string>
+    <string name="library_unknown_season">Unknown season</string>
+    <string name="library_specials">Specials</string>
+    <string name="library_season_number">Season %1$d</string>
+    <string name="library_season_watched">%1$s · %2$d watched</string>
+    <string name="library_episode_number">Episode %1$d</string>
+    <string name="library_episode_numbers">Episodes %1$s</string>
+    <string name="library_episode_watched">Watched</string>
+    <string name="library_episode_in_progress">In progress</string>
+    <string name="player_auto_next_episode">Automatically play next episode</string>
+    <plurals name="library_episode_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
 </resources>

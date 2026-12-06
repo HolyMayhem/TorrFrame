@@ -20,6 +20,22 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
     private val server: ServerController, private val jackett: JackettClient,
     private val metadata: MetadataResolver, private val settings: SettingsStore, private val scope: CoroutineScope,
     private val serverOperations: Mutex = Mutex()) {
+    private val seasonGrouping = SeasonGroupingCache()
+    internal suspend fun seasons(hash: String, files: List<TorrentFile>) = seasonGrouping.group(hash, files)
+
+    internal suspend fun nextEpisode(hash: String, id: Int): Pair<LibraryItem, TorrentFile>? {
+        val expected = target()
+        val item = groupOn(expected.address, hash) ?: return null
+        val current = item.files.firstOrNull { it.hash == hash && it.id == id } ?: return null
+        val next = seasons(item.hash, item.files).nextAfter(current, item.metadata?.kind == MediaKind.Tv) ?: return null
+        checkTarget(expected)
+        return item to next.copy(serverAddress = expected.address)
+    }
+    internal suspend fun setSeasonGrouping(hash: String, enabled: Boolean) = mutate { target ->
+        check(store.isBound(target, hash)) { "Torrent is no longer in the library." }
+        store.setSeasonGrouping(hash, enabled)
+    }
+
     private val address get() = settings.state.value.torrServerUrl
     val items = settings.state.map { it.torrServerUrl }.distinctUntilChanged().flatMapLatest { target ->
         store.changes.mapLatest { store.listOn(target) }

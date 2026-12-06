@@ -56,11 +56,13 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
         graph.library.sync(); mutable.update { it.copy(syncFailed = false, syncFailure = null) }
     }
     fun addMagnet(value: String, done: (String) -> Unit) = operation { done(graph.library.addMagnet(value)) }
-    fun files(hash: String, done: (List<TorrentFile>) -> Unit = {}) = operation {
+    fun files(hash: String, done: suspend (List<TorrentFile>) -> Unit = {}) = operation {
         val files = graph.library.groupFiles(hash)
         if (files.isEmpty()) { mutable.update { it.copy(message = "No supported video files were found.") }; return@operation }
         mutable.update { it.copy(files = files, fileHash = hash) }; done(files)
     }
+    internal suspend fun seasons(hash: String, files: List<TorrentFile>) = graph.library.seasons(hash, files)
+    fun setSeasonGrouping(hash: String, enabled: Boolean) = operation { graph.library.setSeasonGrouping(hash, enabled) }
     fun closeFiles() { mutable.update { it.copy(files = emptyList(), fileHash = null) } }
     fun remove(hash: String, done: () -> Unit) = operation { graph.library.removeGroup(hash); done() }
     fun clear(done: () -> Unit) = operation { graph.library.clear(); done() }

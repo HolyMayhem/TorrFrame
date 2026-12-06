@@ -20,6 +20,7 @@ internal object RemoteSettings {
             return edits.getBoolean(key)
         }
         val player = merge(JSONObject(current.builtInPlayer.encode()), if (edits.has("builtInPlayer")) edits.getJSONObject("builtInPlayer") else null)
+        require(player.get("autoNextEpisode") is Boolean)
         require(player.getDouble("speed").toFloat() in PlayerPreferences.SPEEDS)
         require(player.getInt("subtitleSize") in PlayerPreferences.SUBTITLE_SIZES)
         require(player.getInt("subtitleMargin") in PlayerPreferences.SUBTITLE_MARGINS)
