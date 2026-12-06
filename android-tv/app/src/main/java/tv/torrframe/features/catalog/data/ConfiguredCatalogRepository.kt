@@ -84,6 +84,9 @@ class ConfiguredCatalogRepository(
     override fun discover(filter: CatalogFilter, type: CatalogType, language: String, page: Int, force: Boolean) =
         browse("genre:${filter.name}:${type.path}:$language", page, language) { it.discover(filter, type, language, page, force) }
     // CUB's /3/ endpoints redirect to TMDB; keep its auth, localization, rate budget and cache here.
+    override fun season(ref: CatalogRef, number: Int, language: String) = flow {
+        emitAll(sources().primary.season(ref, number, language))
+    }
     override suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? {
         val sources = sources()
         return sources.primary.cachedItem(ref, language) ?: sources.item(ref, language)?.first

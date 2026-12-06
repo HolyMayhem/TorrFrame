@@ -130,6 +130,25 @@ class EpisodeParserTests {
         assertEquals(1002, updated.continueWatching(false)?.id)
     }
 
+    @Test fun groupingIsOnlyOfferedForMeaningfullyDifferentEpisodeFiles() = runBlocking {
+        val cache = SeasonGroupingCache()
+        suspend fun canGroup(vararg paths: String, knownSeries: Boolean = false) =
+            cache.group("fixture", paths.mapIndexed { index, path -> file(index, path) }).canGroupBySeasons(knownSeries)
+
+        assertFalse(canGroup("Movie.1080p.mkv"))
+        assertFalse(canGroup("Movie.Original.mkv", "Movie.Dubbed.mkv"))
+        assertFalse(canGroup("Series.S01E01E02.mkv", knownSeries = true))
+        assertFalse(canGroup("Series.S01E01E02.mkv", "Series.S01E01E02.Dubbed.mkv"))
+        assertFalse(canGroup("Series.S01E01.mkv", "Series.S01E01.Dubbed.mkv", knownSeries = true))
+        assertFalse(canGroup("Movie.CD1.mkv", "Movie.CD2.mkv"))
+        assertFalse(canGroup("Movie.Episode 1.mp4", "Movie.Episode 1.Dubbed.mp4"))
+        assertTrue(canGroup("Мультфильм.Серия.1.mp4", "Мультфильм.Серия.2.mp4", "Мультфильм.Серия.3.mp4"))
+        assertTrue(canGroup("Cartoon.S01E01.mkv", "Cartoon.S01E02.mkv", "Cartoon.S01E03.mkv"))
+        assertTrue(canGroup("Сериал.Сезон.1.Серия.8.mkv", "Сериал.Сезон.2.Серия.1.mkv"))
+        assertTrue(canGroup("Series/Season 1/A.mkv", "Series/Season 2/B.mkv", knownSeries = true))
+        assertFalse(canGroup("Movie/Season 1/A.mkv", "Movie/Season 2/B.mkv"))
+    }
+
     private fun file(id: Int, path: String, watched: Long = 0, updatedAt: Long = if (watched > 0) 10 else 0,
         hash: String = "fixture") =
         TorrentFile(id, path, 800, hash = hash, position = watched, duration = if (watched > 0) 100 else 0,

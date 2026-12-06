@@ -23,7 +23,16 @@ internal class SeasonGrouping(val groups: List<SeasonGroup>) {
     private val entries = groups.flatMap { it.entries }
     private val multipleShows = entries.asSequence().filter { it.label.season != null && it.label.show.isNotBlank() }
         .groupBy { it.file.hash }.filterValues { files -> files.map { it.label.show }.distinct().size > 1 }.keys
+    fun isUnambiguousShow(hash: String) = hash !in multipleShows
     val hasEpisodes = groups.any { it.number != null && it.episodeCount > 0 }
+
+    private val numberedGroups = groups.filter { it.number != null }
+    // Multiple versions of the same episode (or the same multi-episode file) are one set.
+    private val distinctEpisodeFiles = groups.sumOf { group ->
+        group.entries.map { it.label.episodes }.filter(List<Int>::isNotEmpty).distinct().size
+    }
+    fun canGroupBySeasons(knownSeries: Boolean): Boolean =
+        entries.size >= 2 && (distinctEpisodeFiles >= 2 || (knownSeries && numberedGroups.size >= 2))
     val lastPlayed = latest(entries.filter { it.file.position > 0 })?.file
 
     fun continueWatching(allowOtherTorrents: Boolean): TorrentFile? {

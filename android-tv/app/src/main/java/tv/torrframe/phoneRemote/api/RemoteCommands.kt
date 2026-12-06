@@ -109,10 +109,12 @@ class RemoteCommands(private val graph: AppGraph) {
                 val preferred = if (grouping.hasEpisodes || item?.metadata?.kind == MediaKind.Tv)
                     grouping.continueWatching(item?.metadata?.kind == MediaKind.Tv) ?: files.singleOrNull()
                 else tv.torrframe.features.player.preferredVideo(item, files)
+                val canGroup = grouping.canGroupBySeasons(item?.metadata?.kind == MediaKind.Tv)
                 val result = JSONObject().put("files", JSONArray(files.map { it.json() }))
+                    .put("canGroupBySeasons", canGroup)
                     .put("preferredId", preferred?.id ?: JSONObject.NULL)
                     .put("preferredHash", preferred?.hash ?: JSONObject.NULL)
-                if (item?.groupBySeasons == true) {
+                if (canGroup && item?.groupBySeasons == true) {
                     result.put("seasons", JSONArray(grouping.groups.map { group ->
                         JSONObject().put("number", group.number ?: JSONObject.NULL).put("episodeCount", group.episodeCount)
                             .put("watchedCount", group.watchedCount).put("progress", group.progress)

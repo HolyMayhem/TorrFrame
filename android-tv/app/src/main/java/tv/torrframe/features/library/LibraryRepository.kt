@@ -33,6 +33,10 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
     }
     internal suspend fun setSeasonGrouping(hash: String, enabled: Boolean) = mutate { target ->
         check(store.isBound(target, hash)) { "Torrent is no longer in the library." }
+        if (enabled) {
+            val item = groupOn(target, hash) ?: error("Title is no longer in the library.")
+            if (!seasons(item.hash, item.files).canGroupBySeasons(item.metadata?.kind == MediaKind.Tv)) return@mutate
+        }
         store.setSeasonGrouping(hash, enabled)
     }
 

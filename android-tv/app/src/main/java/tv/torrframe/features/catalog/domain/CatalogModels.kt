@@ -10,12 +10,16 @@ enum class CatalogRelatedSource(val path: String) { Similar("similar"), Recommen
 data class CatalogRef(val id: Int, val type: CatalogType) {
     val key get() = "${type.path}:$id"
 }
+data class CatalogEpisode(val number: Int, val title: String, val overview: String, val still: String, val runtime: Int?)
+data class CatalogSeason(val number: Int, val poster: String, val episodes: Map<Int, CatalogEpisode>)
+
 data class CatalogTitleAlias(val title: String, val language: String = "")
 data class CatalogItem(
     val ref: CatalogRef, val title: String, val originalTitle: String = "",
     val poster: String = "", val backdrop: String = "", val date: String = "",
     val rating: Double = 0.0, val votes: Int = 0,
     val aliases: List<CatalogTitleAlias> = emptyList(), val seriesEndYear: Int? = null,
+    val seasonPosters: Map<Int, String> = emptyMap(),
 ) { val year get() = date.take(4).toIntOrNull() }
 data class CatalogPage(val items: List<CatalogItem>, val page: Int, val totalPages: Int)
 data class CatalogDetails(
@@ -71,7 +75,23 @@ object CatalogParser {
             aliases(j, title, original, movie),
             j.text("last_air_date").take(4).toIntOrNull()?.takeIf {
                 !movie && j.text("status") in setOf("Ended", "Canceled") && it >= (j.text("first_air_date").take(4).toIntOrNull() ?: it)
-            })
+            }, seasonPosters = if (movie) emptyMap() else j.optJSONArray("seasons").objects().mapNotNull { season ->
+                val number = season.optInt("season_number", -1)
+                val poster = image(season.text("poster_path"), "w342")
+                if (number >= 0 && poster.isNotBlank()) number to poster else null
+            }.toMap())
+    }
+    fun season(j: JSONObject, expected: Int): CatalogSeason {
+        require(j.optInt("season_number", -1) == expected)
+        val episodes = j.optJSONArray("episodes").objects()
+            .filter { it.optInt("season_number", -1) == expected }
+            .mapNotNull { row ->
+                val number = row.optInt("episode_number", -1).takeIf { it > 0 } ?: return@mapNotNull null
+                CatalogEpisode(number, row.text("name"), row.text("overview"),
+                    image(row.text("still_path"), "w300"), row.optInt("runtime").takeIf { it > 0 })
+            }
+            .groupBy(CatalogEpisode::number).mapNotNull { (number, rows) -> rows.singleOrNull()?.let { number to it } }.toMap()
+        return CatalogSeason(expected, image(j.text("poster_path"), "w342"), episodes)
     }
     private fun aliases(j: JSONObject, title: String, original: String, movie: Boolean): List<CatalogTitleAlias> {
         val alternate = j.optJSONObject("alternative_titles")

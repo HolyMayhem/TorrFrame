@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import tv.torrframe.AppGraph
 import tv.torrframe.core.models.*
-import tv.torrframe.features.catalog.domain.CatalogUserList
+import tv.torrframe.features.catalog.domain.*
 
 data class LibraryUi(val items: List<LibraryItem> = emptyList(), val busy: Boolean = false,
     val message: String = "", val files: List<TorrentFile> = emptyList(), val fileHash: String? = null, val syncFailed: Boolean = false, val syncFailure: Int? = null,
@@ -61,6 +61,23 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
         if (files.isEmpty()) { mutable.update { it.copy(message = "No supported video files were found.") }; return@operation }
         mutable.update { it.copy(files = files, fileHash = hash) }; done(files)
     }
+    internal suspend fun resolveEpisodeSeries(metadata: Metadata, language: String, opened: Boolean): CatalogRef? {
+        if (metadata.kind != MediaKind.Tv || metadata.year == null || (!opened && !graph.performance.current().preload)) return null
+        val title = metadata.originalTitle.ifBlank { metadata.title }
+        val candidates = graph.catalog.search(title, language).first { it.data != null || !it.loading }.data
+        return matchEpisodeSeries(metadata, candidates?.items.orEmpty())
+    }
+
+    internal val currentEpisodeLanguage get() = graph.settings.state.value.language
+    internal val episodeLanguage = graph.settings.state.map { it.language }.distinctUntilChanged()
+    internal suspend fun seasonPosters(ref: CatalogRef, language: String, preload: Boolean): Map<Int, String> {
+        val cached = graph.catalog.cachedItem(ref, language)?.seasonPosters.orEmpty()
+        if (cached.isNotEmpty() || !preload || !graph.performance.current().preload) return cached
+        return graph.catalog.details(ref, language).first { it.data != null || !it.loading }
+            .data?.item?.seasonPosters.orEmpty()
+    }
+    internal fun seasonDetails(ref: CatalogRef, number: Int, language: String) =
+        graph.catalog.season(ref, number, language)
     internal suspend fun seasons(hash: String, files: List<TorrentFile>) = graph.library.seasons(hash, files)
     fun setSeasonGrouping(hash: String, enabled: Boolean) = operation { graph.library.setSeasonGrouping(hash, enabled) }
     fun closeFiles() { mutable.update { it.copy(files = emptyList(), fileHash = null) } }
@@ -76,4 +93,17 @@ fun friendly(e: Exception): String = when(e) {
     is IllegalArgumentException, is IllegalStateException -> e.message?.take(200) ?: "Unable to complete the action."
     is TimeoutCancellationException -> "Timed out waiting for torrent metadata. Try again later."
     else -> "Unable to complete the action. Check the server and network connection."
+}
+
+
+internal fun matchEpisodeSeries(metadata: Metadata, items: List<CatalogItem>): CatalogRef? {
+    val year = metadata.year ?: return null
+    if (metadata.kind != MediaKind.Tv) return null
+    fun key(value: String) = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .lowercase(java.util.Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    val names = listOf(metadata.title, metadata.originalTitle).map(::key).filter(String::isNotBlank).toSet()
+    return items.asSequence().filter { item ->
+        item.ref.type == CatalogType.Tv && item.year == year &&
+            (key(item.title) in names || key(item.originalTitle) in names)
+    }.map { it.ref }.distinct().toList().singleOrNull()
 }

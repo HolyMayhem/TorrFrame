@@ -428,4 +428,8 @@
         <item quantity="one">%d episode</item>
         <item quantity="other">%d episodes</item>
     </plurals>
+    <string name="library_episodes">Episodes</string>
+    <string name="library_file_details">File details</string>
+    <string name="library_season_watched_count">%1$d watched</string>
+    <string name="library_close_details">Close</string>
 </resources>

@@ -6,6 +6,7 @@ import tv.torrframe.core.network.CatalogJsonClient
 import tv.torrframe.features.catalog.domain.*
 
 interface CatalogRemote {
+    suspend fun season(ref: CatalogRef, number: Int, language: String): JSONObject = error("TV seasons unavailable")
     suspend fun related(ref: CatalogRef, source: CatalogRelatedSource, language: String, page: Int): JSONObject
     suspend fun section(section: CatalogSection, language: String, page: Int): JSONObject
     suspend fun search(query: String, language: String, page: Int): JSONObject
@@ -13,6 +14,10 @@ interface CatalogRemote {
     suspend fun discover(filter: CatalogFilter, type: CatalogType, language: String, page: Int): JSONObject
 }
 class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: () -> LocalDate = LocalDate::now) : CatalogRemote {
+    override suspend fun season(ref: CatalogRef, number: Int, language: String): JSONObject {
+        require(ref.type == CatalogType.Tv && ref.id > 0 && number >= 0)
+        return client.get("tv/${ref.id}/season/$number", mapOf("language" to language))
+    }
     override suspend fun related(ref: CatalogRef, source: CatalogRelatedSource, language: String, page: Int) =
         client.get("${ref.type.path}/${ref.id}/${source.path}", mapOf("language" to language, "page" to page.toString()))
     override suspend fun section(section: CatalogSection, language: String, page: Int): JSONObject {

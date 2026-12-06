@@ -434,4 +434,8 @@
         <item quantity="many">%d серий</item>
         <item quantity="other">%d серии</item>
     </plurals>
+    <string name="library_episodes">Серии</string>
+    <string name="library_file_details">Сведения о файле</string>
+    <string name="library_season_watched_count">Просмотрено %1$d</string>
+    <string name="library_close_details">Закрыть</string>
 </resources>
