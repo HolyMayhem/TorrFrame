@@ -59,7 +59,7 @@ export function Catalog({
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
-  const locale = language === "ru" ? "ru-RU" : "en-US";
+  const locale = actions.remote.state?.settings.language ?? (language === "ru" ? "ru-RU" : "en-US");
   const preferences = useContext(CatalogNetworkContext);
   const configuration = JSON.stringify(preferences ? { ...preferences, showFavorites: true, showWatchLater: true } : {});
   useEffect(() => {

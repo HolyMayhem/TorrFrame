@@ -41,7 +41,7 @@ class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: (
         return client.get("discover/${type.path}", params)
     }
     override suspend fun details(ref: CatalogRef, language: String): JSONObject {
-        val result = client.get("${ref.type.path}/${ref.id}", mapOf("language" to language, "append_to_response" to "credits,alternative_titles"))
+        val result = client.get("${ref.type.path}/${ref.id}", mapOf("language" to language, "append_to_response" to "credits,alternative_titles,external_ids"))
         val titleField = if (ref.type == CatalogType.Movie) "title" else "name"
         val originalField = if (ref.type == CatalogType.Movie) "original_title" else "original_name"
         // Title equality is a reason to inspect explicit translation metadata, not proof

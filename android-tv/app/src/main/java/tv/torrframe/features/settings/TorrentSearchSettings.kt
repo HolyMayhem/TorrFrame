@@ -108,6 +108,21 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
                 "Поиск начинается без года. Год выпуска помогает проверить совпадения и может использоваться в дополнительном запросе."),color=Muted)
         }
     }
+    item("ts:title-languages") {
+        SettingsGroup(text("Preferred search languages", "Предпочтительные языки поиска")) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvAction(text("Automatic", "Автоматически"), selected = s.preferredTitleLanguages.isEmpty()) {
+                    change { it.copy(preferredTitleLanguages = emptySet()) }
+                }
+                for ((code, label) in listOf("ru" to text("Russian", "Русский"), "en" to text("English", "Английский"))) {
+                    TvAction(label, selected = code in s.preferredTitleLanguages) {
+                        change { it.copy(preferredTitleLanguages = if (code in it.preferredTitleLanguages)
+                            it.preferredTitleLanguages - code else it.preferredTitleLanguages + code) }
+                    }
+                }
+            }
+        }
+    }
     item("ts:reset") { TvAction(text("Restore TorrentSearch defaults","Сбросить настройки TorrentSearch"),modifier=Modifier.testTag("ts:reset")) { change { TorrentSearchOptions() } } }
 }
 

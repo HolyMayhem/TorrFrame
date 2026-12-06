@@ -21,7 +21,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
         val active = providers.filter { it.enabled && target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
         val sources = active.associate { it.id to SourceState(it.id, it.name) }.toMutableMap()
         val results = linkedMapOf<String, TorrentResult>()
-        val plan = target.queryPlan(config.titleMode, config.preferRussian)
+        val plan = target.queryPlan(config.titleMode, config.preferRussian, config.preferredTitleLanguages)
         val titleMatcher = SearchTitles.Matcher(target)
         emit(SearchSnapshot(sources = sources.values.toList()))
         val slots = Semaphore(concurrency)
@@ -36,7 +36,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                     val finished = withTimeoutOrNull(budget) {
                         for (query in plan.all) {
                             val visible = received.values.filter(config::accepts)
-                            val needsLocalized = config.preferRussian && query == plan.localized &&
+                            val needsLocalized = (config.preferRussian || "ru" in config.preferredTitleLanguages) && query == plan.localized &&
                                 visible.count { it.russianPriority > 0 } < MIN_LANGUAGE_MATCHES
                             if (visible.size >= ENOUGH_RESULTS && !needsLocalized) break
                             if (query !in plan.primary && visible.size >= MIN_FALLBACK_RESULTS) continue

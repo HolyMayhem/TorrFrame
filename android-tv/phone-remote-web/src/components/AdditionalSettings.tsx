@@ -435,6 +435,12 @@ export function AdditionalSettings({
             ],
             (value) => search("titleMode", value),
           )}
+          {select(t("Предпочтительные языки поиска", "Preferred search languages"),
+            [...(s.preferredTitleLanguages || [])].sort().join(","),
+            [["", t("Автоматически", "Automatic")], ["ru", t("Русский", "Russian")],
+              ["en", t("Английский", "English")], ["en,ru", t("Русский и английский", "Russian and English")]],
+            (value) => search("preferredTitleLanguages", value ? value.split(",") : []))}
+
         </div>
         <Toggle
           label={t(
@@ -457,6 +463,7 @@ export function AdditionalSettings({
               timeout: 18000,
               titleMode: "Both",
               preferRussian: true,
+              preferredTitleLanguages: [],
             })
           }
         >

@@ -24,6 +24,7 @@ data class CatalogItem(
     val rating: Double = 0.0, val votes: Int = 0,
     val aliases: List<CatalogTitleAlias> = emptyList(), val seriesEndYear: Int? = null,
     val seasonPosters: Map<Int, String> = emptyMap(),
+    val imdbId: String? = null,
 ) { val year get() = date.take(4).toIntOrNull() }
 data class CatalogPage(val items: List<CatalogItem>, val page: Int, val totalPages: Int)
 data class CatalogDetails(
@@ -90,7 +91,8 @@ object CatalogParser {
                 val number = season.optInt("season_number", -1)
                 val poster = image(season.text("poster_path"), "w342")
                 if (number >= 0 && poster.isNotBlank()) number to poster else null
-            }.toMap())
+            }.toMap(), imdbId = (j.optJSONObject("external_ids")?.text("imdb_id") ?: j.text("imdb_id"))
+                .takeIf { it.matches(Regex("tt[0-9]{5,12}")) })
     }
     fun season(j: JSONObject, expected: Int): CatalogSeason {
         require(j.optInt("season_number", -1) == expected)

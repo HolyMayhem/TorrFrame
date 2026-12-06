@@ -69,7 +69,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 }.normalized()
                 val queryTarget=if(searchEngine.providers.any { target.type in it.types && config.enabledProviders?.contains(it.id)!=false })prepare(target,config)else target
                 if(version!=generation)return@launch
-                mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian)) }
+                mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian, config.preferredTitleLanguages)) }
                 var used = false
                 searchEngine.search(queryTarget,config).collect { snapshot ->
                     if (version == generation) {

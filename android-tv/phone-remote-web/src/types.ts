@@ -278,6 +278,7 @@ export interface SearchOptions {
   timeout: number;
   titleMode: string;
   preferRussian?: boolean;
+  preferredTitleLanguages?: string[];
 }
 export interface CatalogItem {
   id: number;

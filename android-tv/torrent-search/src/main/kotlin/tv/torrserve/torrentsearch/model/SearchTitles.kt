@@ -50,7 +50,7 @@ internal object SearchTitles {
     }
 
     class Matcher(private val target: SearchTarget) {
-        private val names = (listOf(target.title, target.originalTitle) + target.aliases.map { it.title })
+        private val names = (listOf(target.title, target.originalTitle, target.russianTitle, target.englishTitle) + target.aliases.map { it.title })
             .map { words(bare(it, target.year)) }.filter(String::isNotBlank).distinct().sortedByDescending(String::length)
 
         private data class Tail(val text: String, val episodePrefix: Boolean)

@@ -34,7 +34,8 @@ internal object RemoteSettings {
             search.getLong("minSeeds") == options.minSeeds && search.getLong("timeout") == options.sourceTimeoutMs &&
             search.getString("titleMode") == options.titleMode.name)
         for ((key, allowed) in listOf("resolutions" to tv.torrserve.torrentsearch.model.TorrentSearchOptions.RESOLUTIONS,
-            "formats" to tv.torrserve.torrentsearch.model.TorrentSearchOptions.FORMATS)) {
+            "formats" to tv.torrserve.torrentsearch.model.TorrentSearchOptions.FORMATS,
+            "preferredTitleLanguages" to tv.torrserve.torrentsearch.model.TorrentSearchOptions.TITLE_LANGUAGES)) {
             val values = search.getJSONArray(key)
             require((0 until values.length()).all { values.getString(it) in allowed })
         }

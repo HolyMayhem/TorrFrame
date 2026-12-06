@@ -130,7 +130,7 @@ class MainActivity : TorrFrameActivity() {
 private class Models(private val graph: AppGraph, private val app: android.app.Application): ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
         if (modelClass == CatalogViewModel::class.java) CatalogViewModel(graph.catalog,
-            flow { graph.ready.await(); emitAll(graph.settings.state.map { if (it.uiLanguage == "ru") "ru-RU" else "en-US" }) }, extras.createSavedStateHandle(), userLists = graph.catalogUserLists,
+            flow { graph.ready.await(); emitAll(graph.settings.state.map { it.language }) }, extras.createSavedStateHandle(), userLists = graph.catalogUserLists,
             configurationChanges = flow { graph.ready.await(); emitAll(graph.settings.state.map { it.catalogNetwork.connection() }) }) as T
         else if(modelClass == TorrentSearchViewModel::class.java) TorrentSearchViewModel(graph.torrentSearch,AppTorrentSearchActions(graph),extras.createSavedStateHandle(),
             options = { tv.torrframe.features.torrentsearch.data.TorrentSearchConfiguration(graph).options() },
@@ -233,7 +233,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         restoreTorrentFocus = false
         torrentSearch.open(SearchTarget(item.title, item.originalTitle, item.year,
             if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id,
-            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear), source,
+            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear, imdbId = item.imdbId), source,
             catalogMetadata = item.libraryMetadata(details))
     }
     val selected = lib.items.find { detail in it.torrentHashes }

@@ -7,10 +7,10 @@ import tv.torrframe.AppGraph
 import tv.torrframe.features.catalog.domain.*
 
 internal class RemoteCatalog(private val repository: CatalogRepository, private val userLists: CatalogUserLists,
-    private val uiLanguage: () -> String) {
-    constructor(graph: AppGraph) : this(graph.catalog, graph.catalogUserLists, { graph.settings.state.value.uiLanguage })
+    private val catalogLanguage: () -> String) {
+    constructor(graph: AppGraph) : this(graph.catalog, graph.catalogUserLists, { graph.settings.state.value.language })
     private fun ref(args: JSONObject) = CatalogRef(args.getInt("id").also { require(it > 0) }, CatalogType.valueOf(args.getString("mediaType")))
-    private fun language(args: JSONObject) = args.optString("language", if (uiLanguage() == "ru") "ru-RU" else "en-US")
+    private fun language(args: JSONObject) = args.optString("language", when (val saved = catalogLanguage()) { "ru" -> "ru-RU"; "en" -> "en-US"; else -> saved })
         .also { require(it in listOf("ru-RU", "en-US")) }
     suspend fun execute(type: String, args: JSONObject): JSONObject {
         val language = language(args)

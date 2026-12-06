@@ -11,6 +11,7 @@ internal object TorrentSearchSettingsCodec {
         put("minBytes",value.minBytes);put("maxBytes",value.maxBytes);put("minSeeds",value.minSeeds)
         put("hideZero",value.hideZeroSeeds);put("timeout",value.sourceTimeoutMs);put("titleMode",value.titleMode.name)
         put("preferRussian",value.preferRussian)
+        put("preferredTitleLanguages", JSONArray(value.preferredTitleLanguages.sorted()))
     }.toString()
     fun decode(text: String?): TorrentSearchOptions = runCatching {
         val j=JSONObject(text.orEmpty())
@@ -18,6 +19,6 @@ internal object TorrentSearchSettingsCodec {
         TorrentSearchOptions(strings("sources"),strings("resolutions").orEmpty(),strings("formats").orEmpty(),
             j.optLong("minBytes",0),j.optLong("maxBytes",0),j.optLong("minSeeds",0),j.optBoolean("hideZero",false),
             j.optLong("timeout",18_000),SearchTitleMode.entries.firstOrNull { it.name==j.optString("titleMode") } ?: SearchTitleMode.Both,
-            preferRussian = j.optBoolean("preferRussian",true)).normalized()
+            preferRussian = j.optBoolean("preferRussian",true), preferredTitleLanguages = strings("preferredTitleLanguages").orEmpty()).normalized()
     }.getOrDefault(TorrentSearchOptions())
 }

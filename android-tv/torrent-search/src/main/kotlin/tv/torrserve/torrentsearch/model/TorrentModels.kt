@@ -12,26 +12,39 @@ data class SearchTarget(
     val title: String, val originalTitle: String = "", val year: Int? = null,
     val type: MediaType = MediaType.Movie, val tmdbId: Int? = null,
     val aliases: List<SearchAlias> = emptyList(), val seriesEndYear: Int? = null,
+    val russianTitle: String = "", val englishTitle: String = "", val imdbId: String? = null,
 ) {
     internal data class QueryPlan(val primary: List<String>, val localized: String?, val alternate: String?, val dated: String?) {
         val all get() = primary + listOfNotNull(alternate, dated)
     }
 
-    internal fun queryPlan(mode: SearchTitleMode, preferRussian: Boolean = true): QueryPlan {
+    internal fun queryPlan(mode: SearchTitleMode, preferRussian: Boolean = true, languages: Set<String> = emptySet()): QueryPlan {
         val local = SearchTitles.bare(title, year)
         val original = SearchTitles.bare(originalTitle, year).ifBlank { local }
-        val russian = local.takeIf(SearchTitles::usesCyrillic)
-            ?: aliases.firstOrNull { it.language == "ru" }?.let { SearchTitles.bare(it.title, year) }?.takeIf(String::isNotBlank)
+        fun languageTitle(explicit: String, language: String) = SearchTitles.bare(
+            explicit.ifBlank { aliases.firstOrNull { it.language == language }?.title.orEmpty() }, year
+        ).takeIf(String::isNotBlank)
+        val russian = SearchTitles.bare(russianTitle, year).takeIf(String::isNotBlank)
+            ?: local.takeIf(SearchTitles::usesCyrillic) ?: languageTitle("", "ru")
+        val english = languageTitle(englishTitle, "en")
         fun List<String>.distinctTitles() = filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }
-        val primary = when (mode) {
+        val ordered = when (mode) {
             SearchTitleMode.Original -> listOf(original)
             SearchTitleMode.Russian -> listOf(russian ?: local.ifBlank { original })
-            SearchTitleMode.Both -> listOf(original, if (preferRussian && russian != null) russian else local)
-        }.distinctTitles()
+            SearchTitleMode.Both -> if (languages.isEmpty()) {
+                listOfNotNull(original, if (preferRussian) russian ?: local else local, english)
+            } else {
+                val preferred = listOfNotNull(russian?.takeIf { "ru" in languages }, english?.takeIf { "en" in languages })
+                if (preferred.isEmpty()) listOf(original, local) else preferred + original
+            }
+        }
+        val primary = ordered.distinctTitles().take(3)
         val alternateNames = when (mode) {
             SearchTitleMode.Original -> emptyList()
             SearchTitleMode.Russian -> aliases.filter { it.language == "ru" }.map { it.title }
-            SearchTitleMode.Both -> listOf(local) + aliases.sortedByDescending { preferRussian && it.language == "ru" }.map { it.title }
+            SearchTitleMode.Both -> listOf(local) + aliases
+                .filter { languages.isEmpty() || it.language.isBlank() || it.language in languages }
+                .sortedByDescending { preferRussian && it.language == "ru" }.map { it.title }
         }
         val alternate = (alternateNames.map { SearchTitles.bare(it, year) } + primary.map(SearchTitles::withoutLatinAccents))
             .distinctTitles().firstOrNull { name -> primary.none { it.equals(name, ignoreCase = true) } }
@@ -39,8 +52,8 @@ data class SearchTarget(
         return QueryPlan(primary, russian?.takeIf { mode == SearchTitleMode.Both }, alternate, dated)
     }
 
-    fun queries(mode: SearchTitleMode = SearchTitleMode.Both, preferRussian: Boolean = true): List<String> =
-        queryPlan(mode, preferRussian).all
+    fun queries(mode: SearchTitleMode = SearchTitleMode.Both, preferRussian: Boolean = true,
+        languages: Set<String> = emptySet()): List<String> = queryPlan(mode, preferRussian, languages).all
 }
 data class TorrentResult(val providerId: String, val providerName: String, val title: String,
     val seeds: Long? = null, val peers: Long? = null, val sizeBytes: Long? = null, val sizeText: String? = null,
