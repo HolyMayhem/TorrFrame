@@ -247,6 +247,11 @@ export function AdditionalSettings({
           )}
         </p>
         <Toggle
+          label={t("Группировка по сезонам", "Group by seasons")}
+          checked={draft.groupSeriesBySeason ?? true}
+          onChange={(value) => edit("groupSeriesBySeason", value)}
+        />
+        <Toggle
           label={t("Автоматически включать следующую серию", "Automatically play next episode")}
           checked={p.autoNextEpisode ?? false}
           onChange={(value) => player("autoNextEpisode", value)}

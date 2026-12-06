@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tv.torrframe.ui.sound.UiDialog as Dialog
@@ -74,7 +75,8 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun TvIconAction(@androidx.annotation.DrawableRes icon: Int, label: String, modifier: Modifier = Modifier,
-    enabled: Boolean = true, primary: Boolean = false, onHold: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, action: () -> Unit) {
+    enabled: Boolean = true, primary: Boolean = false, onHold: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null,
+    iconSize: Dp = 20.dp, action: () -> Unit) {
     val shape = CircleShape
     val motion = rememberTvButtonMotion(enabled,
         container = if (primary) Accent else Surface, content = if (primary) OnAccent else TextPrimary,
@@ -89,7 +91,7 @@ import tv.torrframe.core.models.LibraryItem
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Image(painterResource(icon), contentDescription = localize(label),
-                colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(20.dp).then(motion.contentModifier))
+                colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(iconSize).then(motion.contentModifier))
         }
     }
 }

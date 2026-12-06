@@ -297,7 +297,8 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                             selected.metadata?.takeIf { it.provider=="TMDB" }?.id?.toIntOrNull()), TorrentSearchSource.Jackett)
                     }
                 }, restoreJackettFocus=restoreJackettFocus,
-                restoreTorrentFocus=restoreTorrentFocus,jackettEnabled=saved.jackettEnabled,play=::play)
+                restoreTorrentFocus=restoreTorrentFocus,jackettEnabled=saved.jackettEnabled,
+                groupSeriesBySeason = saved.groupSeriesBySeason, play=::play)
             else screens.SaveableStateProvider(if (section == "Library" && libraryList != null) "LibraryList:${libraryList!!.name}" else section) {
                 when(section) {
                     "Library" -> {

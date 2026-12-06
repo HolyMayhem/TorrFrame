@@ -33,7 +33,7 @@ data class Metadata(
 data class LibraryItem(val hash: String, val sourceTitle: String, val addedAt: Long,
     val metadata: Metadata? = null, val files: List<TorrentFile> = emptyList(),
     val position: Long = 0, val duration: Long = 0, val lastFileId: Int = 0,
-    val torrentHashes: List<String> = listOf(hash), val lastFileHash: String = hash, val groupBySeasons: Boolean = false) {
+    val torrentHashes: List<String> = listOf(hash), val lastFileHash: String = hash) {
     val title get() = metadata?.title ?: sourceTitle
     val inProgress get() = position > 30_000 && (duration <= 0 || position < duration * 0.95)
 }

@@ -14,6 +14,7 @@ object SettingsMerge {
         aniListEnabled = if (draft.aniListEnabled != base.aniListEnabled) draft.aniListEnabled else current.aniListEnabled,
         language = if (draft.language != base.language) draft.language else current.language,
         resume = if (draft.resume != base.resume) draft.resume else current.resume,
+        groupSeriesBySeason = if (draft.groupSeriesBySeason != base.groupSeriesBySeason) draft.groupSeriesBySeason else current.groupSeriesBySeason,
         builtInPlayer = tv.torrframe.features.player.PlayerPreferences.rebase(draft.builtInPlayer, base.builtInPlayer, current.builtInPlayer),
         playerMode = if (draft.playerMode != base.playerMode) draft.playerMode else current.playerMode,
         externalPlayer = if (draft.externalPlayer != base.externalPlayer) draft.externalPlayer else current.externalPlayer,

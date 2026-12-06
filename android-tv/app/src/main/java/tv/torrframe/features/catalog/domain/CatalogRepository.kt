@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 interface CatalogRepository {
     fun season(ref: CatalogRef, number: Int, language: String): Flow<CatalogLoad<CatalogSeason>> =
         kotlinx.coroutines.flow.emptyFlow()
+    suspend fun cachedSeason(ref: CatalogRef, number: Int, language: String): CatalogSeason? = null
     suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? = null
     fun section(section: CatalogSection, language: String, page: Int = 1, force: Boolean = false): Flow<CatalogLoad<CatalogPage>>
     fun search(query: String, language: String, page: Int = 1, force: Boolean = false): Flow<CatalogLoad<CatalogPage>>

@@ -33,6 +33,7 @@ data class Settings(val jackettUrl: String = "", val jackettKey: String = "",
     val catalogNetwork: tv.torrframe.core.network.CatalogNetworkSettings = tv.torrframe.core.network.CatalogNetworkSettings(),
     val playerMode: tv.torrframe.features.player.PlayerMode = tv.torrframe.features.player.PlayerMode.Internal,
     val externalPlayer: String = "",
+    val groupSeriesBySeason: Boolean = true,
     val builtInPlayer: tv.torrframe.features.player.PlayerPreferences = tv.torrframe.features.player.PlayerPreferences(),
     val jackettEnabled: Boolean = false, val uiSoundsEnabled: Boolean = true,
     val performance: tv.torrframe.core.performance.PerformancePreferences = tv.torrframe.core.performance.PerformancePreferences()) {
@@ -109,6 +110,7 @@ class SettingsStore(context: Context) {
             subtitleLanguage = prefs.getString("subtitles", "").orEmpty(),
             playerMode = tv.torrframe.features.player.PlayerMode.from(prefs.getString("playerMode", null)),
             externalPlayer = prefs.getString("externalPlayer", "").orEmpty(),
+            groupSeriesBySeason = prefs.getBoolean("groupSeriesBySeason", true),
             builtInPlayer = tv.torrframe.features.player.PlayerPreferences.decode(prefs.getString("builtInPlayer", null)),
             updateRepository = tv.torrframe.features.updates.AppReleases.REPOSITORY, uiLanguage = prefs.getString("uiLanguage", "ru") ?: "ru",
             aniListEnabled = prefs.getBoolean("aniListEnabled", prefs.getString("provider", "") == "AniList"),
@@ -192,6 +194,7 @@ class SettingsStore(context: Context) {
         write(previous?.resume, next.resume) { editor.putBoolean("resume", next.resume) }
         write(previous?.audioLanguage, next.audioLanguage) { editor.putString("audio", next.audioLanguage) }
         write(previous?.subtitleLanguage, next.subtitleLanguage) { editor.putString("subtitles", next.subtitleLanguage) }
+        write(previous?.groupSeriesBySeason, next.groupSeriesBySeason) { editor.putBoolean("groupSeriesBySeason", next.groupSeriesBySeason) }
         write(previous?.builtInPlayer, next.builtInPlayer) { editor.putString("builtInPlayer", next.builtInPlayer.encode()) }
         write(previous?.playerMode, next.playerMode) { editor.putString("playerMode", next.playerMode.name) }
         write(previous?.externalPlayer, next.externalPlayer) { editor.putString("externalPlayer", next.externalPlayer) }

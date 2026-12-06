@@ -33,7 +33,6 @@ export interface LibraryItem {
   position: number;
   duration: number;
   lastFileId: number;
-  groupBySeasons?: boolean;
   files: VideoFile[];
 }
 export interface Settings {
@@ -62,6 +61,7 @@ export interface Settings {
   showNavigationHints: boolean;
   playerMode: string;
   externalPlayer: string;
+  groupSeriesBySeason?: boolean;
   builtInPlayer: PlayerPreferences;
   torrentSearch: SearchOptions;
   catalogNetwork: CatalogNetworkSettings;
@@ -168,7 +168,6 @@ export type Command =
   | "library.clear"
   | "library.remove"
   | "library.files"
-  | "library.groupBySeasons"
   | "library.play"
   | "metadata.refresh"
   | "metadata.reset"

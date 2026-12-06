@@ -45,6 +45,10 @@ import tv.torrframe.ui.theme.Muted
         }
     }
     BuiltInPlaybackSettings(settings, vm)
+    tv.torrframe.ui.components.TvToggle(stringResource(R.string.library_group_seasons), settings.groupSeriesBySeason,
+        modifier = Modifier.testTag("settings:group-seasons")) { enabled ->
+        vm.edit { it.copy(groupSeriesBySeason = enabled) }
+    }
     tv.torrframe.ui.components.TvToggle(stringResource(R.string.player_auto_next_episode), settings.builtInPlayer.autoNextEpisode,
         Modifier.testTag("playback:auto-next-episode")) { enabled ->
         vm.edit { it.copy(builtInPlayer = it.builtInPlayer.copy(autoNextEpisode = enabled)) }

@@ -96,11 +96,6 @@ class RemoteCommands(private val graph: AppGraph) {
             "library.sync" -> { graph.library.sync(); JSONObject() }
             "library.remove" -> { confirmed(args); graph.library.removeGroup(hash(args)); JSONObject() }
             "library.clear" -> { confirmed(args); graph.library.clear(); JSONObject() }
-            "library.groupBySeasons" -> {
-                require(args.get("enabled") is Boolean)
-                graph.library.setSeasonGrouping(hash(args), args.getBoolean("enabled"))
-                JSONObject()
-            }
             "library.files" -> {
                 val hash = hash(args)
                 val files = graph.library.groupFiles(hash)
@@ -114,7 +109,7 @@ class RemoteCommands(private val graph: AppGraph) {
                     .put("canGroupBySeasons", canGroup)
                     .put("preferredId", preferred?.id ?: JSONObject.NULL)
                     .put("preferredHash", preferred?.hash ?: JSONObject.NULL)
-                if (canGroup && item?.groupBySeasons == true) {
+                if (canGroup && graph.settings.state.value.groupSeriesBySeason) {
                     result.put("seasons", JSONArray(grouping.groups.map { group ->
                         JSONObject().put("number", group.number ?: JSONObject.NULL).put("episodeCount", group.episodeCount)
                             .put("watchedCount", group.watchedCount).put("progress", group.progress)
@@ -229,7 +224,7 @@ class RemoteCommands(private val graph: AppGraph) {
             next
         }
     }
-    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.groupBySeasons", "library.play",
+    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",

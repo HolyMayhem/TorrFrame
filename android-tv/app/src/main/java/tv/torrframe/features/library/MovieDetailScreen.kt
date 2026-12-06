@@ -17,7 +17,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.MaterialTheme
@@ -42,16 +44,15 @@ private sealed interface DetailRow {
 @Composable fun MovieDetailScreen(item: LibraryItem, state: LibraryUi, vm: LibraryViewModel,
     back: () -> Unit, torrentSearch: (() -> Unit)? = null, restoreTorrentFocus: Boolean = false,
     jackettEnabled: Boolean = false, jackettSearch: (() -> Unit)? = null, restoreJackettFocus: Boolean = false,
-    play: (String, TorrentFile) -> Unit) {
+    groupSeriesBySeason: Boolean = true, play: (String, TorrentFile) -> Unit) {
     var removing by remember { mutableStateOf(false) }
     var restoreRemove by remember { mutableStateOf(false) }
-    var info by remember(item.hash) { mutableStateOf<TorrentFile?>(null) }
+    var infoKey by rememberSaveable(item.hash) { mutableStateOf<String?>(null) }
     val watchFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
     val torrentFocus = remember { FocusRequester() }
     val removeFocus = remember { FocusRequester() }
     val jackettFocus = remember { FocusRequester() }
-    val toggleFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val targetFocus = remember { FocusRequester() }
     var jackettFocused by remember { mutableStateOf(false) }
@@ -68,7 +69,7 @@ private sealed interface DetailRow {
     val season = groups.find { it.key == seasonKey }
     val isSeries = item.metadata?.kind == MediaKind.Tv
     val canGroup = grouping?.canGroupBySeasons(isSeries) == true
-    val grouped = canGroup && item.groupBySeasons
+    val grouped = canGroup && groupSeriesBySeason
     val continuing = grouping?.takeIf { it.hasEpisodes || isSeries }?.continueWatching(isSeries)
     val latest = grouping?.lastPlayed
     val metadata = item.metadata
@@ -85,8 +86,12 @@ private sealed interface DetailRow {
     val ref = directRef ?: resolvedRef
     val seasonDetails = remember(ref, language) { mutableStateMapOf<Int, CatalogSeason>() }
     var posters by remember(ref, language) { mutableStateOf(emptyMap<Int, String>()) }
-    LaunchedEffect(ref, language, grouped, allEpisodes) {
-        if (grouped && !allEpisodes && ref != null) posters = vm.seasonPosters(ref, language, preload = true)
+    val seasonNumbers = remember(groups) { groups.mapNotNull(SeasonGroup::number) }
+    LaunchedEffect(ref, language, grouped, allEpisodes, seasonNumbers) {
+        if (!grouped || allEpisodes || ref == null) return@LaunchedEffect
+        val cached = vm.cachedSeasonPosters(ref, seasonNumbers, language)
+        posters = cached
+        if (seasonNumbers.any { it !in cached }) posters = cached + vm.seasonPosters(ref, language)
     }
     val seasonsByFile = remember(groups) {
         groups.filter { it.number != null }.flatMap { group ->
@@ -100,10 +105,16 @@ private sealed interface DetailRow {
                 vm.seasonDetails(ref, number, language).collect { result -> result.data?.let { seasonDetails[number] = it } }
             }
         } else {
-            snapshotFlow { list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { seasonsByFile[it.key] } }
-                .collectLatest { number ->
-                    if (number != null) vm.seasonDetails(ref, number, language).collect { result ->
-                        result.data?.let { seasonDetails[number] = it }
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.mapNotNull { seasonsByFile[it.key] }.distinct().take(2) }
+                .collectLatest { numbers ->
+                    coroutineScope {
+                        numbers.filterNot(seasonDetails::containsKey).forEach { number ->
+                            launch {
+                                vm.seasonDetails(ref, number, language).collect { result ->
+                                    result.data?.let { seasonDetails[number] = it }
+                                }
+                            }
+                        }
                     }
                 }
         }
@@ -137,6 +148,11 @@ private sealed interface DetailRow {
         seasonKey = null
     }
 
+    fun episodeDetails(entry: SeasonFile): CatalogEpisode? {
+        if (grouping?.isUnambiguousShow(entry.file.hash) != true) return null
+        val number = entry.label.episodes.singleOrNull() ?: return null
+        return entry.label.season?.let { seasonDetails[it]?.episodes?.get(number) }
+    }
     fun launch(file: TorrentFile) {
         returningTo = file.episodeKey
         play(file.hash.ifBlank { item.hash }, file)
@@ -160,7 +176,9 @@ private sealed interface DetailRow {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().headerEdgeFade(enabled = list.canScrollBackward)) {
-        val heroHeight = (maxHeight * .68f).coerceIn(280.dp, 420.dp)
+        val compactHeader = isSeries || canGroup
+        val heroHeight = if (compactHeader) (maxHeight * .48f).coerceIn(200.dp, 264.dp)
+            else (maxHeight * .68f).coerceIn(280.dp, 420.dp)
         val layout = LocalTvLayout.current
         val columns = ((maxWidth.value - 32) / if (layout.television) 190 else 150).toInt()
             .coerceIn(1, if (layout.television) 5 else if (layout.compact) 2 else 3)
@@ -174,11 +192,11 @@ private sealed interface DetailRow {
                 }
             }
         }
-        LaunchedEffect(focusKey, rows, grouped, state.busy) {
+        LaunchedEffect(focusKey, rows, grouped, grouping, state.busy) {
             val key = focusKey ?: return@LaunchedEffect
-            if (state.busy || (item.groupBySeasons && grouping == null)) return@LaunchedEffect
+            if (state.busy || (groupSeriesBySeason && grouping == null)) return@LaunchedEffect
             val row = rows.indexOfFirst { row ->
-                row.key == key || row is DetailRow.Cards && row.groups.any { "season:${it.key}" == key }
+                row.key == key.removeSuffix(":info") || row is DetailRow.Cards && row.groups.any { "season:${it.key}" == key }
             }
             if (key == "tabs" || row >= 0) {
                 val index = if (key == "tabs") 1 else row + 2
@@ -190,40 +208,37 @@ private sealed interface DetailRow {
             returningTo = null
         }
         LazyColumn(Modifier.fillMaxSize().testTag("movie:content"), state = list,
-            contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item("hero") { MovieDetailHeader(item, heroHeight, backFocus, watchFocus, back) {
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item("hero") { MovieDetailHeader(item, heroHeight, compactHeader, backFocus, watchFocus, back) {
                 FlowRow(Modifier.fillMaxWidth().testTag("movie:actions"),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TvIconAction(R.drawable.ic_play, if (item.inProgress || continuing != null) "Continue Watching" else "Watch",
                         Modifier.focusRequester(watchFocus).focusProperties {
                             up = backFocus
-                            if (canGroup) down = toggleFocus else if (files.isNotEmpty()) down = contentFocus
-                        }.testTag("movie:watch"), enabled = !state.busy) { watch() }
+                            if (files.isNotEmpty()) down = contentFocus
+                        }.testTag("movie:watch"), enabled = !state.busy, iconSize = 18.dp) { watch() }
                     TvIconAction(R.drawable.ic_delete, "Remove", Modifier.focusRequester(removeFocus)
-                        .focusProperties { up = backFocus }.testTag("movie:remove"), enabled = !state.busy) { removing = true }
+                        .focusProperties { up = backFocus }.testTag("movie:remove"), enabled = !state.busy, iconSize = 18.dp) { removing = true }
                     TvAction("Refresh Metadata", !state.busy, Modifier.focusProperties { up = backFocus }
-                        .testTag("movie:metadata"), icon = R.drawable.ic_refresh) { vm.metadata(item.hash) }
+                        .testTag("movie:metadata"), singleLine = true, icon = R.drawable.ic_refresh) { vm.metadata(item.hash) }
                     if (torrentSearch != null) TvAction("TorrentSearch", modifier = Modifier.focusRequester(torrentFocus)
-                        .focusProperties { up = backFocus }.testTag("movie:torrentsearch"), icon = R.drawable.ic_search, action = torrentSearch)
+                        .focusProperties { up = backFocus }.testTag("movie:torrentsearch"), singleLine = true, icon = R.drawable.ic_search, action = torrentSearch)
                     if (jackettEnabled) TvAction("Jackett", enabled = jackettSearch != null, modifier = Modifier.focusRequester(jackettFocus)
                         .onFocusChanged { jackettFocused = it.isFocused }.focusProperties { up = backFocus }.testTag("movie:jackett"),
-                        translate = false, icon = R.drawable.ic_extension) { jackettSearch?.invoke() }
+                        translate = false, singleLine = true, icon = R.drawable.ic_extension) { jackettSearch?.invoke() }
                 }
-                if (canGroup) TvToggle(stringResource(R.string.library_group_seasons), grouped,
-                    Modifier.focusRequester(toggleFocus).focusProperties { up = watchFocus; down = contentFocus }
-                        .testTag("movie:group-seasons")) { vm.setSeasonGrouping(item.hash, it) }
             } }
             item("files") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("movie:files"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().testTag("movie:files"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (grouped) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvAction(stringResource(R.string.library_seasons), modifier = Modifier.weight(1f)
                             .then(if (!allEpisodes) Modifier.focusRequester(contentFocus) else Modifier)
-                            .focusProperties { up = toggleFocus }.semantics { selected = !allEpisodes }.testTag("movie:tab:seasons"),
+                            .focusProperties { up = watchFocus }.semantics { selected = !allEpisodes }.testTag("movie:tab:seasons"),
                             icon = R.drawable.ic_seasons, selected = !allEpisodes, translate = false) { allEpisodes = false }
                         TvAction(stringResource(R.string.library_episodes), modifier = Modifier.weight(1f)
                             .then(if (allEpisodes) Modifier.focusRequester(contentFocus) else Modifier)
-                            .focusProperties { up = toggleFocus }.semantics { selected = allEpisodes }.testTag("movie:tab:episodes"),
+                            .focusProperties { up = watchFocus }.semantics { selected = allEpisodes }.testTag("movie:tab:episodes"),
                             icon = R.drawable.ic_episodes, selected = allEpisodes, translate = false) { allEpisodes = true }
                     } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TvText("Files", style = MaterialTheme.typography.headlineSmall)
@@ -237,15 +252,16 @@ private sealed interface DetailRow {
                 }
             }
             itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                val padding = Modifier.padding(horizontal = 12.dp).fillMaxWidth()
+                val padding = Modifier.fillMaxWidth()
                 fun Modifier.requested(key: String) = if (focusKey == key) focusRequester(targetFocus) else this
                 when (row) {
                     is DetailRow.Cards -> Row(padding, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.groups.forEach { group ->
                             val poster = group.number?.let { seasonDetails[it]?.poster?.takeIf(String::isNotBlank) ?: posters[it] }
                             SeasonCard(group, selected = seasonKey == group.key,
-                                artwork = listOfNotNull(poster, item.metadata?.poster, item.metadata?.backdrop),
-                                modifier = Modifier.weight(1f).requested("season:${group.key}"), enabled = !state.busy) {
+                                poster = poster,
+                                modifier = Modifier.weight(1f).requested("season:${group.key}")
+                                    .focusProperties { if (index == 0) up = contentFocus }, enabled = !state.busy) {
                                 seasonKey = group.key
                                 focusKey = group.entries.firstOrNull()?.file?.episodeKey
                             }
@@ -257,21 +273,16 @@ private sealed interface DetailRow {
                     is DetailRow.Episode -> {
                         val entry = row.entry
                         val file = entry.file
-                        val episode = if (grouping?.isUnambiguousShow(file.hash) == true) {
-                            entry.label.episodes.singleOrNull()?.let { number ->
-                                entry.label.season?.let { seasonDetails[it] }?.episodes?.get(number)
-                            }
-                        } else null
                         Box(padding) {
-                            EpisodeCard(entry, episode, Modifier.requested(row.key).testTag("movie:file:${file.id}"),
-                                enabled = !state.busy, play = {
+                            EpisodeCard(entry, episodeDetails(entry), Modifier.requested(row.key).testTag("movie:file:${file.id}"),
+                                infoModifier = Modifier.requested("${row.key}:info"), enabled = !state.busy, play = {
                                     vm.files(item.hash) { fresh -> fresh.firstOrNull { it.episodeKey == row.key }?.let(::launch) }
-                                }, showInfo = { info = file })
+                                }, showInfo = { infoKey = row.key })
                         }
                     }
                     is DetailRow.File -> MovieFileAction(row.file, index + 1,
                         padding.requested(row.key).then(if (index == 0) Modifier.focusRequester(contentFocus)
-                            .focusProperties { up = if (canGroup) toggleFocus else watchFocus } else Modifier)
+                            .focusProperties { up = watchFocus } else Modifier)
                             .testTag("movie:file:${row.file.id}"), enabled = !state.busy) {
                         vm.files(item.hash) { fresh -> fresh.firstOrNull { it.episodeKey == row.key }?.let(::launch) }
                     }
@@ -279,7 +290,20 @@ private sealed interface DetailRow {
             }
         }
     }
-    info?.let { EpisodeFileDetails(it) { info = null } }
+    val infoEntry = remember(infoKey, groups, grouped) {
+        val key = infoKey
+        if (!grouped || key == null) null
+        else groups.firstNotNullOfOrNull { group -> group.entries.firstOrNull { it.file.episodeKey == key } }
+    }
+    infoEntry?.let { entry ->
+        val key = entry.file.episodeKey
+        EpisodeFileDetails(entry, episodeDetails(entry), enabled = !state.busy,
+            close = { infoKey = null; focusKey = "$key:info" },
+            play = {
+                infoKey = null
+                vm.files(item.hash) { fresh -> fresh.firstOrNull { it.episodeKey == key }?.let(::launch) }
+            })
+    }
     if (removing) Confirm("Remove from library?", "The torrent and its saved playback history will be removed.",
         { removing = false; restoreRemove = true }, destructive = true) { removing = false; vm.remove(item.hash, back) }
 }

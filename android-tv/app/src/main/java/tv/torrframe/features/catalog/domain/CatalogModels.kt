@@ -10,7 +10,8 @@ enum class CatalogRelatedSource(val path: String) { Similar("similar"), Recommen
 data class CatalogRef(val id: Int, val type: CatalogType) {
     val key get() = "${type.path}:$id"
 }
-data class CatalogEpisode(val number: Int, val title: String, val overview: String, val still: String, val runtime: Int?)
+data class CatalogEpisode(val number: Int, val title: String, val overview: String, val still: String,
+    val runtime: Int?, val airDate: String = "")
 data class CatalogSeason(val number: Int, val poster: String, val episodes: Map<Int, CatalogEpisode>)
 
 data class CatalogTitleAlias(val title: String, val language: String = "")
@@ -88,7 +89,7 @@ object CatalogParser {
             .mapNotNull { row ->
                 val number = row.optInt("episode_number", -1).takeIf { it > 0 } ?: return@mapNotNull null
                 CatalogEpisode(number, row.text("name"), row.text("overview"),
-                    image(row.text("still_path"), "w300"), row.optInt("runtime").takeIf { it > 0 })
+                    image(row.text("still_path"), "w300"), row.optInt("runtime").takeIf { it > 0 }, row.text("air_date"))
             }
             .groupBy(CatalogEpisode::number).mapNotNull { (number, rows) -> rows.singleOrNull()?.let { number to it } }.toMap()
         return CatalogSeason(expected, image(j.text("poster_path"), "w342"), episodes)

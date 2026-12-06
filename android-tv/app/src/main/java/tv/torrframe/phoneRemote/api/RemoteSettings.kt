@@ -10,7 +10,7 @@ import tv.torrframe.core.performance.*
 internal object RemoteSettings {
     private val fields = setOf("jackettEnabled", "jackettUrl", "jackettKey", "metadataOrder", "aniListEnabled", "language", "resume",
         "audioLanguage", "subtitleLanguage", "uiLanguage", "uiTheme", "uiAccent",
-        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "builtInPlayer", "torrentSearch", "catalogNetwork", "performance")
+        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "groupSeriesBySeason", "builtInPlayer", "torrentSearch", "catalogNetwork", "performance")
     fun edit(current: Settings, edits: JSONObject): Settings {
         require(edits.keys().asSequence().all { it in fields })
         fun text(key: String, old: String, limit: Int) = if (edits.has(key)) edits.getString(key).also { require(it.length <= limit) } else old
@@ -65,6 +65,7 @@ internal object RemoteSettings {
             uiSoundsEnabled = flag("uiSoundsEnabled", current.uiSoundsEnabled),
             animationsEnabled = animations, showNavigationHints = flag("showNavigationHints", current.showNavigationHints),
             playerMode = PlayerMode.valueOf(mode), externalPlayer = text("externalPlayer", current.externalPlayer, 500),
+            groupSeriesBySeason = flag("groupSeriesBySeason", current.groupSeriesBySeason),
             builtInPlayer = PlayerPreferences.decode(player.toString()), torrentSearch = options, catalogNetwork = network, performance = preferences, cacheMb = cacheMb)
     }
     private fun catalogNetwork(current: tv.torrframe.core.network.CatalogNetworkSettings, edits: JSONObject?): tv.torrframe.core.network.CatalogNetworkSettings {

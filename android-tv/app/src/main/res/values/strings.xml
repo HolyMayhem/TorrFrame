@@ -416,6 +416,16 @@
     <string name="performance_high">Часто</string>
     <string name="settings_build_date">Дата сборки %1$s</string>
     <string name="torrent_search_link_unavailable">Ссылка этой раздачи недоступна. Выберите другую раздачу.</string>
+    <plurals name="library_season_progress">
+        <item quantity="one">%1$d из %2$d серии</item>
+        <item quantity="few">%1$d из %2$d серий</item>
+        <item quantity="many">%1$d из %2$d серий</item>
+        <item quantity="other">%1$d из %2$d серий</item>
+    </plurals>
+    <string name="library_episode_details">Подробнее</string>
+    <string name="library_series_details">Описание сериала</string>
+    <string name="library_episode_air_date">Дата выхода: %1$s</string>
+    <string name="library_episode_duration">Продолжительность: %1$s</string>
     <string name="library_group_seasons">Группировка по сезонам</string>
     <string name="library_seasons">Сезоны</string>
     <string name="library_all_seasons">Все сезоны</string>

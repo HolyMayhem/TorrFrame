@@ -87,6 +87,8 @@ class ConfiguredCatalogRepository(
     override fun season(ref: CatalogRef, number: Int, language: String) = flow {
         emitAll(sources().primary.season(ref, number, language))
     }
+    override suspend fun cachedSeason(ref: CatalogRef, number: Int, language: String) =
+        sources().primary.cachedSeason(ref, number, language)
     override suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? {
         val sources = sources()
         return sources.primary.cachedItem(ref, language) ?: sources.item(ref, language)?.first

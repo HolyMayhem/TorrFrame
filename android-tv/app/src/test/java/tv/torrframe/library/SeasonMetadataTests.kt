@@ -15,7 +15,7 @@ class SeasonMetadataTests {
     @Test fun parsesSeasonAndEpisodeMetadataWithSizedArtworkAndExactNumbers() {
         val data = JSONObject("""{
             "season_number":2,"poster_path":"/second.jpg","episodes":[
-                {"season_number":2,"episode_number":5,"name":"Fifth","overview":"Summary","still_path":"/frame.jpg","runtime":44},
+                {"season_number":2,"episode_number":5,"name":"Fifth","overview":"Summary","still_path":"/frame.jpg","runtime":44,"air_date":"2025-02-08"},
                 {"season_number":3,"episode_number":6,"name":"Wrong season"},
                 {"season_number":2,"episode_number":7,"name":"Duplicate"},
                 {"season_number":2,"episode_number":7,"name":"Another duplicate"},
@@ -30,6 +30,9 @@ class SeasonMetadataTests {
         assertEquals("Summary", fifth.overview)
         assertEquals("https://image.tmdb.org/t/p/w300/frame.jpg", fifth.still)
         assertEquals(44, fifth.runtime)
+        assertEquals("2025-02-08", fifth.airDate)
+        assertEquals("", season.episodes.getValue(8).airDate)
+        assertEquals("", season.episodes.getValue(8).still)
         assertNull(season.episodes.getValue(8).runtime)
     }
 

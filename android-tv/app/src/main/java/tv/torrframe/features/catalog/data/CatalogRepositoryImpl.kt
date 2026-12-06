@@ -66,9 +66,14 @@ class CatalogRepositoryImpl(
     override fun search(query: String, language: String, page: Int, force: Boolean) = load(
         "search:${digest(query.trim())}:$language:$page", HOUR, DAY, force,
         { CatalogParser.page(it) }, { api.search(query.trim(), language, page) })
+    private fun seasonKey(ref: CatalogRef, number: Int, language: String) = "season:${ref.key}:$number:$language"
     override fun season(ref: CatalogRef, number: Int, language: String) = load(
-        "season:${ref.key}:$number:$language", 3 * DAY, 30 * DAY, false,
+        seasonKey(ref, number, language), 3 * DAY, 30 * DAY, false,
         { CatalogParser.season(it, number) }, { api.season(ref, number, language) })
+    override suspend fun cachedSeason(ref: CatalogRef, number: Int, language: String): CatalogSeason? =
+        cached(namespace + seasonKey(ref, number, language))?.let { entry ->
+            runCatching { CatalogParser.season(JSONObject(entry.payload), number) }.getOrNull()
+        }
     private fun detailsKey(ref: CatalogRef, language: String) = "details:v2:${ref.key}:$language"
     override suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? =
         cached(namespace + detailsKey(ref, language))?.let { entry ->

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,9 +32,14 @@ import tv.torrframe.ui.theme.*
 import java.util.Locale
 
 /** Presentation only: file loading, playback and dialog state belong to MovieDetailScreen. */
-@Composable internal fun MovieDetailHeader(item: LibraryItem, minHeight: Dp,
+@Composable internal fun MovieDetailHeader(item: LibraryItem, minHeight: Dp, compactSeries: Boolean,
     backFocus: FocusRequester, watchFocus: FocusRequester, back: () -> Unit,
     actions: @Composable () -> Unit) {
+    val overview = item.metadata?.overview.orEmpty().ifBlank { item.sourceTitle }
+    var overviewOverflow by remember(overview) { mutableStateOf(false) }
+    var showOverview by rememberSaveable(item.hash) { mutableStateOf(false) }
+    var restoreOverview by remember { mutableStateOf(false) }
+    val overviewFocus = remember { FocusRequester() }
     val backdrop = item.metadata?.backdrop.orEmpty()
     var failed by remember(item.hash, backdrop) { mutableStateOf(false) }
     var loaded by remember(item.hash, backdrop) { mutableStateOf(false) }
@@ -58,13 +64,17 @@ import java.util.Locale
         val compactPosterWidth = (maxWidth * .27f).coerceAtMost(104.dp)
         val titleSize = (maxWidth.value * .042f).coerceIn(if (compact) 22f else 30f, 44f).sp
         Row(Modifier.fillMaxWidth().heightIn(min = if (cinematic) minHeight else 0.dp)
-            .padding(start = if (compact) 4.dp else 20.dp, end = if (compact) 4.dp else 20.dp, top = 76.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp),
+            .padding(start = if (compactSeries) 0.dp else if (compact) 4.dp else 20.dp,
+                end = if (compactSeries) 0.dp else if (compact) 4.dp else 20.dp,
+                top = if (compactSeries) TvDimensions.actionHeight + 8.dp else 76.dp,
+                bottom = if (compactSeries) 8.dp else 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact || compactSeries) 12.dp else 24.dp),
             verticalAlignment = if (compact) Alignment.Top else Alignment.Bottom) {
-            if (!cinematic) MovieCover(item, Modifier.width(if (compact) compactPosterWidth else if (LocalTvLayout.current.short) 140.dp else 166.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.fillMaxWidth(if (cinematic && !compact) .72f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvText(stringResource(R.string.library_in_library), color = Muted,
+            if (!cinematic) MovieCover(item, Modifier.width(if (compact) compactPosterWidth else if (compactSeries) 104.dp else if (LocalTvLayout.current.short) 140.dp else 166.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compactSeries) 8.dp else 16.dp)) {
+                Column(Modifier.fillMaxWidth(if (cinematic && !compact) .72f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(if (compactSeries) 4.dp else 10.dp)) {
+                    if (!compactSeries) TvText(stringResource(R.string.library_in_library), color = Muted,
                         style = MaterialTheme.typography.labelLarge, translate = false)
                     TvText(item.title, style = MaterialTheme.typography.displaySmall.copy(fontSize = titleSize,
                         lineHeight = titleSize * 1.12f), modifier = Modifier.testTag("movie:title"), translate = false)
@@ -78,16 +88,38 @@ import java.util.Locale
                     item.metadata?.genres?.takeIf { it.isNotBlank() }?.let {
                         TvText(it, color = Muted, modifier = Modifier.testTag("movie:genres"), translate = false)
                     }
-                    TvText(item.metadata?.overview.orEmpty().ifBlank { item.sourceTitle },
-                        modifier = Modifier.testTag("movie:overview"), translate = false)
+                    Text(overview, modifier = Modifier.testTag("movie:overview"),
+                        maxLines = if (compactSeries) 3 else Int.MAX_VALUE,
+                        overflow = if (compactSeries) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        onTextLayout = { if (compactSeries) overviewOverflow = it.hasVisualOverflow })
+                    if (compactSeries && overviewOverflow) TvAction(stringResource(R.string.library_episode_details),
+                        modifier = Modifier.focusRequester(overviewFocus).focusProperties { down = watchFocus }
+                            .testTag("movie:overview:details"),
+                        singleLine = true, translate = false) { showOverview = true }
                 }
                 if (!compact) actions()
             }
         }
-        TvBackAction(Modifier.align(Alignment.TopStart).padding(16.dp).focusRequester(backFocus)
+        TvBackAction(Modifier.align(Alignment.TopStart).padding(if (compactSeries) 0.dp else 16.dp).focusRequester(backFocus)
             .focusProperties { down = watchFocus }.testTag("movie:back"), action = back)
     }
     if (LocalTvLayout.current.compact) actions()
+    }
+    if (showOverview) SeriesInfoDialog("movie:series-details", close = {
+        showOverview = false
+        restoreOverview = true
+    }) {
+        TvText(stringResource(R.string.library_series_details), style = MaterialTheme.typography.labelLarge,
+            color = AccentText, translate = false)
+        TvText(item.title, style = MaterialTheme.typography.headlineSmall, translate = false)
+        TvText(overview, translate = false)
+    }
+    LaunchedEffect(restoreOverview) {
+        if (restoreOverview) {
+            withFrameNanos { }
+            if (overviewOverflow) overviewFocus.requestFocus()
+            restoreOverview = false
+        }
     }
 }
 

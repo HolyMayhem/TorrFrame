@@ -92,8 +92,7 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
                 val recent = latest[identity]
                 add(LibraryItem(identity, c.getString(1), c.getLong(2),
                     c.getString(3)?.let { Metadata.from(JSONObject(it)) }, files,
-                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0,
-                    groupBySeasons = c.getInt(c.getColumnIndexOrThrow("group_by_seasons")) != 0))
+                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0))
             } }
         }
     }
@@ -181,11 +180,6 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         metadataEpochs.remove(hash); manualMetadata.remove(hash)
         writableDatabase.delete("library", "hash=?", arrayOf(hash)); changed()
     } }
-    suspend fun setSeasonGrouping(hash: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        writableDatabase.update("library", ContentValues().apply { put("group_by_seasons", if (enabled) 1 else 0) },
-            "hash=?", arrayOf(hash))
-        changed()
-    }
     suspend fun checkpoint(hash: String, file: Int, position: Long, duration: Long) = withContext(Dispatchers.IO) {
         // A title may be removed while playback is stopping. Check its existence
         // in the same SQL statement, so a late checkpoint cannot create an orphan.

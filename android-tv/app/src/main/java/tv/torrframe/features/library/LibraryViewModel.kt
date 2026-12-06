@@ -70,16 +70,22 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
 
     internal val currentEpisodeLanguage get() = graph.settings.state.value.language
     internal val episodeLanguage = graph.settings.state.map { it.language }.distinctUntilChanged()
-    internal suspend fun seasonPosters(ref: CatalogRef, language: String, preload: Boolean): Map<Int, String> {
-        val cached = graph.catalog.cachedItem(ref, language)?.seasonPosters.orEmpty()
-        if (cached.isNotEmpty() || !preload || !graph.performance.current().preload) return cached
-        return graph.catalog.details(ref, language).first { it.data != null || !it.loading }
+    internal suspend fun cachedSeasonPosters(ref: CatalogRef, numbers: List<Int>, language: String): Map<Int, String> {
+        val headers = graph.catalog.cachedItem(ref, language)?.seasonPosters.orEmpty()
+        return numbers.mapNotNull { number ->
+            val poster = headers[number] ?: graph.catalog.cachedSeason(ref, number, language)?.poster
+            poster?.takeIf(String::isNotBlank)?.let { number to it }
+        }.toMap()
+    }
+    internal suspend fun seasonPosters(ref: CatalogRef, language: String): Map<Int, String> {
+        if (!graph.performance.current().preload) return emptyMap()
+        return graph.catalog.details(ref, language)
+            .first { !it.data?.item?.seasonPosters.isNullOrEmpty() || !it.loading }
             .data?.item?.seasonPosters.orEmpty()
     }
     internal fun seasonDetails(ref: CatalogRef, number: Int, language: String) =
         graph.catalog.season(ref, number, language)
     internal suspend fun seasons(hash: String, files: List<TorrentFile>) = graph.library.seasons(hash, files)
-    fun setSeasonGrouping(hash: String, enabled: Boolean) = operation { graph.library.setSeasonGrouping(hash, enabled) }
     fun closeFiles() { mutable.update { it.copy(files = emptyList(), fileHash = null) } }
     fun remove(hash: String, done: () -> Unit) = operation { graph.library.removeGroup(hash); done() }
     fun clear(done: () -> Unit) = operation { graph.library.clear(); done() }
