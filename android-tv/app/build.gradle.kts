@@ -39,8 +39,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 19
-        versionName = "1.3.2"
+        versionCode = 20
+        versionName = "1.3.3"
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")

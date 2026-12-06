@@ -342,16 +342,15 @@ import tv.torrframe.ui.theme.*
     val shape=CircleShape
     val motion=rememberTvButtonMotion(enabled,container=if(selected)SurfaceSecondary else Surface,
         content=if(selected)AccentText else TextPrimary, outline=if(selected)Accent else Outline,shape=shape)
-    Button(onClick={motion.activate();action()},enabled=enabled,
-        modifier=modifier.heightIn(min = if (LocalTvLayout.current.television) 40.dp else 48.dp).then(motion.modifier).then(motion.pointerClick(enabled,action=action))
-            .semantics { this.selected=selected },
-        interactionSource=motion.interactions,colors=motion.colors,border=motion.border,
-        shape=ButtonDefaults.shape(shape),contentPadding=if(iconOnly) PaddingValues(0.dp) else PaddingValues(horizontal=16.dp,vertical=4.dp),
-        scale=ButtonDefaults.scale(focusedScale=1f,pressedScale=1f)) {
-        Row(Modifier.then(motion.contentModifier), horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+    motion.LabeledButton(onClick = { motion.activate(); action() }, enabled = enabled,
+        modifier = modifier.heightIn(min = if (LocalTvLayout.current.television) 40.dp else 48.dp)
+            .then(motion.modifier).then(motion.pointerClick(enabled, action = action)).semantics { this.selected = selected },
+        shape = shape, padding = if (iconOnly) PaddingValues(0.dp) else PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(Modifier.then(motion.contentModifier).testTag("catalog:action:content"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Image(painterResource(it), contentDescription=if(iconOnly) label else null,
                 colorFilter=ColorFilter.tint(androidx.tv.material3.LocalContentColor.current), modifier=Modifier.size(20.dp)) }
-            if(!iconOnly) TvText(label,style=MaterialTheme.typography.labelLarge.copy(textAlign=TextAlign.Center),
+            if(!iconOnly) TvText(label, style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center).centerHandheldAction(),
                 maxLines=1,overflow=TextOverflow.Ellipsis,translate=false)
         }
     }

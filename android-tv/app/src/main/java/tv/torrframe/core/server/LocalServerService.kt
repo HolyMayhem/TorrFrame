@@ -37,6 +37,7 @@ class LocalServerService : Service() {
         scope.launch {
             try {
                 graph.ready.await()
+                if (graph.isExiting) { stopSelf(); return@launch }
                 combine(graph.settings.state, graph.server.externalPlayback) { settings, external ->
                     settings.needsLocalService || (settings.useLocalServer && !settings.localServerPaused && external)
                 }.distinctUntilChanged().collectLatest { enabled ->
@@ -71,7 +72,10 @@ class LocalServerService : Service() {
     }
     companion object {
         private const val CHANNEL = "local-torrserver"
-        fun start(context: Context) { context.startForegroundService(Intent(context, LocalServerService::class.java)) }
+        fun start(context: Context) {
+            if ((context.applicationContext as TorrFrameApplication).graph.isExiting) return
+            context.startForegroundService(Intent(context, LocalServerService::class.java))
+        }
         fun stop(context: Context) { context.stopService(Intent(context, LocalServerService::class.java)) }
     }
 }

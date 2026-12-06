@@ -72,17 +72,12 @@ internal class TelemetryPreferences(context: Context, debug: Boolean) : Telemetr
                 put("retryAfter", state.retryAfter).put("successWall", state.successWall)
             }
         }.toString().toByteArray()
+        val stream = file.startWrite()
         try {
-            val stream = file.startWrite()
-            try {
-                stream.write(data)
-                file.finishWrite(stream)
-            } catch (e: IOException) {
-                file.failWrite(stream)
-                throw e
-            }
+            stream.write(data)
+            file.finishWrite(stream)
         } catch (e: IOException) {
-            if (state.consent == TelemetryConsent.Disabled) file.delete()
+            file.failWrite(stream)
             throw e
         }
     }

@@ -61,13 +61,14 @@ enum class SettingsCategory(val title: Int) {
 @Composable fun SettingsScreen(state: SettingsUi, server: ServerState, vm: SettingsViewModel,
     torrState: TorrServerSettingsUi, connection: ConnectionState, torrVm: TorrServerSettingsViewModel,
     initialCategory: SettingsCategory? = null, dismiss: () -> Unit,
-    onSetup: () -> Unit = vm::restartSetup,
+    onSetup: () -> Unit = vm::restartSetup, exiting: Boolean = false, onExit: () -> Unit,
     phoneRemote: @Composable () -> Unit = {}, updates: @Composable () -> Unit) {
     val policy by vm.performance.collectAsState()
     val developerEnabled by vm.developer.accessible.collectAsState()
     val credentialRecovery by vm.credentialRecovery.collectAsState()
     val categories = remember(developerEnabled) { SettingsCategory.entries.filter { it != SettingsCategory.Developer || developerEnabled } }
     var category by rememberSaveable { mutableStateOf(initialCategory) }
+    var confirmExit by rememberSaveable { mutableStateOf(false) }
     var engineOpen by rememberSaveable { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
     val categoriesState = rememberLazyListState()
@@ -135,6 +136,11 @@ enum class SettingsCategory(val title: Int) {
                                                 .focusRequester(categoryFocus.getValue(value)).testTag("settings:category:${value.name}")) {
                                                 category = value
                                             }
+                                        }
+                                        item("exit") {
+                                            TvAction(stringResource(if (exiting) R.string.exit_app_working else R.string.exit_app),
+                                                enabled = !exiting, destructive = true, modifier = Modifier.fillMaxWidth()
+                                                    .testTag("settings:exit")) { confirmExit = true }
                                         }
                                     }
                                 } else key(category) {
@@ -284,6 +290,11 @@ enum class SettingsCategory(val title: Int) {
                 if (licenses) LicensesDialog { licenses = false }
             }
         }
+    }
+    if (confirmExit) Confirm(stringResource(R.string.exit_app_title), stringResource(R.string.exit_app_description),
+        dismiss = { confirmExit = false }, confirmLabel = stringResource(R.string.exit_app), destructive = true) {
+        confirmExit = false
+        onExit()
     }
 }
 

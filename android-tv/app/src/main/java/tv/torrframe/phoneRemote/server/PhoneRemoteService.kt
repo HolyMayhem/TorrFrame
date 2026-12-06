@@ -43,7 +43,7 @@ class PhoneRemoteService : Service() {
             .setContentIntent(open).setOngoing(true).build()
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!foregroundStarted) { stopSelf(); return START_NOT_STICKY }
+        if (!foregroundStarted || graph.isExiting) { stopSelf(); return START_NOT_STICKY }
         serverJob?.cancel()
         serverJob = scope.launch {
             try { graph.ready.await(); graph.phoneRemote.serve(this) }

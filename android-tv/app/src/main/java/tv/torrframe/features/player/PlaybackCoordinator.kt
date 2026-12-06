@@ -102,6 +102,12 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
         context.startActivity(Intent(context, activity).addFlags(flags)
             .putExtra("stream", stream).putExtra("identity", identity).putExtra("title", title))
     }
+    internal suspend fun stopForExit() = withContext(Dispatchers.Main.immediate) {
+        stopInternal()
+        serviceStop?.let { withTimeout(10_000) { it.await() } }
+        Unit
+    }
+
     fun stopInternal() {
         if (serviceStop != null) return
         val playback = player

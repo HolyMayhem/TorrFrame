@@ -30,22 +30,17 @@ class TelemetryTests {
             StandardTestDispatcher(testScheduler))
     private fun TestScope.tick() { advanceTimeBy(11); runCurrent() }
 
-    @Test fun optInIssuesIdentityAndBackgroundUseOrPreviewCannotSend() = runTest {
+    @Test fun defaultEnabledPersistsIdentityAndBackgroundUseOrPreviewCannotSend() = runTest {
         val store = Storage()
         val clock = Time()
         var calls = 0
         val client = controller(store, clock) { calls++; TelemetryReceipt(clock.now.day) }
         client.initialize()
-        client.foreground(true)
-        tick()
+        assertEquals(TelemetryConsent.Enabled, client.consent.value)
+        val first = requireNotNull(store.current.id)
+        assertEquals(4, UUID.fromString(first).version())
         client.record(TelemetryFeature.BuiltinPlayer)
-        assertTrue(JSONObject(client.preview()).isNull("installationID"))
-        assertNull(store.current.id)
-        assertEquals(0, calls)
-        client.foreground(false)
-        assertTrue(client.choose(true))
-        assertEquals(4, UUID.fromString(store.current.id).version())
-        val first = store.current.id
+        assertEquals(first, JSONObject(client.preview()).getString("installationID"))
         tick()
         assertEquals(0, calls)
         val restarted = controller(store, clock) { calls++; TelemetryReceipt(clock.now.day) }
@@ -146,14 +141,16 @@ class TelemetryTests {
         assertEquals(3, attempts)
     }
 
-    @Test fun offerOnceAndNoIdentifierForDecline() = runTest {
+    @Test fun disablingStatisticsStaysDisabledAcrossRestarts() = runTest {
         val store = Storage()
         val client = controller(store, Time())
         client.initialize()
-        assertTrue(client.claimOffer())
-        assertFalse(controller(store, Time()).also { it.initialize() }.claimOffer())
         assertTrue(client.choose(false))
+        val restarted = controller(store, Time())
+        restarted.initialize()
+        assertEquals(TelemetryConsent.Disabled, restarted.consent.value)
         assertNull(store.current.id)
+        assertTrue(JSONObject(restarted.preview()).isNull("installationID"))
     }
 
     @Test fun endpointIsExplicitAndDebugCanOnlyUseLiteralLoopback() {

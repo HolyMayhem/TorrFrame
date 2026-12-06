@@ -41,6 +41,8 @@ class ServerController(private val context: Context, private val api: TorrServer
     private var idleJob: Job? = null
     private val waiters = AtomicInteger()
 
+    @Volatile private var closedForExit = false
+
     @Volatile var foreground = false
         private set
     @Volatile var playbackOwned = false
@@ -64,13 +66,13 @@ class ServerController(private val context: Context, private val api: TorrServer
 
     fun foreground(visible: Boolean) {
         foreground = visible
-        if (visible) scope.launch { start(manual = false) }
+        if (visible && !closedForExit) scope.launch { start(manual = false) }
         scheduleIdleStop()
     }
 
     @Synchronized fun scheduleIdleStop() {
         idleJob?.cancel()
-        if (!needed) idleJob = scope.launch(Dispatchers.IO) {
+        if (!needed && !closedForExit) idleJob = scope.launch(Dispatchers.IO) {
             delay(15_000)
             lock.withLock { if (!needed) stopManagedProcess() }
         }
@@ -81,7 +83,7 @@ class ServerController(private val context: Context, private val api: TorrServer
         try {
             val await = lock.withLock {
                 val config = settings.state.value
-                if (!config.useLocalServer || (config.localServerPaused && !manual)) return@withLock false
+                if (closedForExit || !config.useLocalServer || (config.localServerPaused && !manual)) return@withLock false
                 if (manual && config.localServerPaused) settings.update { it.copy(localServerPaused = false) }
                 if (mutable.value is ServerState.Running) return@withLock false
                 if (mutable.value is ServerState.Error && !manual) return@withLock false
@@ -108,7 +110,7 @@ class ServerController(private val context: Context, private val api: TorrServer
         val recovery = ServerRecovery()
         while (currentCoroutineContext().isActive) {
             val config = settings.state.value
-            if (!config.useLocalServer || config.localServerPaused || !needed) {
+            if (closedForExit || !config.useLocalServer || config.localServerPaused || !needed) {
                 mutable.value = ServerState.Stopped
                 return
             }
@@ -244,6 +246,23 @@ class ServerController(private val context: Context, private val api: TorrServer
         }
     }
 
+    internal fun beginExit() {
+        closedForExit = true
+        foreground = false
+        idleJob?.cancel()
+    }
+
+    internal fun resumeAfterExit() { closedForExit = false }
+
+    internal suspend fun stopForExit() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            backgroundOwned = false
+            mutableExternalPlayback.value = false
+            mutableConnectionGeneration.value++
+            stopManagedProcess()
+        }
+    }
+
     suspend fun stop() = withContext(Dispatchers.IO) {
         lock.withLock {
             ensureIdle()
@@ -273,6 +292,7 @@ class ServerController(private val context: Context, private val api: TorrServer
     }
 
     suspend fun requireRunning() {
+        check(!closedForExit) { context.uiString(R.string.exit_app_title) }
         val config = settings.state.value
         if (!config.useLocalServer) {
             withTimeout(12_000) { api.at(config.torrServerUrl).version() }

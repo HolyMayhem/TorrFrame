@@ -32,13 +32,14 @@ class PhoneRemoteManager(private val graph: AppGraph) {
     private var runtime: PhoneRemoteServer? = null
     private var generation = 0L
     suspend fun initialize() = configuration.withLock {
-        if (initialized) return@withLock
+        if (initialized || graph.isExiting) return@withLock
         try {
             prefs.load(); sessions.load(); initialized = true
             if (prefs.state.value.enabled) startService() else sessions.clear()
         } catch (e: Exception) { if (e is CancellationException) throw e; error() }
     }
     private fun startService() {
+        if (graph.isExiting) return
         try { graph.app.startForegroundService(Intent(graph.app, PhoneRemoteService::class.java)) }
         catch (_: RuntimeException) { error() }
     }
@@ -66,13 +67,31 @@ class PhoneRemoteManager(private val graph: AppGraph) {
         require(value in 1024..65535 && value != graph.settings.state.value.port)
         prefs.save(prefs.state.value.copy(port = value))
     }
+    internal suspend fun stopForExit() = configuration.withLock {
+        try {
+            lock.withLock {
+                generation++
+                stopLocked()
+                mutable.value = PhoneRemoteState(port = prefs.state.value.port)
+            }
+        } finally {
+            initialized = false
+            graph.app.stopService(Intent(graph.app, PhoneRemoteService::class.java))
+        }
+    }
+
     fun pairingLink(): PairingLink {
         check(state.value.status == PhoneRemoteStatus.Running)
         return pairing.issue(state.value.url)
     }
     private suspend fun stopLocked() { pairing.clear(); runtime?.stop(); runtime = null }
     suspend fun serve(scope: CoroutineScope) {
-        val owner = lock.withLock { ++generation; stopLocked(); generation }
+        val owner = lock.withLock {
+            if (graph.isExiting) return
+            generation++
+            stopLocked()
+            generation
+        }
         val connectivity = graph.app.getSystemService(android.net.ConnectivityManager::class.java)
         val resolver = LocalAddressResolver(graph.app)
         val changes = Channel<Unit>(Channel.CONFLATED)
@@ -89,7 +108,7 @@ class PhoneRemoteManager(private val graph: AppGraph) {
             changes.trySend(Unit)
             for (signal in changes) {
                 lock.withLock {
-                    if (generation != owner) return@withLock
+                    if (generation != owner || graph.isExiting) return@withLock
                     val preference = prefs.state.value
                     if (!preference.enabled) { stopLocked(); mutable.value = PhoneRemoteState(port = preference.port); return@withLock }
                     val address = resolver.current()

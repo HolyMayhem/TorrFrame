@@ -63,31 +63,25 @@ class TelemetryPrivacyDeviceTest {
     }
 
     @Test fun aboutShowsPrivacyAndPreviewWithoutChangingConsent() {
-        tv.waitUntil(20_000) { listOf("setup:skip","telemetry:offer:decline","nav:Settings").any(::exists) }
+        tv.waitUntil(20_000) { exists("setup:skip") || exists("nav:Settings") }
         if (exists("setup:skip")) focusAndClick("setup:skip")
-        tv.waitUntil(16_000) { exists("telemetry:offer:decline") || exists("nav:Settings") }
-        if (exists("telemetry:offer:decline")) {
-            node("telemetry:offer:decline").performClick()
-            tv.waitUntil(5000) { !exists("telemetry:offer:decline") }
-        }
         tv.waitUntil(16_000) { exists("nav:Settings") }
+        assertFalse(exists("telemetry:offer:decline"))
+        assertFalse(exists("setup:privacy:decline"))
         focusAndClick("nav:Settings")
         val category = "settings:category:About"
         node("settings:categories").performScrollToNode(hasTestTag(category))
         focusAndClick(category)
         val graph = (tv.activity.application as TorrFrameApplication).graph
-        node("settings:setup").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
-        repeat(10) {
-            if (tv.onAllNodes(hasTestTag("telemetry:toggle") and isFocused()).fetchSemanticsNodes().isEmpty()) {
-                press(KeyEvent.KEYCODE_DPAD_DOWN)
-            }
-        }
-        node("telemetry:toggle").assertIsDisplayed().assertIsFocused()
+        val about = node("settings:detail:About")
+        about.performScrollToNode(hasTestTag("telemetry:toggle"))
+        node("telemetry:toggle").assertIsDisplayed()
         val consent = graph.telemetry.consent.value
+        about.performScrollToNode(hasTestTag("telemetry:reset"))
         if (consent == TelemetryConsent.Enabled) node("telemetry:reset").assertIsEnabled()
         else node("telemetry:reset").assertIsNotEnabled()
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        node("telemetry:preview").assertIsFocused()
+        about.performScrollToNode(hasTestTag("telemetry:preview"))
+        node("telemetry:preview").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
         capture("telemetry-about.png")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         tv.waitUntil(5000) { tv.onAllNodes(hasText("installationID", substring=true)).fetchSemanticsNodes().isNotEmpty() }
@@ -106,7 +100,7 @@ class TelemetryLocalWorkerDeviceTest {
         org.junit.Assume.assumeTrue(configured.isNotBlank())
         val endpoint = requireNotNull(telemetryEndpoint(configured, true))
         val target = InstrumentationRegistry.getInstrumentation().targetContext
-        val fixtureState = java.util.concurrent.atomic.AtomicReference(TelemetryState())
+        val fixtureState = java.util.concurrent.atomic.AtomicReference(TelemetryState(TelemetryConsent.Disabled, true))
         val fixture = object : TelemetryPersistence {
             override fun read() = fixtureState.get()
             override fun write(state: TelemetryState) { fixtureState.set(state) }

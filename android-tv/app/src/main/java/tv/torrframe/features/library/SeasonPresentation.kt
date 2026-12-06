@@ -130,19 +130,10 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
                 }
             }
         }
-        val infoShape = RoundedCornerShape(8.dp)
-        val info = rememberTvButtonMotion(shape = infoShape, container = Color.Transparent, content = TextPrimary,
-            outline = Color.Transparent, focusedContainer = SurfaceSecondary, focusedOutline = Accent,
-            focusedContent = TextPrimary)
-        info.LabeledButton(onClick = { info.activate(); showInfo() },
-            modifier = infoModifier.padding(end = 8.dp).heightIn(min = 48.dp).focusRequester(infoFocus)
-                .focusProperties { left = playFocus }
-                .testTag("movie:file-info:${file.id}").then(info.modifier)
-                .then(info.pointerClick(action = showInfo)),
-            shape = infoShape, padding = PaddingValues(horizontal = 8.dp)) {
-            TvText(stringResource(R.string.library_episode_details), style = MaterialTheme.typography.labelLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, translate = false)
-        }
+        TvIconAction(R.drawable.ic_file_info, stringResource(R.string.library_episode_details),
+            modifier = infoModifier.padding(end = 8.dp).focusRequester(infoFocus)
+                .focusProperties { left = playFocus }.testTag("movie:file-info:${file.id}"),
+            iconSize = 22.dp, action = showInfo)
     }
 }
 
@@ -209,10 +200,10 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().then(scrollNavigation).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TvAction(stringResource(R.string.library_close_details),
-                        modifier = Modifier.focusRequester(closeFocus).focusProperties { if (television) up = bodyFocus },
-                        translate = false, action = close)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TvBackAction(Modifier.focusRequester(closeFocus).focusProperties { if (television) up = bodyFocus }
+                        .testTag("movie:details:back"), close)
                     if (play != null) TvAction("Watch", modifier = Modifier
                         .focusProperties { if (television) up = bodyFocus }.testTag("movie:details:play"),
                         icon = R.drawable.ic_play, action = play)

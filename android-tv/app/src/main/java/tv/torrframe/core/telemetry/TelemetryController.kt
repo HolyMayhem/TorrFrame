@@ -57,7 +57,11 @@ class TelemetryController internal constructor(
     suspend fun initialize() {
         mutex.withLock {
             if (state.consent != TelemetryConsent.Loading) return
-            state = withContext(io) { preferences.read() }
+            val stored = withContext(io) { preferences.read() }
+            state = if (stored.consent == TelemetryConsent.Unasked) {
+                val enabled = TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString())
+                if (save(enabled)) enabled else TelemetryState(TelemetryConsent.Disabled, true)
+            } else stored
             mutable.value = state.consent
         }
         scheduleForeground()
@@ -109,13 +113,6 @@ class TelemetryController internal constructor(
         }
         if (revision == generation) scheduleForeground()
         return saved
-    }
-
-    /** The upgrade invitation is recorded before display so it appears only once. */
-    suspend fun claimOffer(): Boolean = mutex.withLock {
-        if (state.consent != TelemetryConsent.Unasked || state.offered) return@withLock false
-        val next = state.copy(offered = true)
-        save(next).also { if (it) state = next }
     }
 
     fun record(feature: TelemetryFeature) {

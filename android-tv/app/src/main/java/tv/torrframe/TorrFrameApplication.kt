@@ -86,9 +86,42 @@ class AppGraph(val app: Application) {
     val updates = tv.torrframe.features.updates.UpdateManager(app, this)
     val metadataEditor = MetadataEditor(store, metadataProviders, settings)
     val externalPlayers = tv.torrframe.features.player.ExternalPlayers(app)
-    val playback = tv.torrframe.features.player.PlaybackCoordinator(app, { settings.state.value }) { server.foreground }
+    val playback = tv.torrframe.features.player.PlaybackCoordinator(app, { settings.state.value }) {
+        server.foreground && !isExiting
+    }
     val library = LibraryRepository(store, api, server, jackett, metadata, settings, scope, serverOperations)
     val phoneRemote by lazy { tv.torrframe.phoneRemote.server.PhoneRemoteManager(this) }
+    @Volatile internal var isExiting = false
+        private set
+    private var exitInProgress = false
+
+    internal suspend fun closeSession(): Boolean {
+        if (exitInProgress) return false
+        exitInProgress = true
+        isExiting = true
+        server.beginExit()
+        telemetry.foreground(false)
+        uiSounds.foreground(false)
+        connection.foreground(false)
+        var success = true
+        suspend fun stop(operation: suspend () -> Unit) {
+            try { operation() }
+            catch (e: Exception) {
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                android.util.Log.w("TorrFrameExit", "Shutdown step failed: ${e.javaClass.simpleName}")
+                success = false
+            }
+        }
+        try {
+            stop { phoneRemote.stopForExit() }
+            stop { playback.stopForExit() }
+            stop { LocalServerService.stop(app) }
+            stop { server.stopForExit() }
+            http.client.dispatcher.cancelAll()
+            return success
+        } finally { exitInProgress = false }
+    }
+
     @android.annotation.SuppressLint("UseKtx") // Must check commit result before exposing the persistent menu.
     suspend fun toggleDeveloper(): Boolean? = developerAccessLock.withLock {
         val enabled = !developer.enabled
@@ -143,7 +176,7 @@ class AppGraph(val app: Application) {
                 scope.launch {
                     runCatching {
                         ready.await()
-                        if (visible > 0) {
+                        if (visible > 0 && !isExiting) {
                             telemetry.foreground(true)
                             uiSounds.foreground(true)
                             server.foreground(true)
@@ -159,7 +192,12 @@ class AppGraph(val app: Application) {
                 }
             }
             override fun onActivityStopped(activity: Activity) { visible--; if(visible == 0) { telemetry.foreground(false); uiSounds.foreground(false); server.foreground(false); connection.foreground(false) } }
-            override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                if (activity is MainActivity && isExiting && !exitInProgress) {
+                    server.resumeAfterExit()
+                    isExiting = false
+                }
+            }
             override fun onActivityDestroyed(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivityResumed(activity: Activity) {}

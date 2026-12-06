@@ -102,7 +102,7 @@ class MainActivity : TorrFrameActivity() {
                             AppLanguage(settings.uiLanguage) {
                                 val insets = if (television) Modifier else Modifier.safeDrawingPadding().imePadding()
                                 Box(Modifier.fillMaxSize().background(Background).then(insets)) {
-                                    AppScreen(graph, covered) { mainReady = true }
+                                    AppScreen(graph, covered, finishAndRemoveTask = ::finishAndRemoveTask) { mainReady = true }
                                     tv.torrframe.onboarding.SetupHost(graph, enabled = preferencesReady && !covered)
                                 }
                             }
@@ -143,7 +143,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         else -> error("Unknown ViewModel")
     } as T
 }
-@Composable private fun AppScreen(graph: AppGraph, startupCovered: Boolean, onReady: () -> Unit) {
+@Composable private fun AppScreen(graph: AppGraph, startupCovered: Boolean, finishAndRemoveTask: () -> Unit, onReady: () -> Unit) {
     val context = LocalContext.current
     val developerUnlockedMessage = stringResource(R.string.developer_unlocked)
     val developerLockedMessage = stringResource(R.string.developer_locked)
@@ -352,10 +352,25 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }
     }
+    var exiting by remember { mutableStateOf(false) }
     if (settingsOpen && !startupCovered) SettingsScreen(set, server, settings, torrSet, connection, torrSettings,
         initialCategory = settingsCategory,
         onSetup = { settingsOpen = false; graph.setup.restart() },
         dismiss = { settingsOpen = false; restoreSettingsFocus = true },
+        exiting = exiting,
+        onExit = {
+            if (!exiting) {
+                exiting = true
+                graph.scope.launch {
+                    if (graph.closeSession()) finishAndRemoveTask()
+                    else {
+                        exiting = false
+                        android.widget.Toast.makeText(context, context.uiString(R.string.exit_app_failed),
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        },
         phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) }) {
         UpdatesPanel(update, updates) {
             updates.installer()?.let { intent -> runCatching { context.startActivity(intent) }.onFailure { updates.installerFailed() } }
