@@ -8,6 +8,8 @@ import android.view.KeyEvent
 import tv.torrframe.core.device.TorrFrameActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
+import tv.torrframe.core.device.DeviceType
+import tv.torrframe.core.device.LocalDeviceProfile
 import tv.torrframe.core.device.ProvideDeviceProfile
 import tv.torrframe.core.device.applyTelevisionOrientation
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
@@ -237,6 +239,14 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val selected = lib.items.find { detail in it.torrentHashes }
     val layout = LocalTvLayout.current
     val bottomTabs = layout.compact && !layout.short
+    val wideTablet = LocalDeviceProfile.current.type == DeviceType.Tablet && !layout.compact
+    val screenInset = if (wideTablet) TvDimensions.screenInset else layout.screenInset
+    val topInset = when {
+        wideTablet -> 20.dp
+        layout.television -> 16.dp
+        else -> 8.dp
+    }
+    val screenGap = if (wideTablet) TvDimensions.sectionGap else 10.dp
     val navigation: @Composable RowScope.() -> Unit = {
         listOf("Search", "Library").forEach { tab ->
             val fill = if (bottomTabs) Modifier.weight(1f) else Modifier
@@ -253,9 +263,10 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         }
     }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().testTag("app:screen").background(Background).padding(horizontal = layout.screenInset)
-        .padding(top = if (layout.television) 16.dp else 8.dp,
-            bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().testTag("app:screen").background(Background)
+        .padding(horizontal = screenInset)
+        .padding(top = topInset, bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(screenGap)) {
         val headerInset = if (layout.television) 0.dp else 8.dp
         Box(Modifier.fillMaxWidth().padding(horizontal = headerInset).height(48.dp).testTag("app:header")
             .focusProperties { down = screenFocus }.focusGroup()) {
