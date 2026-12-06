@@ -1,0 +1,20 @@
+gradle.beforeProject { project ->
+    if (project.path == ':torrent-search') {
+        project.afterEvaluate {
+            def sources = project.sourceSets.create('diagnostics')
+            project.kotlin.sourceSets.getByName('diagnostics').kotlin.srcDir(System.getenv('TORRFRAME_DIAGNOSTICS_SOURCE'))
+            sources.compileClasspath += project.sourceSets.main.output
+            sources.runtimeClasspath += project.sourceSets.main.output
+            project.configurations.diagnosticsImplementation.extendsFrom(project.configurations.testImplementation)
+            project.dependencies.add('diagnosticsImplementation', 'com.squareup.okhttp3:okhttp:5.5.0')
+            project.dependencies.add('diagnosticsCompileOnly', 'org.jspecify:jspecify:1.0.0')
+            project.tasks.register('diagnoseSearch', Test) {
+                testClassesDirs = sources.output.classesDirs
+                classpath = sources.runtimeClasspath
+                systemProperty 'diagnostics.output', System.getenv('TORRFRAME_DIAGNOSTICS_OUTPUT')
+                testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+                outputs.upToDateWhen { false }
+            }
+        }
+    }
+}

@@ -4,6 +4,32 @@ import { useEffect, useState, useRef } from "react";
 import { useAction, type Actions } from "../actions";
 import type { TorrentResult, SearchPreset } from "../types";
 import { Button, Empty, Icon, Poster, size } from "../components/Ui";
+
+type SearchSourceState = { name: string; phase: string; count: number; issue?: string | null };
+type SearchResponse = {
+  items: TorrentResult[];
+  partial: boolean;
+  hiddenByFilters?: number;
+  sources?: SearchSourceState[];
+};
+
+function sourceStatus({ phase, count, issue }: SearchSourceState) {
+  switch (phase) {
+    case "Waiting": return t("Ожидание", "Waiting");
+    case "Searching": return t("Поиск…", "Searching…");
+    case "Complete": return t(`Найдено ${count}`, `${count} found`);
+    case "Empty": return t("Ничего не найдено", "No results");
+    case "Partial":
+      if (issue === "AccessRestricted") return t(`Найдено ${count}, доступ ограничен`, `${count} found, access restricted`);
+      if (issue === "AuthenticationRequired") return t(`Найдено ${count}, нужен вход`, `${count} found, sign-in required`);
+      return t(`Найдено ${count}, частично`, `${count} found, partial`);
+    case "AuthenticationRequired": return t("Нужен вход", "Sign-in required");
+    case "AccessRestricted": return t("Доступ ограничен", "Access restricted");
+    case "InvalidResponse": return t("Ошибка ответа", "Invalid response");
+    case "TimedOut": return t("Тайм-аут", "Timed out");
+    default: return t("Недоступен", "Unavailable");
+  }
+}
 export function Search({
   actions,
   preset,
@@ -88,7 +114,7 @@ function TorrentSearch({
   const [source, setSource] = useState("builtin"),
     [filter, setFilter] = useState(preset.filter || "Movies"),
     [results, setResults] = useState<TorrentResult[] | null>(null),
-    [partial, setPartial] = useState(false),
+    [summary, setSummary] = useState<Omit<SearchResponse, "items"> | null>(null),
     [added, setAdded] = useState<Record<string, string>>({}),
     [sort, setSort] = useState("seeds");
   const { run, busy, disabled } = useAction(actions);
@@ -97,7 +123,7 @@ function TorrentSearch({
   const searchVersion = useRef(0);
   useEffect(() => {
     searchVersion.current++;
-    setResults(null); setPartial(false);
+    setResults(null); setSummary(null);
     if (!jackettEnabled && source === "jackett") {
       setSource("builtin");
       setFilter(current => current === "All" ? "Movies" : current);
@@ -107,13 +133,13 @@ function TorrentSearch({
   useEffect(() => {
     setFilter(preset.filter || "Movies");
     setResults(null);
-    setPartial(false);
+    setSummary(null);
   }, [preset]);
   const search = async () => {
     if (!query.trim() || (source === "jackett" && !jackettEnabled)) return;
     const version = ++searchVersion.current;
     const titleMatches = query.trim() === preset.query.trim();
-    const response = await run<{ items: TorrentResult[]; partial: boolean }>(
+    const response = await run<SearchResponse>(
       "search",
       {
         query: query.trim(),
@@ -125,8 +151,9 @@ function TorrentSearch({
       },
     );
     if (response && version === searchVersion.current) {
-      setResults(response.items);
-      setPartial(response.partial);
+      const { items, ...details } = response;
+      setResults(items);
+      setSummary(details);
     }
   };
   const add = async (result: TorrentResult) => {
@@ -143,8 +170,10 @@ function TorrentSearch({
     results &&
     [...results].sort((a, b) => {
       const priority = preferRussian ? (b.russianRank ?? 0) - (a.russianRank ?? 0) : 0;
-      return priority || (sort === "size" ? b.size - a.size : b.seeds - a.seeds);
+      return priority || (sort === "size" ? (b.size ?? -1) - (a.size ?? -1) : (b.seeds ?? -1) - (a.seeds ?? -1));
     });
+  const hidden = summary?.hiddenByFilters ?? 0;
+  const sources = summary?.sources ?? [];
   return (
     <>
       <label className="field">
@@ -202,6 +231,14 @@ function TorrentSearch({
           </button>
         ))}
       </div>
+      {sources.length > 0 && (
+        <div className="chips muted" aria-label={t("Статусы источников", "Source statuses")}>
+          {sources.map((item) => <span key={item.name}>{item.name} · {sourceStatus(item)}</span>)}
+        </div>
+      )}
+      {hidden > 0 && sorted && sorted.length > 0 && (
+        <p className="muted">{t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)}</p>
+      )}
       {source === "jackett" &&
       !actions.remote.state?.settings.jackettKeyConfigured ? (
         <Empty icon="search" title={t("Подключите Jackett")}>
@@ -219,8 +256,12 @@ function TorrentSearch({
           {t("Введите название. Раздачи появятся после поиска.")}{" "}
         </Empty>
       ) : sorted.length === 0 ? (
-        <Empty icon="search" title={t("Ничего не найдено")}>
-          {t("Попробуйте другое название или измените категорию.")}{" "}
+        <Empty icon="search" title={hidden > 0
+          ? t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)
+          : summary?.partial ? t("Поиск не завершился", "Search was incomplete") : t("Ничего не найдено")}>
+          {hidden > 0 ? t("Проверьте фильтры TorrentSearch.", "Check the TorrentSearch filters.")
+            : summary?.partial ? t("Проверьте статусы источников.", "Check the source statuses.")
+            : t("Попробуйте другое название или измените категорию.")}
         </Empty>
       ) : (
         <>
@@ -238,7 +279,7 @@ function TorrentSearch({
               <option value="size">{t("По размеру")} </option>
             </select>
           </div>
-          {partial && (
+          {summary?.partial && (
             <p className="notice">
               {t("Некоторые индексаторы вернули неполные результаты.")}{" "}
             </p>
@@ -253,8 +294,8 @@ function TorrentSearch({
                   <strong>{result.metadata?.title || result.title}</strong>
                   <p>{result.title}</p>
                   <div className="torrent-stats">
-                    <span className="seed">↑ {result.seeds}</span>
-                    <span>{size(result.size)}</span>
+                    <span className="seed">↑ {result.seeds ?? "—"}</span>
+                    <span>{result.size == null ? "—" : size(result.size)}</span>
                     <span>{result.tracker}</span>
                   </div>
                   <Button

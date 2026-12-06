@@ -104,8 +104,8 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
                     TvAction(label,selected=s.titleMode==mode,modifier=Modifier.testTag("ts:title:${mode.name}").semantics { selected=s.titleMode==mode }) { change { it.copy(titleMode=mode) } }
                 }
             }
-            TvText(text("Russian titles use TMDB. If unavailable, the available title is used. Year is included; series also search without the year.",
-                "Русское название берётся из TMDB. Если его нет, используется доступное. Учитывается год; сериалы также ищутся без года."),color=Muted)
+            TvText(text("The search starts without a year. The release year helps match results and can be used in a follow-up query.",
+                "Поиск начинается без года. Год выпуска помогает проверить совпадения и может использоваться в дополнительном запросе."),color=Muted)
         }
     }
     item("ts:reset") { TvAction(text("Restore TorrentSearch defaults","Сбросить настройки TorrentSearch"),modifier=Modifier.testTag("ts:reset")) { change { TorrentSearchOptions() } } }

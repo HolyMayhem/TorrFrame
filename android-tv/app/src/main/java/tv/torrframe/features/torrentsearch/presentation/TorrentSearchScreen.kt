@@ -52,8 +52,13 @@ import java.util.Locale
         TvText(state.queries.joinToString(" / "),color=Muted,maxLines=2,translate=false,modifier=Modifier.testTag("torrentsearch:query"))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             TvText(torrentText("Seeds ↓","Сиды ↓"),color=Accent)
-            TvText(if(state.searching) torrentText("Searching…","Поиск…") else torrentText("Results: ","Найдено: ")+state.snapshot.results.size,
-                color=Muted,modifier=Modifier.testTag("torrentsearch:status"))
+            Column(horizontalAlignment = Alignment.End) {
+                TvText(if(state.searching) torrentText("Searching…","Поиск…") else torrentText("Results: ","Найдено: ")+state.snapshot.results.size,
+                    color=Muted,modifier=Modifier.testTag("torrentsearch:status"))
+                if (state.snapshot.hiddenByFilters > 0 && (state.searching || state.snapshot.results.isNotEmpty())) {
+                    TvText(hiddenByFilters(state.snapshot.hiddenByFilters), color = Muted)
+                }
+            }
         }
         if(state.searching) {
             val finished=state.snapshot.sources.count { it.phase !in setOf(SourcePhase.Waiting,SourcePhase.Searching) }
@@ -64,28 +69,22 @@ import java.util.Locale
         val television = LocalTvLayout.current.television
         val sources: @Composable () -> Unit = {
             state.snapshot.sources.forEach { source ->
-                val suffix=when(source.phase) {
-                    SourcePhase.Complete -> "✓"
-                    SourcePhase.Failed -> torrentText("unavailable","недоступен")
-                    SourcePhase.TimedOut -> torrentText("timeout","тайм-аут")
-                    SourcePhase.Waiting -> "·"
-                    SourcePhase.Searching -> "…"
-                }
-                TvText("${source.name}: $suffix",style=MaterialTheme.typography.labelLarge,color=Muted,translate=false)
+                TvText("${source.name} · ${sourceStatus(source)}",style=MaterialTheme.typography.labelLarge,color=Muted,translate=false)
             }
         }
         if (television) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) { sources() }
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) { sources() }
-        val failed=state.snapshot.sources.count { it.phase in setOf(SourcePhase.Failed,SourcePhase.TimedOut) }
-        if(failed>0 && state.snapshot.results.isNotEmpty()) TvText(torrentText("Some sources are unavailable; other results are shown.","Часть источников недоступна. Показаны результаты остальных."),color=Muted)
+        val failed=state.snapshot.sources.count { it.phase.hasProblem }
+        if(failed>0 && state.snapshot.results.isNotEmpty()) TvText(torrentText("Some sources returned incomplete results.","Часть источников вернула неполную выдачу."),color=Muted)
         if(state.adding!=null) TvText(torrentText("Adding / loading video files…","Добавление / загрузка списка видео…"),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"))
         if(state.actionError!=null) TvText(actionError(state.actionError),color=Muted,modifier=Modifier.testTag("torrentsearch:action-error"))
         if(!state.searching && state.snapshot.results.isEmpty()) TvText(
-            if(state.snapshot.sources.isEmpty() && !state.searchError) torrentText("No enabled sources support this title. Choose sources in TorrentSearch settings.","Нет включённых источников для этого типа. Выберите их в настройках TorrentSearch.")
-            else if(state.searchError || (failed>0 && failed==state.snapshot.sources.size)) torrentText("Sources are unavailable. Check the connection and retry.","Источники недоступны. Проверьте подключение и повторите поиск.")
-            else torrentText("No torrents found with these settings. Change filters or retry later.","С этими настройками торренты не найдены. Измените фильтры или повторите позже."),color=Muted,modifier=Modifier.testTag("torrentsearch:empty"))
+            if(state.snapshot.hiddenByFilters > 0) hiddenByFilters(state.snapshot.hiddenByFilters)
+            else if(state.snapshot.sources.isEmpty() && !state.searchError) torrentText("No enabled sources support this title. Choose sources in TorrentSearch settings.","Нет включённых источников для этого типа. Выберите их в настройках TorrentSearch.")
+            else if(state.searchError || (failed>0 && failed==state.snapshot.sources.size)) torrentText("Search could not finish. Check the source statuses and retry.","Поиск не завершился. Проверьте статусы источников и повторите поиск.")
+            else torrentText("No torrents found.","Раздачи не найдены."),color=Muted,modifier=Modifier.testTag("torrentsearch:empty"))
         LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth().focusRequester(listFocus).onFocusChanged { resultsHaveFocus=it.hasFocus }.focusGroup().testTag("torrentsearch:results"),
             contentPadding=PaddingValues(6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             itemsIndexed(state.snapshot.results,key={ _,row -> row.key }) { index,row ->
@@ -123,6 +122,30 @@ import java.util.Locale
 @Composable private fun actionError(error: TorrentActionError) = when(error) {
     TorrentActionError.Add -> torrentText("Could not add the torrent. Check TorrServer and the source, or select another result.","Не удалось добавить торрент. Проверьте TorrServer и источник или выберите другую раздачу.")
     TorrentActionError.Files -> torrentText("Torrent added, but video files are unavailable. Try later from the library.","Торрент добавлен, но список видео недоступен. Попробуйте позже из медиатеки.")
+    TorrentActionError.Link -> androidx.compose.ui.res.stringResource(tv.torrframe.R.string.torrent_search_link_unavailable)
+}
+
+@Composable private fun hiddenByFilters(count: Int) =
+    torrentText("Hidden by filters: $count", "Скрыто фильтрами: $count")
+
+@Composable private fun sourceStatus(source: SourceState): String {
+    val count = source.count
+    return when (source.phase) {
+        SourcePhase.Waiting -> torrentText("waiting", "ожидание")
+        SourcePhase.Searching -> if (count == 0) torrentText("searching…", "поиск…") else torrentText("$count found…", "найдено $count…")
+        SourcePhase.Complete -> torrentText("$count found", "найдено $count")
+        SourcePhase.Empty -> torrentText("no results", "ничего не найдено")
+        SourcePhase.Partial -> when (source.issue) {
+            SourcePhase.AccessRestricted -> torrentText("$count found, access restricted", "найдено $count, доступ ограничен")
+            SourcePhase.AuthenticationRequired -> torrentText("$count found, sign-in required", "найдено $count, нужен вход")
+            else -> torrentText("$count found, partial", "найдено $count, частично")
+        }
+        SourcePhase.AuthenticationRequired -> torrentText("sign-in required", "нужен вход")
+        SourcePhase.AccessRestricted -> torrentText("access restricted", "доступ ограничен")
+        SourcePhase.InvalidResponse -> torrentText("invalid response", "ошибка ответа")
+        SourcePhase.TimedOut -> torrentText("timed out", "тайм-аут")
+        SourcePhase.Unavailable -> torrentText("unavailable", "недоступен")
+    }
 }
 private fun size(row: TorrentResult): String {
     row.sizeBytes?.let { value ->

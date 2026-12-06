@@ -63,12 +63,17 @@ class RemoteCommands(private val graph: AppGraph) {
                         args.optInt("year").takeIf { it in 1800..2200 }, if (filter == "TV Shows") MediaType.Series else MediaType.Movie,
                         args.optInt("tmdbId").takeIf { it > 0 }), options)
                     val page = graph.torrentSearch.search(target, options).last()
-                    if (page.sources.any { it.phase == SourcePhase.Complete }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
-                    JSONObject().put("partial", page.sources.any { it.phase in listOf(SourcePhase.Failed, SourcePhase.TimedOut) })
-                        .put("sources", JSONArray(page.sources.map { JSONObject().put("name", it.name).put("phase", it.phase.name).put("count", it.count) }))
+                    if (page.sources.any { it.answered }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
+                    JSONObject().put("partial", page.sources.any { it.phase.hasProblem })
+                        .put("hiddenByFilters", page.hiddenByFilters)
+                        .put("sources", JSONArray(page.sources.map {
+                            JSONObject().put("name", it.name).put("phase", it.phase.name).put("count", it.count)
+                                .put("issue", it.issue?.name ?: JSONObject.NULL)
+                        }))
                         .put("items", JSONArray(page.results.take(200).map { result ->
                             JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result))).put("title", result.title)
-                                .put("size", result.sizeBytes ?: 0).put("seeds", result.seeds ?: 0).put("peers", result.peers ?: 0)
+                                .put("size", (result.sizeBytes ?: tv.torrserve.torrentsearch.model.TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
+                                .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
                                 .put("russianRank", result.russianRelease.ordinal)
                                 .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
                         }))

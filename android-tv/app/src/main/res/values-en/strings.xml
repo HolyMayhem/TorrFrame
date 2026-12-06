@@ -411,4 +411,5 @@
     <string name="performance_normal">Normal</string>
     <string name="performance_high">High</string>
     <string name="settings_build_date">Build date %1$s</string>
+    <string name="torrent_search_link_unavailable">This torrent link is unavailable. Select another result.</string>
 </resources>

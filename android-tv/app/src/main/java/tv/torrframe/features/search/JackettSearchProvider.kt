@@ -1,7 +1,9 @@
 package tv.torrframe.features.search
 
 import tv.torrframe.core.storage.Settings
+import tv.torrframe.core.network.ServiceFailure
 import tv.torrserve.torrentsearch.model.*
+import tv.torrserve.torrentsearch.provider.SearchFailure
 import tv.torrserve.torrentsearch.provider.SearchProvider
 
 /** Jackett uses the same aggregation, filters and TV result actions as built-in providers. */
@@ -11,7 +13,9 @@ class JackettSearchProvider(private val client: JackettClient, private val setti
     override suspend fun search(query: String, type: MediaType): List<TorrentResult> {
         val config = settings()
         require(config.jackettEnabled && config.jackettConfigured) { "Configure and enable Jackett first." }
-        return client.search(config, query, if (type == MediaType.Movie) "Movies" else "TV Shows").results.map { row ->
+        val page = try { client.search(config, query, if (type == MediaType.Movie) "Movies" else "TV Shows") }
+        catch (e: ServiceFailure) { throw SearchFailure.http(e.status, e) }
+        return page.results.map { row ->
             TorrentResult(ID, name, row.title, seeds = row.seeds.toLong(), peers = row.peers.toLong(), sizeBytes = row.size,
                 magnet = row.link.takeIf { TorrentIdentity.hash(it) != null },
                 torrentUrl = row.link.takeIf { TorrentIdentity.web(it) != null },

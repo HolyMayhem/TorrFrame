@@ -12,7 +12,7 @@ import tv.torrserve.torrentsearch.model.*
 
 data class TorrentPlayback(val hash: String, val file: TorrentFile)
 enum class TorrentSearchSource { Builtin, Jackett }
-enum class TorrentActionError { Add, Files }
+enum class TorrentActionError { Add, Files, Link }
 data class TorrentSearchUi(val target: SearchTarget? = null, val snapshot: SearchSnapshot = SearchSnapshot(),
     val queries: List<String> = emptyList(), val options: TorrentSearchOptions = TorrentSearchOptions(),
     val starting: Boolean = false, val adding: String? = null, val added: Set<String> = emptySet(),
@@ -50,7 +50,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 var used = false
                 searchEngine.search(queryTarget,config).collect { snapshot ->
                     if (version == generation) {
-                        if (!used && source == TorrentSearchSource.Builtin && snapshot.sources.any { it.phase == SourcePhase.Complete }) {
+                        if (!used && source == TorrentSearchSource.Builtin && snapshot.sources.any { it.answered }) {
                             used = true
                             onBuiltinSearch()
                         }
@@ -85,7 +85,14 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 }
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
-                if(version==generation) mutable.update { it.copy(actionError=if(added)TorrentActionError.Files else TorrentActionError.Add) }
+                if (version == generation) mutable.update {
+                    val error = when {
+                        added -> TorrentActionError.Files
+                        e is tv.torrframe.core.server.ApplicationActionFailure && e.resource == tv.torrframe.R.string.torrent_search_link_unavailable -> TorrentActionError.Link
+                        else -> TorrentActionError.Add
+                    }
+                    it.copy(actionError = error)
+                }
             } finally { if(version==generation) mutable.update { it.copy(adding=null) } }
         }
     }

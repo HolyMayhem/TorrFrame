@@ -1,6 +1,19 @@
 package tv.torrserve.torrentsearch.provider
 
 import tv.torrserve.torrentsearch.model.*
+import java.io.IOException
+
+class SearchFailure(val phase: SourcePhase, cause: Throwable? = null) : IOException(cause) {
+    companion object {
+        fun http(status: Int, cause: Throwable? = null) = SearchFailure(when (status) {
+            401 -> SourcePhase.AuthenticationRequired
+            403, 429, 451 -> SourcePhase.AccessRestricted
+            408, 504 -> SourcePhase.TimedOut
+            -1, -2 -> SourcePhase.InvalidResponse
+            else -> SourcePhase.Unavailable
+        }, cause)
+    }
+}
 
 /** Network implementation is injected by the host app, without any server dependency. */
 interface SearchTransport {

@@ -198,9 +198,9 @@ export type Command =
 export interface TorrentResult {
   handle: string;
   title: string;
-  size: number;
-  seeds: number;
-  peers: number;
+  size: number | null;
+  seeds: number | null;
+  peers: number | null;
   tracker: string;
   russianRank?: number;
   metadata: Metadata | null;

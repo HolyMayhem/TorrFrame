@@ -8,31 +8,49 @@ import java.util.Locale
 enum class MediaType { Movie, Series }
 data class SearchTarget(val title: String, val originalTitle: String = "", val year: Int? = null, val type: MediaType = MediaType.Movie, val tmdbId: Int? = null) {
     fun queries(mode: SearchTitleMode = SearchTitleMode.Both): List<String> {
-        fun clean(value: String) = value.replace(Regex("[\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(160)
-        val original = clean(originalTitle).ifBlank { clean(title) }
-        val local = clean(title)
-        val dated: (String) -> String = { name -> if (name.isBlank()) "" else if (year != null && !Regex("\\b$year\\b").containsMatchIn(name)) "$name $year" else name }
-        val names=when(mode) { SearchTitleMode.Original->listOf(original);SearchTitleMode.Russian->listOf(local.ifBlank { original });SearchTitleMode.Both->listOf(original,local) }
-        return (names.map(dated) + if (type == MediaType.Series) names else emptyList())
-            .filter { it.isNotBlank() }.distinctBy { it.lowercase(Locale.ROOT) }
+        val local = SearchTitles.bare(title, year)
+        val original = SearchTitles.bare(originalTitle, year).ifBlank { local }
+        val names = when (mode) {
+            SearchTitleMode.Original -> listOf(original)
+            SearchTitleMode.Russian -> listOf(local.ifBlank { original })
+            SearchTitleMode.Both -> listOf(original, local)
+        }.filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }
+        val dated = names.map { name ->
+            if (year == null || Regex("\\b$year\\b").containsMatchIn(name)) name else "$name $year"
+        }
+        return (names + names.map(SearchTitles::withoutLatinAccents) + dated)
+            .distinctBy { it.lowercase(Locale.ROOT) }.take(4)
     }
 }
 data class TorrentResult(val providerId: String, val providerName: String, val title: String,
     val seeds: Long? = null, val peers: Long? = null, val sizeBytes: Long? = null, val sizeText: String? = null,
     val magnet: String? = null, val torrentUrl: String? = null, val detailsUrl: String? = null,
     val trackers: Set<String> = setOf(providerName),
-    val russianRelease: RussianRelease = RussianRelease.fromTitle(title)) {
+    val russianRelease: RussianRelease = RussianRelease.fromTitle(title),
+    val mediaType: MediaType? = null, val releaseYear: Int? = null) {
     val infoHash get() = magnet?.let(TorrentIdentity::hash)
-    val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${detailsUrl ?: torrentUrl ?: title}"
+    val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${TorrentIdentity.web(torrentUrl) ?: TorrentIdentity.web(detailsUrl) ?: title}"
     val quality get() = VideoQuality.from(title)
 }
 sealed interface TorrentLink {
     data class Magnet(val value: String) : TorrentLink
     data class FileUrl(val value: String) : TorrentLink
 }
-enum class SourcePhase { Waiting, Searching, Complete, Failed, TimedOut }
-data class SourceState(val id: String, val name: String, val phase: SourcePhase = SourcePhase.Waiting, val count: Int = 0)
-data class SearchSnapshot(val results: List<TorrentResult> = emptyList(), val sources: List<SourceState> = emptyList()) {
+enum class SourcePhase {
+    Waiting, Searching, Complete, Empty, Partial,
+    AuthenticationRequired, AccessRestricted, InvalidResponse, TimedOut, Unavailable;
+
+    val hasProblem get() = when (this) {
+        Waiting, Searching, Complete, Empty -> false
+        else -> true
+    }
+}
+data class SourceState(val id: String, val name: String, val phase: SourcePhase = SourcePhase.Waiting,
+    val count: Int = 0, val issue: SourcePhase? = null) {
+    val answered get() = phase == SourcePhase.Complete || phase == SourcePhase.Empty || phase == SourcePhase.Partial
+}
+data class SearchSnapshot(val results: List<TorrentResult> = emptyList(), val sources: List<SourceState> = emptyList(),
+    val hiddenByFilters: Int = 0) {
     val searching get() = sources.any { it.phase == SourcePhase.Waiting || it.phase == SourcePhase.Searching }
 }
 object TorrentIdentity {

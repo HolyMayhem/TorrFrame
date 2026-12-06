@@ -5,17 +5,25 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import tv.torrframe.core.network.Http
+import tv.torrframe.core.network.ServiceFailure
 import tv.torrframe.features.search.TorrentPayload
 import tv.torrserve.torrentsearch.model.TorrentIdentity
 import tv.torrserve.torrentsearch.provider.SearchTransport
+import tv.torrserve.torrentsearch.provider.SearchFailure
 
 class TorrentSearchNetwork(private val http: Http) : SearchTransport {
     private fun request(url: String) = Request.Builder().url(requireNotNull(url.toHttpUrlOrNull()))
         .header("User-Agent","TorrFrame-TorrentSearch/1.0")
-    override suspend fun get(url: String, headers: Map<String,String>): ByteArray = http.bytes(
-        request(url).apply { headers.forEach { (k,v) -> header(k,v) } }.build(), "TorrentSearch", 3 * 1024 * 1024)
-    override suspend fun post(url: String, body: String, contentType: String): ByteArray = http.bytes(
-        request(url).post(body.toRequestBody("$contentType; charset=utf-8".toMediaType())).build(), "TorrentSearch",3 * 1024 * 1024)
+    override suspend fun get(url: String, headers: Map<String,String>): ByteArray =
+        search(request(url).apply { headers.forEach { (k,v) -> header(k,v) } }.build())
+    override suspend fun post(url: String, body: String, contentType: String): ByteArray =
+        search(request(url).post(body.toRequestBody(contentType.toMediaType())).build())
+
+    private suspend fun search(request: Request): ByteArray = try {
+        http.bytes(request, "TorrentSearch", 3 * 1024 * 1024)
+    } catch (e: ServiceFailure) {
+        throw SearchFailure.http(e.status, e)
+    }
 
     /** Download only after selection, with the same bounds/redirect rules as the existing importer. */
     suspend fun download(urlString: String): TorrentPayload {
