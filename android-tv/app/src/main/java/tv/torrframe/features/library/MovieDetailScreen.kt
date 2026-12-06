@@ -80,6 +80,7 @@ private sealed interface DetailRow {
     val directRef = metadata?.takeIf { isSeries && it.provider.uppercase(java.util.Locale.ROOT) in setOf("TMDB", "CUB") }
         ?.id?.toIntOrNull()?.takeIf { it > 0 }?.let { CatalogRef(it, CatalogType.Tv) }
     val language by vm.episodeLanguage.collectAsState(initial = vm.currentEpisodeLanguage)
+    val posterLanguage by vm.posterLanguage.collectAsState(initial = vm.currentPosterLanguage)
     var resolvedRef by remember(metadata, language) { mutableStateOf<CatalogRef?>(null) }
     val openedEpisodes = season != null || allEpisodes
     LaunchedEffect(metadata, language, grouped, openedEpisodes, directRef) {
@@ -88,10 +89,10 @@ private sealed interface DetailRow {
         }
     }
     val ref = directRef ?: resolvedRef
-    val seasonDetails = remember(ref, language) { mutableStateMapOf<Int, CatalogSeason>() }
-    var posters by remember(ref, language) { mutableStateOf(emptyMap<Int, String>()) }
+    val seasonDetails = remember(ref, language, posterLanguage) { mutableStateMapOf<Int, CatalogSeason>() }
+    var posters by remember(ref, language, posterLanguage) { mutableStateOf(emptyMap<Int, String>()) }
     val seasonNumbers = remember(groups) { groups.mapNotNull(SeasonGroup::number) }
-    LaunchedEffect(ref, language, grouped, allEpisodes, seasonNumbers) {
+    LaunchedEffect(ref, language, posterLanguage, grouped, allEpisodes, seasonNumbers) {
         if (!grouped || allEpisodes || ref == null) return@LaunchedEffect
         val cached = vm.cachedSeasonPosters(ref, seasonNumbers, language)
         posters = cached
@@ -102,7 +103,7 @@ private sealed interface DetailRow {
             group.entries.map { it.file.episodeKey to requireNotNull(group.number) }
         }.toMap()
     }
-    LaunchedEffect(ref, language, grouped, allEpisodes, season?.number, seasonsByFile) {
+    LaunchedEffect(ref, language, posterLanguage, grouped, allEpisodes, season?.number, seasonsByFile) {
         if (!grouped || ref == null) return@LaunchedEffect
         if (!allEpisodes) {
             season?.number?.let { number ->

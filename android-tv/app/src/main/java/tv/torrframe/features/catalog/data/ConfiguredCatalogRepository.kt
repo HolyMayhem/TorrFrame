@@ -40,7 +40,7 @@ class ConfiguredCatalogRepository(
     @Synchronized private fun sources(): Sources {
         val config = settings().connection()
         active?.takeIf { it.config == config }?.let { return it }
-        val primary = CatalogRepositoryImpl(TmdbCatalogApi(tmdb), cache, scope, namespace = "tmdb:")
+        val primary = CatalogRepositoryImpl(TmdbCatalogApi(tmdb), cache, scope, namespace = "tmdb:", posterLanguage = { settings().posterLanguage })
         val digest = MessageDigest.getInstance("SHA-256").digest((config.effectiveCubUrl + "\n" + config.cubToken).toByteArray())
             .joinToString("") { "%02x".format(it) }
         val backup = CatalogRepositoryImpl(CubCatalogApi(http, config), cache, scope, namespace = "cub:v2:$digest:", provider = CatalogOrigin.Cub)

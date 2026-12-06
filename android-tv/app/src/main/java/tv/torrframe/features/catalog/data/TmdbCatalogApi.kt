@@ -3,6 +3,7 @@ package tv.torrframe.features.catalog.data
 import org.json.JSONObject
 import java.time.LocalDate
 import tv.torrframe.core.network.CatalogJsonClient
+import tv.torrframe.core.network.PosterLanguage
 import tv.torrframe.features.catalog.domain.*
 
 interface CatalogRemote {
@@ -11,6 +12,9 @@ interface CatalogRemote {
     suspend fun section(section: CatalogSection, language: String, page: Int): JSONObject
     suspend fun search(query: String, language: String, page: Int): JSONObject
     suspend fun details(ref: CatalogRef, language: String): JSONObject
+    suspend fun imageDetails(ref: CatalogRef, language: String, preference: PosterLanguage): JSONObject = details(ref, language)
+    suspend fun imageSeason(ref: CatalogRef, number: Int, language: String, preference: PosterLanguage, original: String): JSONObject =
+        season(ref, number, language)
     suspend fun discover(filter: CatalogFilter, type: CatalogType, language: String, page: Int): JSONObject
 }
 class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: () -> LocalDate = LocalDate::now) : CatalogRemote {
@@ -18,6 +22,15 @@ class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: (
         require(ref.type == CatalogType.Tv && ref.id > 0 && number >= 0)
         return client.get("tv/${ref.id}/season/$number", mapOf("language" to language))
     }
+    override suspend fun imageSeason(ref: CatalogRef, number: Int, language: String, preference: PosterLanguage, original: String): JSONObject {
+        require(ref.type == CatalogType.Tv && ref.id > 0 && number >= 0)
+        val route = "tv/${ref.id}/season/$number"
+        val payload = optionalGet(route, mapOf("language" to language, "append_to_response" to "images",
+            "include_image_language" to CatalogImages.requestedLanguages(language, original))) ?: season(ref, number, language)
+        CatalogImages.choose(payload, language, preference, original)
+        return payload
+    }
+
     override suspend fun related(ref: CatalogRef, source: CatalogRelatedSource, language: String, page: Int) =
         client.get("${ref.type.path}/${ref.id}/${source.path}", mapOf("language" to language, "page" to page.toString()))
     override suspend fun section(section: CatalogSection, language: String, page: Int): JSONObject {
@@ -41,7 +54,33 @@ class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: (
         return client.get("discover/${type.path}", params)
     }
     override suspend fun details(ref: CatalogRef, language: String): JSONObject {
-        val result = client.get("${ref.type.path}/${ref.id}", mapOf("language" to language, "append_to_response" to "credits,alternative_titles,external_ids"))
+        return detailResponse(ref, language, null)
+    }
+
+    override suspend fun imageDetails(ref: CatalogRef, language: String, preference: PosterLanguage): JSONObject =
+        detailResponse(ref, language, preference)
+
+    private suspend fun detailResponse(ref: CatalogRef, language: String, preference: PosterLanguage?): JSONObject {
+        val route = "${ref.type.path}/${ref.id}"
+        val params = mapOf("language" to language, "append_to_response" to "credits,alternative_titles,external_ids")
+        val imageParams = params + mapOf("append_to_response" to "${params.getValue("append_to_response")},images",
+            "include_image_language" to CatalogImages.requestedLanguages(language))
+        val result = preference?.let { optionalGet(route, imageParams) } ?: client.get(route, params)
+        if (preference != null) {
+            val original = result.text("original_language")
+            if (preference == PosterLanguage.Original && original.matches(Regex("[a-z]{2}")) &&
+                original !in CatalogImages.requestedLanguages(language).split(',')) {
+                val extra = optionalGet("$route/images", mapOf("include_image_language" to original))
+                val combined = result.optJSONObject("images") ?: JSONObject()
+                for (kind in listOf("posters", "backdrops")) {
+                    val rows = combined.optJSONArray(kind) ?: org.json.JSONArray()
+                    extra?.optJSONArray(kind).objects().forEach { rows.put(it) }
+                    combined.put(kind, rows)
+                }
+                result.put("images", combined)
+            }
+            CatalogImages.choose(result, language, preference, original)
+        }
         val titleField = if (ref.type == CatalogType.Movie) "title" else "name"
         val originalField = if (ref.type == CatalogType.Movie) "original_title" else "original_name"
         // Title equality is a reason to inspect explicit translation metadata, not proof

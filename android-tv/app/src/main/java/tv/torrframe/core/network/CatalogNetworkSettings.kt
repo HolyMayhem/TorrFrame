@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 enum class CatalogRoute { Direct, Auto, Proxy }
 enum class CatalogSource { Tmdb, Cub, Auto }
+enum class PosterLanguage { Auto, Russian, English, Original, Unspecified }
 
 /** Catalog selection and automatic poster recovery are independent. */
 data class CatalogNetworkSettings(
@@ -18,11 +19,12 @@ data class CatalogNetworkSettings(
     val cubToken: String = "",
     val showFavorites: Boolean = true,
     val showWatchLater: Boolean = true,
+    val posterLanguage: PosterLanguage = PosterLanguage.Auto,
 ) {
     val effectiveCubUrl get() = cubUrl.ifBlank { PUBLIC_CUB_URL }
     val cubConfigured get() = effectiveCubUrl.isNotBlank()
     /** Home layout changes must not invalidate network requests or caches. */
-    fun connection() = copy(showFavorites = true, showWatchLater = true)
+    fun connection() = copy(showFavorites = true, showWatchLater = true, posterLanguage = PosterLanguage.Auto)
     fun validated(): CatalogNetworkSettings {
         require(imageMirrors.size <= 3 && imageMirrors.distinct().size == imageMirrors.size)
         listOf(apiProxy, cubUrl).filter(String::isNotBlank).forEach(::endpoint)
@@ -37,7 +39,7 @@ data class CatalogNetworkSettings(
     /** Secrets are persisted separately using SettingsStore's Android Keystore encryption. */
     fun encode(): String = JSONObject().put("route", route.name).put("apiProxy", apiProxy)
         .put("imageMirrors", JSONArray(imageMirrors)).put("source", source.name).put("cubUrl", cubUrl)
-        .put("showFavorites", showFavorites).put("showWatchLater", showWatchLater).toString()
+        .put("showFavorites", showFavorites).put("showWatchLater", showWatchLater).put("posterLanguage", posterLanguage.name).toString()
 
     companion object {
         const val PUBLIC_CUB_URL = "https://tmdb.cub.best/"
@@ -59,6 +61,7 @@ data class CatalogNetworkSettings(
                 (0 until mirrors.length()).map { mirrors.getString(it) },
                 CatalogSource.valueOf(j.optString("source", "Tmdb")), j.optString("cubUrl"), token,
                 j.optBoolean("showFavorites", true), j.optBoolean("showWatchLater", true),
+                PosterLanguage.entries.firstOrNull { it.name == j.optString("posterLanguage") } ?: PosterLanguage.Auto,
             ).validated()
         } catch (_: Exception) { CatalogNetworkSettings() }
 
@@ -71,6 +74,7 @@ data class CatalogNetworkSettings(
             cubToken = if (draft.cubToken != base.cubToken) draft.cubToken else current.cubToken,
             showFavorites = if (draft.showFavorites != base.showFavorites) draft.showFavorites else current.showFavorites,
             showWatchLater = if (draft.showWatchLater != base.showWatchLater) draft.showWatchLater else current.showWatchLater,
+            posterLanguage = if (draft.posterLanguage != base.posterLanguage) draft.posterLanguage else current.posterLanguage,
         )
     }
 }

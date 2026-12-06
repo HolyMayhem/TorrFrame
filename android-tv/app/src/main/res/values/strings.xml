@@ -464,4 +464,10 @@
     <string name="search_source_ready">Подключение установлено</string>
     <string name="search_source_unsupported">Сервер не поддерживает этот поиск</string>
     <string name="search_source_failed">Не удалось подключиться</string>
+    <string name="catalog_poster_language">Язык постеров</string>
+    <string name="catalog_poster_auto">Автоматически</string>
+    <string name="catalog_poster_russian">Русский</string>
+    <string name="catalog_poster_english">Английский</string>
+    <string name="catalog_poster_original">Оригинальный язык</string>
+    <string name="catalog_poster_unspecified">Без языковой метки</string>
 </resources>

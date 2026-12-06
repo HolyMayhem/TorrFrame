@@ -35,7 +35,7 @@ private fun catalogRef(key: String): CatalogRef? {
 class CatalogViewModel(private val repository: CatalogRepository, languages: Flow<String>, private val saved: SavedStateHandle,
     private val now: () -> Long = System::currentTimeMillis,
     private val userLists: CatalogUserLists = MemoryCatalogUserLists(),
-    configurationChanges: Flow<*> = emptyFlow<Unit>()) : ViewModel() {
+    configurationChanges: Flow<*> = emptyFlow<Unit>(), posterChanges: Flow<*> = emptyFlow<Unit>()) : ViewModel() {
     private val visits = saved.get<ArrayList<String>>("catalogDetailTrail").orEmpty().mapNotNull { value ->
         val entry = value.substringBefore('|').toLongOrNull() ?: return@mapNotNull null
         catalogRef(value.substringAfter('|'))?.let { CatalogDetailVisit(it, entry) }
@@ -163,6 +163,15 @@ class CatalogViewModel(private val repository: CatalogRepository, languages: Flo
         state.value.selected?.let{open(it,true)}
     }
     init { viewModelScope.launch { configurationChanges.distinctUntilChanged().drop(1).collect { refresh() } } }
+    init { viewModelScope.launch {
+        posterChanges.distinctUntilChanged().drop(1).collect {
+            state.value.selected?.let { ref ->
+                detailRevision++
+                detailsJob?.cancel()
+                loadDetails(ref, false)
+            }
+        }
+    } }
     fun retrySearch() { if (state.value.query.isNotBlank()) scheduleSearch(true) }
     fun retryResults() { if ((state.value.results.failedPage ?: 1) > 1) moreSearch() else retrySearch() }
     fun retrySection(section: CatalogSection) { loadSection(section, more = (state.value.sections.getValue(section).failedPage ?: 1) > 1, force = true) }

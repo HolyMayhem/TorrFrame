@@ -1,6 +1,7 @@
 package tv.torrframe.phoneRemote.api
 
 import org.json.JSONObject
+import tv.torrframe.core.network.PosterLanguage
 import tv.torrframe.core.storage.*
 import tv.torrframe.features.player.*
 
@@ -72,7 +73,7 @@ internal object RemoteSettings {
     }
     private fun catalogNetwork(current: tv.torrframe.core.network.CatalogNetworkSettings, edits: JSONObject?): tv.torrframe.core.network.CatalogNetworkSettings {
         if (edits == null) return current
-        require(edits.keys().asSequence().all { it in setOf("route", "source", "apiProxy", "imageMirrors", "cubUrl", "cubToken", "showFavorites", "showWatchLater") })
+        require(edits.keys().asSequence().all { it in setOf("route", "source", "apiProxy", "imageMirrors", "cubUrl", "cubToken", "showFavorites", "showWatchLater", "posterLanguage") })
         fun text(key: String, old: String) = if (edits.has(key)) edits.getString(key) else old
         fun flag(key: String, old: Boolean): Boolean {
             if (!edits.has(key)) return old
@@ -86,7 +87,8 @@ internal object RemoteSettings {
             source = tv.torrframe.core.network.CatalogSource.valueOf(text("source", current.source.name)),
             apiProxy = text("apiProxy", current.apiProxy), imageMirrors = mirrors,
             cubUrl = text("cubUrl", current.cubUrl), cubToken = text("cubToken", current.cubToken),
-            showFavorites = flag("showFavorites", current.showFavorites), showWatchLater = flag("showWatchLater", current.showWatchLater)).validated()
+            showFavorites = flag("showFavorites", current.showFavorites), showWatchLater = flag("showWatchLater", current.showWatchLater),
+            posterLanguage = PosterLanguage.valueOf(text("posterLanguage", current.posterLanguage.name))).validated()
     }
     private fun merge(base: JSONObject, edits: JSONObject?, optional: Set<String> = emptySet()): JSONObject {
         edits?.keys()?.asSequence()?.forEach { key ->

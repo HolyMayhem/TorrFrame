@@ -8,12 +8,14 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import tv.torrframe.features.catalog.domain.*
 import tv.torrframe.core.network.ServiceFailure
+import tv.torrframe.core.network.PosterLanguage
 
 class CatalogRepositoryImpl(
     private val api: CatalogRemote, private val cache: CatalogCache, private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     private val namespace: String = "",
     private val provider: CatalogOrigin = CatalogOrigin.Tmdb,
+    private val posterLanguage: (() -> PosterLanguage)? = null,
 ) : CatalogRepository {
     private data class Request(val task: Deferred<String>, var users: Int)
     private val requests = mutableMapOf<String, Request>()
@@ -66,22 +68,35 @@ class CatalogRepositoryImpl(
     override fun search(query: String, language: String, page: Int, force: Boolean) = load(
         "search:${digest(query.trim())}:$language:$page", HOUR, DAY, force,
         { CatalogParser.page(it) }, { api.search(query.trim(), language, page) })
-    private fun seasonKey(ref: CatalogRef, number: Int, language: String) = "season:${ref.key}:$number:$language"
-    override fun season(ref: CatalogRef, number: Int, language: String) = load(
-        seasonKey(ref, number, language), 3 * DAY, 30 * DAY, false,
-        { CatalogParser.season(it, number) }, { api.season(ref, number, language) })
+    private fun seasonKey(ref: CatalogRef, number: Int, language: String, poster: PosterLanguage?) =
+        "season:${ref.key}:$number:$language" + (poster?.let { ":${it.name}" } ?: "")
+    override fun season(ref: CatalogRef, number: Int, language: String): kotlinx.coroutines.flow.Flow<CatalogLoad<CatalogSeason>> {
+        val poster = posterLanguage?.invoke()
+        return load(seasonKey(ref, number, language, poster), 3 * DAY, 30 * DAY, false,
+            { CatalogParser.season(it, number) }, {
+                if (poster == null) api.season(ref, number, language) else {
+                    val original = cachedItem(ref, language)?.originalLanguage.orEmpty()
+                    api.imageSeason(ref, number, language, poster, original)
+                }
+            })
+    }
     override suspend fun cachedSeason(ref: CatalogRef, number: Int, language: String): CatalogSeason? =
-        cached(namespace + seasonKey(ref, number, language))?.let { entry ->
+        cached(namespace + seasonKey(ref, number, language, posterLanguage?.invoke()))?.let { entry ->
             runCatching { CatalogParser.season(JSONObject(entry.payload), number) }.getOrNull()
         }
-    private fun detailsKey(ref: CatalogRef, language: String) = "details:v2:${ref.key}:$language"
+    private fun detailsKey(ref: CatalogRef, language: String, poster: PosterLanguage?) =
+        "details:v2:${ref.key}:$language" + (poster?.let { ":${it.name}" } ?: "")
     override suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? =
-        cached(namespace + detailsKey(ref, language))?.let { entry ->
+        (cached(namespace + detailsKey(ref, language, posterLanguage?.invoke())) ?: cached(namespace + detailsKey(ref, language, null)))?.let { entry ->
             runCatching { CatalogParser.item(JSONObject(entry.payload), ref.type) }.getOrNull()
         }
-    override fun details(ref: CatalogRef, language: String, force: Boolean) = load(
-        detailsKey(ref, language), 3 * DAY, 7 * DAY, force,
-        { CatalogParser.details(it, ref.type) }, { api.details(ref, language) })
+    override fun details(ref: CatalogRef, language: String, force: Boolean): kotlinx.coroutines.flow.Flow<CatalogLoad<CatalogDetails>> {
+        val poster = posterLanguage?.invoke()
+        return load(detailsKey(ref, language, poster), 3 * DAY, 7 * DAY, force,
+            { CatalogParser.details(it, ref.type) }, {
+                if (poster == null) api.details(ref, language) else api.imageDetails(ref, language, poster)
+            })
+    }
     override fun related(ref: CatalogRef, source: CatalogRelatedSource, language: String, page: Int, force: Boolean) = load(
         "related:${source.path}:${ref.key}:$language:$page", DAY, 7 * DAY, force,
         { CatalogParser.page(it, ref.type).let { page -> page.copy(items = page.items.filterNot { it.ref == ref }) } },

@@ -19,6 +19,15 @@ export function CatalogNetworkSettings({ value, edit }: {
       </select>
     </label>
     <p className="muted">{t("В автоматическом режиме CUB используется при ошибке TMDB. Подробные карточки остаются на TMDB. CUB может возвращать русские названия.", "Automatic mode uses CUB if TMDB fails. Full details still use TMDB. CUB may return Russian titles.")}</p>
+    <label className="field">{t("Язык постеров", "Poster language")}
+      <select value={network.posterLanguage ?? "Auto"} onChange={e => change("posterLanguage", e.target.value)}>
+        <option value="Auto">{t("Автоматически", "Automatic")}</option>
+        <option value="Russian">{t("Русский", "Russian")}</option>
+        <option value="English">{t("Английский", "English")}</option>
+        <option value="Original">{t("Оригинальный язык", "Original language")}</option>
+        <option value="Unspecified">{t("Без языковой метки", "Prefer untagged")}</option>
+      </select>
+    </label>
     <Toggle label={t("Показывать избранное в начале каталога", "Show favorites at the top of the catalog")} checked={network.showFavorites ?? true} onChange={value => change("showFavorites", value)} />
     <Toggle label={t("Показывать «Смотреть позже» в начале каталога", "Show Watch later at the top of the catalog")} checked={network.showWatchLater ?? true} onChange={value => change("showWatchLater", value)} />
     <details><summary>{t("Дополнительные настройки подключения", "Advanced connection settings")}</summary>

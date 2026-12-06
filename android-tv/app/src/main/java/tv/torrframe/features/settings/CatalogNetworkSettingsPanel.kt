@@ -28,6 +28,21 @@ import tv.torrframe.ui.theme.Muted
             }
         }
         TvText(stringResource(R.string.catalog_source_hint), color = Muted)
+        TvText(stringResource(R.string.catalog_poster_language), color = Muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PosterLanguage.entries.forEach { language ->
+                val label = when (language) {
+                    PosterLanguage.Auto -> R.string.catalog_poster_auto
+                    PosterLanguage.Russian -> R.string.catalog_poster_russian
+                    PosterLanguage.English -> R.string.catalog_poster_english
+                    PosterLanguage.Original -> R.string.catalog_poster_original
+                    PosterLanguage.Unspecified -> R.string.catalog_poster_unspecified
+                }
+                TvAction(stringResource(label), selected = value.posterLanguage == language) {
+                    change { it.copy(posterLanguage = language) }
+                }
+            }
+        }
         TvToggle(stringResource(R.string.catalog_show_favorites), value.showFavorites, Modifier.testTag("catalog:home:Favorites")) { enabled ->
             change { it.copy(showFavorites = enabled) }
         }

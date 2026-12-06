@@ -69,11 +69,13 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     internal val currentEpisodeLanguage get() = graph.settings.state.value.language
+    internal val currentPosterLanguage get() = graph.settings.state.value.catalogNetwork.posterLanguage
+    internal val posterLanguage = graph.settings.state.map { it.catalogNetwork.posterLanguage }.distinctUntilChanged()
     internal val episodeLanguage = graph.settings.state.map { it.language }.distinctUntilChanged()
     internal suspend fun cachedSeasonPosters(ref: CatalogRef, numbers: List<Int>, language: String): Map<Int, String> {
         val headers = graph.catalog.cachedItem(ref, language)?.seasonPosters.orEmpty()
         return numbers.mapNotNull { number ->
-            val poster = headers[number] ?: graph.catalog.cachedSeason(ref, number, language)?.poster
+            val poster = graph.catalog.cachedSeason(ref, number, language)?.poster?.takeIf(String::isNotBlank) ?: headers[number]
             poster?.takeIf(String::isNotBlank)?.let { number to it }
         }.toMap()
     }

@@ -92,6 +92,7 @@ export interface CatalogNetworkSettings {
   source: "Tmdb" | "Cub" | "Auto";
   showFavorites: boolean;
   showWatchLater: boolean;
+  posterLanguage?: "Auto" | "Russian" | "English" | "Original" | "Unspecified";
   apiProxy: string;
   imageMirrors: string[];
   cubUrl: string;
