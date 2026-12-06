@@ -12,7 +12,7 @@ import tv.torrserve.torrentsearch.provider.SearchFailure
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EngineTests {
-    private fun row(id:Int,seeds:Long?,provider:String="p")=TorrentResult(provider,provider,"Film $id 1080p WEB-DL",seeds,
+    private fun row(id:Int,seeds:Long?,provider:String="p")=TorrentResult(provider,provider,"Film 1080p WEB-DL - Group$id",seeds,
         magnet=TorrentIdentity.magnet("%040x".format(id)))
     private fun provider(name:String,search:suspend () -> List<TorrentResult>)=object:SearchProvider {
         override val id=name;override val name=name
@@ -74,7 +74,7 @@ class EngineTests {
         assertNull(TorrentIdentity.web("file:///etc/passwd"));assertNull(TorrentIdentity.web("https://user:pass@site/path"))
     }
     @Test fun queriesStartWithoutYearAndNormalizeUnicodeBeforeAlternatives() {
-        assertEquals(listOf("Interstellar","Интерстеллар","Interstellar 2014","Интерстеллар 2014"),
+        assertEquals(listOf("Interstellar","Интерстеллар","Interstellar 2014"),
             SearchTarget("Интерстеллар","Interstellar",2014).queries())
         assertEquals(listOf("Show","Show 2020"),SearchTarget("Show","Show",2020,MediaType.Series).queries())
         assertEquals(listOf("Film","Film 2024"),SearchTarget("Film (2024)","Film 2024",2024).queries())
@@ -118,9 +118,55 @@ class EngineTests {
         var calls = 0
         val source = provider("p") { calls++; (1..10).map { row(it, 9) } }
         val engine = TorrentSearchEngine(listOf(source), dispatcher = StandardTestDispatcher(testScheduler))
-        val final = engine.search(SearchTarget("Фильм", "Film", 2024)).last()
+        val final = engine.search(SearchTarget("Фильм", "Film", 2024), TorrentSearchOptions(preferRussian = false)).last()
         assertEquals(1, calls)
         assertEquals(10, final.sources.single().count)
+    }
+
+    @Test fun languagePreferenceRunsLocalizedNameOnceWithoutFilteringOthers() = runTest {
+        val calls = mutableListOf<String>()
+        val target = SearchTarget("Фильм", "Film", 2024, aliases = listOf(SearchAlias("Альт", "ru")))
+        var languageHint = false
+        val source = object : SearchProvider {
+            override val id = "p"
+            override val name = "p"
+            override suspend fun search(query: String, type: MediaType): List<TorrentResult> {
+                calls += query
+                return if (query == "Film") (1..8).map { id ->
+                    val title = if (languageHint) "Film 1080p Russian Audio" else "Film / Фильм 1080p"
+                    row(id, 50).copy(title = title, russianRelease = RussianRelease.fromTitle(title))
+                } else listOf(row(9, null).copy(title = "Фильм 1080p", reportedRussianAudio = true))
+            }
+        }
+        val engine = TorrentSearchEngine(listOf(source), dispatcher = StandardTestDispatcher(testScheduler))
+        val found = engine.search(target).last().results
+        assertEquals(listOf("Film", "Фильм"), calls)
+        assertEquals(9, found.size)
+        assertTrue(found.first().reportedRussianAudio)
+        assertTrue(found.drop(1).all { it.russianRelease == RussianRelease.Unknown })
+        calls.clear()
+        languageHint = true
+        assertEquals(8, engine.search(target).last().results.size)
+        assertEquals(listOf("Film"), calls)
+    }
+
+    @Test fun sparsePrimaryResultsTryAtMostOneAliasAndOneDatedQuery() = runTest {
+        val calls = mutableListOf<String>()
+        val target = SearchTarget("Фильм", "Film", 2024, aliases = listOf(
+            SearchAlias("Первый", "ru"), SearchAlias("Второй", "ru"), SearchAlias("Première", "fr")
+        ))
+        val source = object : SearchProvider {
+            override val id = "p"
+            override val name = "p"
+            override suspend fun search(query: String, type: MediaType): List<TorrentResult> {
+                calls += query
+                return if (query == "Film 2024") listOf(row(1, 3).copy(title = "Первый (2024) 1080p"))
+                    else emptyList()
+            }
+        }
+        val engine = TorrentSearchEngine(listOf(source), dispatcher = StandardTestDispatcher(testScheduler))
+        assertEquals(1, engine.search(target).last().results.size)
+        assertEquals(listOf("Film", "Фильм", "Первый", "Film 2024"), calls)
     }
 
     @Test fun irrelevantRowsAndWrongKnownYearOrTypeDoNotInflateTheFilterCount() = runTest {

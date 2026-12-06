@@ -74,7 +74,7 @@ class RemoteCommands(private val graph: AppGraph) {
                             JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result))).put("title", result.title)
                                 .put("size", (result.sizeBytes ?: tv.torrserve.torrentsearch.model.TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
                                 .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
-                                .put("russianRank", result.russianRelease.ordinal)
+                                .put("russianRank", result.russianPriority)
                                 .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
                         }))
                 }

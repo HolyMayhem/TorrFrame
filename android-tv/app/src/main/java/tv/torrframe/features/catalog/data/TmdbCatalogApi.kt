@@ -36,7 +36,7 @@ class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: (
         return client.get("discover/${type.path}", params)
     }
     override suspend fun details(ref: CatalogRef, language: String): JSONObject {
-        val result = client.get("${ref.type.path}/${ref.id}", mapOf("language" to language, "append_to_response" to "credits"))
+        val result = client.get("${ref.type.path}/${ref.id}", mapOf("language" to language, "append_to_response" to "credits,alternative_titles"))
         val titleField = if (ref.type == CatalogType.Movie) "title" else "name"
         val originalField = if (ref.type == CatalogType.Movie) "original_title" else "original_name"
         // Title equality is a reason to inspect explicit translation metadata, not proof
@@ -44,7 +44,9 @@ class TmdbCatalogApi(private val client: CatalogJsonClient, private val today: (
         val missingTitle = result.text(titleField).isBlank() ||
             (result.text(titleField) == result.text(originalField) && result.text("original_language") != language.substringBefore('-'))
         if (missingTitle || result.text("overview").isBlank()) {
-            val translations = optionalGet("${ref.type.path}/${ref.id}/translations", emptyMap())?.optJSONArray("translations").objects()
+            val translationPayload = optionalGet("${ref.type.path}/${ref.id}/translations", emptyMap())
+            if (translationPayload != null) result.put("translations", translationPayload)
+            val translations = translationPayload?.optJSONArray("translations").objects()
             fun translated(field: String, locale: String): String {
                 val iso = locale.substringBefore('-')
                 val country = locale.substringAfter('-', "")

@@ -68,7 +68,7 @@ class OptionsTests {
         val target=SearchTarget("Интерстеллар","Interstellar",2014)
         assertEquals(listOf("Interstellar","Interstellar 2014"),target.queries(SearchTitleMode.Original))
         assertEquals(listOf("Интерстеллар","Интерстеллар 2014"),target.queries(SearchTitleMode.Russian))
-        assertEquals(listOf("Interstellar","Интерстеллар","Interstellar 2014","Интерстеллар 2014"),target.queries(SearchTitleMode.Both))
+        assertEquals(listOf("Interstellar","Интерстеллар","Interstellar 2014"),target.queries(SearchTitleMode.Both))
         assertEquals(listOf("Сериал","Сериал 2020"),SearchTarget("Сериал","Show",2020,MediaType.Series).queries(SearchTitleMode.Russian))
     }
     @Test fun normalizationBoundsInvalidPersistedPolicyAndRetainsDisabledAll() {

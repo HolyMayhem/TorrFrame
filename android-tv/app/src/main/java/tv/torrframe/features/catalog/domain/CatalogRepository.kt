@@ -3,6 +3,7 @@ package tv.torrframe.features.catalog.domain
 import kotlinx.coroutines.flow.Flow
 
 interface CatalogRepository {
+    suspend fun cachedItem(ref: CatalogRef, language: String): CatalogItem? = null
     fun section(section: CatalogSection, language: String, page: Int = 1, force: Boolean = false): Flow<CatalogLoad<CatalogPage>>
     fun search(query: String, language: String, page: Int = 1, force: Boolean = false): Flow<CatalogLoad<CatalogPage>>
     fun details(ref: CatalogRef, language: String, force: Boolean = false): Flow<CatalogLoad<CatalogDetails>>

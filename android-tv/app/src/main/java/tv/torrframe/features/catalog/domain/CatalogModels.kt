@@ -10,10 +10,12 @@ enum class CatalogRelatedSource(val path: String) { Similar("similar"), Recommen
 data class CatalogRef(val id: Int, val type: CatalogType) {
     val key get() = "${type.path}:$id"
 }
+data class CatalogTitleAlias(val title: String, val language: String = "")
 data class CatalogItem(
     val ref: CatalogRef, val title: String, val originalTitle: String = "",
     val poster: String = "", val backdrop: String = "", val date: String = "",
     val rating: Double = 0.0, val votes: Int = 0,
+    val aliases: List<CatalogTitleAlias> = emptyList(), val seriesEndYear: Int? = null,
 ) { val year get() = date.take(4).toIntOrNull() }
 data class CatalogPage(val items: List<CatalogItem>, val page: Int, val totalPages: Int)
 data class CatalogDetails(
@@ -65,7 +67,30 @@ object CatalogParser {
         if (title.isBlank()) return null
         return CatalogItem(CatalogRef(id, type), title, original, image(j.text("poster_path"), "w342"),
             image(j.text("backdrop_path"), "w780"), j.text(if (movie) "release_date" else "first_air_date"),
-            j.optDouble("vote_average", 0.0).takeIf { it.isFinite() }?.coerceIn(0.0, 10.0) ?: 0.0, j.optInt("vote_count").coerceAtLeast(0))
+            j.optDouble("vote_average", 0.0).takeIf { it.isFinite() }?.coerceIn(0.0, 10.0) ?: 0.0, j.optInt("vote_count").coerceAtLeast(0),
+            aliases(j, title, original, movie),
+            j.text("last_air_date").take(4).toIntOrNull()?.takeIf {
+                !movie && j.text("status") in setOf("Ended", "Canceled") && it >= (j.text("first_air_date").take(4).toIntOrNull() ?: it)
+            })
+    }
+    private fun aliases(j: JSONObject, title: String, original: String, movie: Boolean): List<CatalogTitleAlias> {
+        val alternate = j.optJSONObject("alternative_titles")
+        val alternateRows = alternate?.optJSONArray("titles").objects() + alternate?.optJSONArray("results").objects() +
+            j.optJSONArray("alternative_titles").objects()
+        val translations = j.optJSONObject("translations")?.optJSONArray("translations").objects()
+        val localized = translations.mapNotNull { row ->
+            val translated = row.optJSONObject("data")?.text(if (movie) "title" else "name").orEmpty().trim()
+            translated.takeIf(String::isNotBlank)?.let { CatalogTitleAlias(it, row.text("iso_639_1").lowercase(java.util.Locale.ROOT)) }
+        }
+        val regional = alternateRows.mapNotNull { row ->
+            val alias = row.text("title").ifBlank { row.text("name") }.trim()
+            alias.takeIf(String::isNotBlank)?.let { CatalogTitleAlias(it, if (row.text("iso_3166_1") == "RU") "ru" else "") }
+        }
+        return (localized + regional).asSequence()
+            .filter { it.title.length in 2..160 && !it.title.equals(title, true) && !it.title.equals(original, true) }
+            .sortedByDescending { it.language == "ru" }
+            .distinctBy { it.title.lowercase(java.util.Locale.ROOT) }
+            .take(32).toList()
     }
     fun page(j: JSONObject, type: CatalogType? = null): CatalogPage = CatalogPage(
         j.optJSONArray("results").objects().mapNotNull { obj ->

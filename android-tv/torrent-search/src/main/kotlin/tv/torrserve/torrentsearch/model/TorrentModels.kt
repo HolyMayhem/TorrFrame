@@ -6,31 +6,54 @@ import java.net.URLEncoder
 import java.util.Locale
 
 enum class MediaType { Movie, Series }
-data class SearchTarget(val title: String, val originalTitle: String = "", val year: Int? = null, val type: MediaType = MediaType.Movie, val tmdbId: Int? = null) {
-    fun queries(mode: SearchTitleMode = SearchTitleMode.Both): List<String> {
+data class SearchAlias(val title: String, val language: String = "")
+
+data class SearchTarget(
+    val title: String, val originalTitle: String = "", val year: Int? = null,
+    val type: MediaType = MediaType.Movie, val tmdbId: Int? = null,
+    val aliases: List<SearchAlias> = emptyList(), val seriesEndYear: Int? = null,
+) {
+    internal data class QueryPlan(val primary: List<String>, val localized: String?, val alternate: String?, val dated: String?) {
+        val all get() = primary + listOfNotNull(alternate, dated)
+    }
+
+    internal fun queryPlan(mode: SearchTitleMode, preferRussian: Boolean = true): QueryPlan {
         val local = SearchTitles.bare(title, year)
         val original = SearchTitles.bare(originalTitle, year).ifBlank { local }
-        val names = when (mode) {
+        val russian = local.takeIf(SearchTitles::usesCyrillic)
+            ?: aliases.firstOrNull { it.language == "ru" }?.let { SearchTitles.bare(it.title, year) }?.takeIf(String::isNotBlank)
+        fun List<String>.distinctTitles() = filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }
+        val primary = when (mode) {
             SearchTitleMode.Original -> listOf(original)
-            SearchTitleMode.Russian -> listOf(local.ifBlank { original })
-            SearchTitleMode.Both -> listOf(original, local)
-        }.filter(String::isNotBlank).distinctBy { it.lowercase(Locale.ROOT) }
-        val dated = names.map { name ->
-            if (year == null || Regex("\\b$year\\b").containsMatchIn(name)) name else "$name $year"
+            SearchTitleMode.Russian -> listOf(russian ?: local.ifBlank { original })
+            SearchTitleMode.Both -> listOf(original, if (preferRussian && russian != null) russian else local)
+        }.distinctTitles()
+        val alternateNames = when (mode) {
+            SearchTitleMode.Original -> emptyList()
+            SearchTitleMode.Russian -> aliases.filter { it.language == "ru" }.map { it.title }
+            SearchTitleMode.Both -> listOf(local) + aliases.sortedByDescending { preferRussian && it.language == "ru" }.map { it.title }
         }
-        return (names + names.map(SearchTitles::withoutLatinAccents) + dated)
-            .distinctBy { it.lowercase(Locale.ROOT) }.take(4)
+        val alternate = (alternateNames.map { SearchTitles.bare(it, year) } + primary.map(SearchTitles::withoutLatinAccents))
+            .distinctTitles().firstOrNull { name -> primary.none { it.equals(name, ignoreCase = true) } }
+        val dated = primary.firstOrNull()?.let { name -> year?.takeUnless { Regex("\\b$it\\b").containsMatchIn(name) }?.let { "$name $it" } }
+        return QueryPlan(primary, russian?.takeIf { mode == SearchTitleMode.Both }, alternate, dated)
     }
+
+    fun queries(mode: SearchTitleMode = SearchTitleMode.Both, preferRussian: Boolean = true): List<String> =
+        queryPlan(mode, preferRussian).all
 }
 data class TorrentResult(val providerId: String, val providerName: String, val title: String,
     val seeds: Long? = null, val peers: Long? = null, val sizeBytes: Long? = null, val sizeText: String? = null,
     val magnet: String? = null, val torrentUrl: String? = null, val detailsUrl: String? = null,
     val trackers: Set<String> = setOf(providerName),
     val russianRelease: RussianRelease = RussianRelease.fromTitle(title),
-    val mediaType: MediaType? = null, val releaseYear: Int? = null) {
+    val mediaType: MediaType? = null, val releaseYear: Int? = null,
+    val reportedRussianAudio: Boolean = false) {
     val infoHash get() = magnet?.let(TorrentIdentity::hash)
     val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${TorrentIdentity.web(torrentUrl) ?: TorrentIdentity.web(detailsUrl) ?: title}"
     val quality get() = VideoQuality.from(title)
+    // Only track metadata can set reportedRussianAudio. A release title supplies a hint.
+    val russianPriority get() = if (reportedRussianAudio) RussianRelease.entries.size else russianRelease.ordinal
 }
 sealed interface TorrentLink {
     data class Magnet(val value: String) : TorrentLink

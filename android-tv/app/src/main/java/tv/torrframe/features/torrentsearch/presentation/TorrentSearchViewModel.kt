@@ -33,12 +33,17 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     private var generation = 0
     init {
         saved.get<String>("torrentTitle")?.let { title -> open(SearchTarget(title,saved["torrentOriginal"] ?: "",saved["torrentYear"],
-            if (saved.get<String>("torrentType") == "Series") MediaType.Series else MediaType.Movie,saved["torrentTmdbId"]),
+            if (saved.get<String>("torrentType") == "Series") MediaType.Series else MediaType.Movie,saved["torrentTmdbId"],
+            saved.get<ArrayList<String>>("torrentAliases").orEmpty().chunked(2).mapNotNull { entry ->
+                entry.getOrNull(1)?.let { SearchAlias(entry[0], it) }
+            }, saved["torrentEndYear"]),
             TorrentSearchSource.entries.firstOrNull { it.name == saved.get<String>("torrentSource") } ?: TorrentSearchSource.Builtin) }
     }
     fun open(target: SearchTarget, source: TorrentSearchSource = TorrentSearchSource.Builtin) {
         searchJob?.cancel(); actionJob?.cancel(); val version = ++generation
         saved["torrentSource"] = source.name; saved["torrentTitle"] = target.title; saved["torrentOriginal"] = target.originalTitle; saved["torrentYear"] = target.year; saved["torrentType"] = target.type.name; saved["torrentTmdbId"] = target.tmdbId
+        saved["torrentAliases"] = ArrayList(target.aliases.flatMap { listOf(it.title, it.language) })
+        saved["torrentEndYear"] = target.seriesEndYear
         mutable.value = TorrentSearchUi(target=target,queries=target.queries(),starting=true,source=source)
         searchJob = viewModelScope.launch {
             try {
@@ -46,7 +51,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 val config=options().let { if (source == TorrentSearchSource.Jackett) it.copy(enabledProviders=setOf("jackett")) else it }.normalized()
                 val queryTarget=if(searchEngine.providers.any { target.type in it.types && config.enabledProviders?.contains(it.id)!=false })prepare(target,config)else target
                 if(version!=generation)return@launch
-                mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode)) }
+                mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian)) }
                 var used = false
                 searchEngine.search(queryTarget,config).collect { snapshot ->
                     if (version == generation) {

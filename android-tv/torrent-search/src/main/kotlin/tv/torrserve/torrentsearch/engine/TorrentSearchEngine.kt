@@ -17,11 +17,11 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
     private data class Event(val source: SourceState, val batch: List<TorrentResult> = emptyList())
     fun search(target: SearchTarget, options: TorrentSearchOptions? = null): Flow<SearchSnapshot> = flow {
         val config=options?.normalized() ?: TorrentSearchOptions(sourceTimeoutMs=sourceTimeout)
-        val resultOrder = if (config.preferRussian) compareByDescending<TorrentResult> { it.russianRelease }.then(order) else order
+        val resultOrder = if (config.preferRussian) compareByDescending(TorrentResult::russianPriority).then(order) else order
         val active = providers.filter { target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
         val sources = active.associate { it.id to SourceState(it.id, it.name) }.toMutableMap()
         val results = linkedMapOf<String, TorrentResult>()
-        val queries = target.queries(config.titleMode)
+        val plan = target.queryPlan(config.titleMode, config.preferRussian)
         val titleMatcher = SearchTitles.Matcher(target)
         emit(SearchSnapshot(sources = sources.values.toList()))
         val slots = Semaphore(concurrency)
@@ -31,10 +31,15 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                     val received = linkedMapOf<String, TorrentResult>()
                     var issue: SourcePhase? = null
                     send(Event(SourceState(provider.id, provider.name, SourcePhase.Searching)))
-                    val attemptMs = if (queries.size > 1) (config.sourceTimeoutMs / 2).coerceAtLeast(1)
+                    val attemptMs = if (plan.all.size > 1) (config.sourceTimeoutMs / 2).coerceAtLeast(1)
                         else config.sourceTimeoutMs
                     val finished = withTimeoutOrNull(config.sourceTimeoutMs) {
-                        for (query in queries) {
+                        for (query in plan.all) {
+                            val visible = received.values.filter(config::accepts)
+                            val needsLocalized = config.preferRussian && query == plan.localized &&
+                                visible.count { it.russianPriority > 0 } < MIN_LANGUAGE_MATCHES
+                            if (visible.size >= ENOUGH_RESULTS && !needsLocalized) break
+                            if (query !in plan.primary && visible.size >= MIN_FALLBACK_RESULTS) continue
                             val parsed = try {
                                 withTimeoutOrNull(attemptMs) { provider.search(query, target.type) }
                                     ?: throw SearchFailure(SourcePhase.TimedOut)
@@ -60,7 +65,6 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                             batch.forEach { row -> received[row.key] = received[row.key]?.let { merge(it, row) } ?: row }
                             if (batch.isNotEmpty())
                                 send(Event(SourceState(provider.id, provider.name, SourcePhase.Searching, received.size), batch))
-                            if (received.values.count(config::accepts) >= ENOUGH_RESULTS) break
                         }
                         true
                     }
@@ -100,10 +104,13 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
             sizeText = preferred.sizeText ?: a.sizeText ?: b.sizeText, trackers = a.trackers + b.trackers,
             russianRelease = maxOf(a.russianRelease, b.russianRelease),
             mediaType = preferred.mediaType ?: a.mediaType ?: b.mediaType,
-            releaseYear = preferred.releaseYear ?: a.releaseYear ?: b.releaseYear)
+            releaseYear = preferred.releaseYear ?: a.releaseYear ?: b.releaseYear,
+            reportedRussianAudio = a.reportedRussianAudio || b.reportedRussianAudio)
     }
     companion object {
         private const val ENOUGH_RESULTS = 8
+        private const val MIN_LANGUAGE_MATCHES = 2
+        private const val MIN_FALLBACK_RESULTS = 2
         val order = compareByDescending<TorrentResult> { it.seeds?.takeIf { count -> count >= 0L } ?: -1L }
             .thenBy { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.key }
     }

@@ -54,6 +54,7 @@ import tv.torrframe.features.settings.*
 import tv.torrframe.features.updates.*
 import tv.torrframe.features.torrentsearch.presentation.*
 import tv.torrframe.features.torrentsearch.data.AppTorrentSearchActions
+import tv.torrserve.torrentsearch.model.SearchAlias
 import tv.torrserve.torrentsearch.model.SearchTarget
 import tv.torrserve.torrentsearch.model.MediaType
 import tv.torrframe.ui.components.*
@@ -227,7 +228,8 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         if(source == TorrentSearchSource.Jackett && (!saved.jackettEnabled || !saved.jackettConfigured)) { openSettings(SettingsCategory.Search); return }
         restoreTorrentFocus = false
         torrentSearch.open(SearchTarget(item.title, item.originalTitle, item.year,
-            if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id), source)
+            if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id,
+            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear), source)
     }
     val selected = lib.items.find { detail in it.torrentHashes }
     val layout = LocalTvLayout.current
