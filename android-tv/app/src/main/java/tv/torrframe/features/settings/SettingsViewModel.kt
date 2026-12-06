@@ -57,6 +57,23 @@ class SettingsViewModel(private val graph: AppGraph): ViewModel() {
     fun restartSetup() = graph.setup.restart()
     val developer get() = graph.developer
     val externalPlayers get() = graph.externalPlayers
+    private val sourceStatuses = kotlinx.coroutines.flow.MutableStateFlow<Map<tv.torrframe.core.storage.ExternalSearchSource, Int>>(emptyMap())
+    internal val sourceConnection = sourceStatuses.asStateFlow()
+    internal fun testSource(source: tv.torrframe.core.storage.ExternalSearchSource) {
+        if (sourceStatuses.value[source] == tv.torrframe.R.string.server_busy) return
+        sourceStatuses.update { it + (source to tv.torrframe.R.string.server_busy) }
+        viewModelScope.launch {
+            val result = try {
+                graph.externalSources.first { it.source == source }.test()
+                tv.torrframe.R.string.search_source_ready
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if ((e as? tv.torrserve.torrentsearch.provider.SearchFailure)?.phase == tv.torrserve.torrentsearch.model.SourcePhase.Unsupported)
+                    tv.torrframe.R.string.search_source_unsupported else tv.torrframe.R.string.search_source_failed
+            }
+            sourceStatuses.update { it + (source to result) }
+        }
+    }
     val torrentProviders get() = graph.torrentSearch.providers.map { it.id to it.name }
     fun catalogNetwork(change: (tv.torrframe.core.network.CatalogNetworkSettings) -> tv.torrframe.core.network.CatalogNetworkSettings) =
         edit { it.copy(catalogNetwork = change(it.catalogNetwork).validated()) }

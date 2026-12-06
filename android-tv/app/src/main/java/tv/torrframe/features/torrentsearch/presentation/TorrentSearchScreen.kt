@@ -43,11 +43,19 @@ import java.util.Locale
             TvBackAction(Modifier.focusRequester(entryFocus).focusProperties { if(state.snapshot.results.isNotEmpty()) down=listFocus }
                 .testTag("torrentsearch:back"),back)
             Column(Modifier.weight(1f)) {
-                TvText(if(state.source == TorrentSearchSource.Jackett) "Jackett" else "TorrentSearch",style=MaterialTheme.typography.headlineSmall,translate=false)
+                TvText(when (state.source) {
+                    TorrentSearchSource.Jackett -> "Jackett"
+                    TorrentSearchSource.All -> torrentText("Torrent search","Поиск раздач")
+                    TorrentSearchSource.Builtin -> "TorrentSearch"
+                },style=MaterialTheme.typography.headlineSmall,translate=false)
                 TvText(state.target?.title.orEmpty(),color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis,translate=false)
             }
             TvAction(torrentText("Retry","Повторить"),enabled=state.adding==null,
                 modifier=Modifier.focusProperties { if(state.snapshot.results.isNotEmpty()) down=listFocus }.testTag("torrentsearch:retry"),action=vm::retry)
+        }
+        TvAction(if (state.source == TorrentSearchSource.All) "TorrentSearch" else torrentText("All active sources", "Все активные источники"),
+            enabled = state.adding == null, translate = false) {
+            vm.source(if (state.source == TorrentSearchSource.All) TorrentSearchSource.Builtin else TorrentSearchSource.All)
         }
         TvText(state.queries.joinToString(" / "),color=Muted,maxLines=2,translate=false,modifier=Modifier.testTag("torrentsearch:query"))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
@@ -144,6 +152,7 @@ import java.util.Locale
         SourcePhase.AccessRestricted -> torrentText("access restricted", "доступ ограничен")
         SourcePhase.InvalidResponse -> torrentText("invalid response", "ошибка ответа")
         SourcePhase.TimedOut -> torrentText("timed out", "тайм-аут")
+        SourcePhase.Unsupported -> torrentText("not supported by this server", "сервер не поддерживает поиск")
         SourcePhase.Unavailable -> torrentText("unavailable", "недоступен")
     }
 }

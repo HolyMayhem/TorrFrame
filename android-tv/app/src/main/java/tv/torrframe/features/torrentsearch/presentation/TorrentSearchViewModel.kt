@@ -13,7 +13,7 @@ import tv.torrserve.torrentsearch.engine.TorrentSearchEngine
 import tv.torrserve.torrentsearch.model.*
 
 data class TorrentPlayback(val hash: String, val file: TorrentFile)
-enum class TorrentSearchSource { Builtin, Jackett }
+enum class TorrentSearchSource { Builtin, Jackett, All }
 enum class TorrentActionError { Add, Files, Link }
 data class TorrentSearchUi(val target: SearchTarget? = null, val snapshot: SearchSnapshot = SearchSnapshot(),
     val queries: List<String> = emptyList(), val options: TorrentSearchOptions = TorrentSearchOptions(),
@@ -27,6 +27,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     private val options: suspend () -> TorrentSearchOptions = { TorrentSearchOptions() },
     private val prepare: suspend (SearchTarget,TorrentSearchOptions) -> SearchTarget = { target, _ -> target },
     private val jackettEngine: TorrentSearchEngine? = null,
+    private val unifiedEngine: TorrentSearchEngine = engine,
     private val onBuiltinSearch: () -> Unit = {}) : ViewModel() {
     private val mutable = MutableStateFlow(TorrentSearchUi())
     val state = mutable.asStateFlow()
@@ -53,8 +54,19 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
         mutable.value = TorrentSearchUi(target=target,queries=target.queries(),starting=true,source=source)
         searchJob = viewModelScope.launch {
             try {
-                val searchEngine = if (source == TorrentSearchSource.Jackett) requireNotNull(jackettEngine) else engine
-                val config=options().let { if (source == TorrentSearchSource.Jackett) it.copy(enabledProviders=setOf("jackett")) else it }.normalized()
+                val searchEngine = when (source) {
+                    TorrentSearchSource.Jackett -> requireNotNull(jackettEngine)
+                    TorrentSearchSource.All -> unifiedEngine
+                    TorrentSearchSource.Builtin -> engine
+                }
+                val config=options().let {
+                    when (source) {
+                        TorrentSearchSource.Jackett -> it.copy(enabledProviders = setOf("jackett"))
+                        TorrentSearchSource.All -> it.copy(enabledProviders = it.enabledProviders?.plus(
+                            unifiedEngine.providers.map { provider -> provider.id } - engine.providers.map { provider -> provider.id }.toSet()))
+                        TorrentSearchSource.Builtin -> it
+                    }
+                }.normalized()
                 val queryTarget=if(searchEngine.providers.any { target.type in it.types && config.enabledProviders?.contains(it.id)!=false })prepare(target,config)else target
                 if(version!=generation)return@launch
                 mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian)) }
@@ -71,6 +83,10 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
             }
             catch (e: Exception) { if (e is CancellationException) throw e; if(version==generation) mutable.update { it.copy(starting=false,searchError=true) } }
         }
+    }
+    fun source(source: TorrentSearchSource) {
+        if (state.value.adding == null && state.value.source != source)
+            state.value.target?.let { open(it, source, catalogMetadata) }
     }
     fun retry() { if(state.value.adding==null) state.value.target?.let { open(it, state.value.source, catalogMetadata) } }
     fun close() {

@@ -1,3 +1,4 @@
+import { ExternalSearchSettings } from "../components/ExternalSearchSettings";
 import { AdditionalSettings, RussianReleasePriority } from "../components/AdditionalSettings";
 import { CatalogNetworkSettings } from "../components/CatalogNetworkSettings";
 import { t, webLanguage, setWebLanguage } from "../i18n";
@@ -206,6 +207,7 @@ function AppSettings({ state, actions, category, children }: {
           </Button>
           </div>
         </Panel>
+        <ExternalSearchSettings draft={draft} base={base} actions={actions} changed={changed} disabled={disabled} edit={edit} />
         <Panel title={t("Порядок раздач", "Result order")}>
           <RussianReleasePriority checked={draft.torrentSearch.preferRussian ?? true}
             onChange={(value) => edit("torrentSearch", { ...draft.torrentSearch, preferRussian: value })} />

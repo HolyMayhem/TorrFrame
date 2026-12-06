@@ -1,6 +1,5 @@
 package tv.torrframe.features.torrentsearch.data
 
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -14,7 +13,6 @@ import tv.torrframe.core.server.ApplicationActionFailure
 import tv.torrframe.features.player.preferredVideo
 import tv.torrframe.features.search.TorrentPayload
 import tv.torrframe.features.search.JackettSearchProvider
-import tv.torrframe.features.search.jackettResult
 import tv.torrserve.torrentsearch.model.*
 
 interface TorrentSearchActions {
@@ -24,17 +22,12 @@ interface TorrentSearchActions {
     suspend fun preferred(hash: String, files: List<TorrentFile>): TorrentFile? = files.singleOrNull()
 }
 class AppTorrentSearchActions(private val graph: AppGraph,
-    private val engine: tv.torrserve.torrentsearch.engine.TorrentSearchEngine = graph.torrentSearch) : TorrentSearchActions {
+    private val engine: tv.torrserve.torrentsearch.engine.TorrentSearchEngine = graph.unifiedSearch) : TorrentSearchActions {
     override suspend fun add(row: TorrentResult): String = add(row, null)
 
     override suspend fun add(row: TorrentResult, catalogMetadata: Metadata?): String {
         graph.ready.await()
-        val payload = if (row.providerId == JackettSearchProvider.ID) {
-            withTimeout(30_000) {
-                require(graph.settings.state.value.jackettEnabled) { "Jackett is disabled." }
-                graph.jackett.download(row.jackettResult())
-            }
-        } else resolveBuiltin(row)
+        val payload = resolveBuiltin(row)
         return graph.library.add(payload, row.title, row.infoHash.orEmpty(),
             source = if (row.providerId == JackettSearchProvider.ID) "Jackett" else "TorrentSearch",
             catalogMetadata = catalogMetadata)

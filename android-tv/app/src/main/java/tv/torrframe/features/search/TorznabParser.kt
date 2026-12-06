@@ -10,7 +10,8 @@ import tv.torrserve.torrentsearch.model.RussianRelease
 
 data class SearchResult(val id: String, val title: String, val link: String, val hash: String,
     val size: Long, val seeds: Int, val peers: Int, val tracker: String, val date: Long,
-    val categories: Set<Int>, val russianRelease: RussianRelease = RussianRelease.fromTitle(title)) {
+    val categories: Set<Int>, val russianRelease: RussianRelease = RussianRelease.fromTitle(title),
+    val knownSeeds: Boolean = true, val knownPeers: Boolean = true) {
     val kind get() = when { categories.any { it in 2000..2999 } -> "Movies"; categories.any { it in 5000..5999 } -> "TV Shows"; else -> "Other" }
 }
 data class SearchPage(val results: List<SearchResult>, val partial: Boolean = false)
@@ -95,7 +96,9 @@ object TorznabParser {
                                     if (items.size < 200) items += SearchResult(id, title, link, hash,
                                         f["size"]?.toLongOrNull() ?: 0, f["seeders"]?.toIntOrNull() ?: 0,
                                         f["peers"]?.toIntOrNull() ?: 0, f["jackettindexer"].orEmpty(), parseDate(f["pubDate"].orEmpty()),
-                                        f["category"].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), russianRelease(title, f))
+                                        f["category"].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), russianRelease(title, f),
+                                        f["seeders"]?.toIntOrNull()?.let { it >= 0 } == true,
+                                        f["peers"]?.toIntOrNull()?.let { it >= 0 } == true)
                                 }
                             }; fields = null
                         }

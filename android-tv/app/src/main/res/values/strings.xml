@@ -454,4 +454,14 @@
     <string name="exit_app_description">Воспроизведение, встроенный TorrServe и Phone Remote будут остановлены.</string>
     <string name="exit_app_working">Завершение работы…</string>
     <string name="exit_app_failed">Не удалось остановить все службы. Повторите выход.</string>
+    <string name="search_sources_title">Источники поиска</string>
+    <string name="search_source_enabled">Включить источник</string>
+    <string name="search_source_url">Адрес сервера</string>
+    <string name="search_source_key">Ключ API</string>
+    <string name="search_source_backup_url">Резервный адрес</string>
+    <string name="search_source_backup_key">Ключ резервного сервера</string>
+    <string name="search_source_timeout">Тайм-аут, с</string>
+    <string name="search_source_ready">Подключение установлено</string>
+    <string name="search_source_unsupported">Сервер не поддерживает этот поиск</string>
+    <string name="search_source_failed">Не удалось подключиться</string>
 </resources>

@@ -18,7 +18,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
     fun search(target: SearchTarget, options: TorrentSearchOptions? = null): Flow<SearchSnapshot> = flow {
         val config=options?.normalized() ?: TorrentSearchOptions(sourceTimeoutMs=sourceTimeout)
         val resultOrder = if (config.preferRussian) compareByDescending(TorrentResult::russianPriority).then(order) else order
-        val active = providers.filter { target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
+        val active = providers.filter { it.enabled && target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
         val sources = active.associate { it.id to SourceState(it.id, it.name) }.toMutableMap()
         val results = linkedMapOf<String, TorrentResult>()
         val plan = target.queryPlan(config.titleMode, config.preferRussian)
@@ -31,9 +31,9 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                     val received = linkedMapOf<String, TorrentResult>()
                     var issue: SourcePhase? = null
                     send(Event(SourceState(provider.id, provider.name, SourcePhase.Searching)))
-                    val attemptMs = if (plan.all.size > 1) (config.sourceTimeoutMs / 2).coerceAtLeast(1)
-                        else config.sourceTimeoutMs
-                    val finished = withTimeoutOrNull(config.sourceTimeoutMs) {
+                    val budget = provider.timeoutMs ?: config.sourceTimeoutMs
+                    val attemptMs = if (provider.timeoutMs == null && plan.all.size > 1) budget / 2 else budget
+                    val finished = withTimeoutOrNull(budget) {
                         for (query in plan.all) {
                             val visible = received.values.filter(config::accepts)
                             val needsLocalized = config.preferRussian && query == plan.localized &&
@@ -41,7 +41,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                             if (visible.size >= ENOUGH_RESULTS && !needsLocalized) break
                             if (query !in plan.primary && visible.size >= MIN_FALLBACK_RESULTS) continue
                             val parsed = try {
-                                withTimeoutOrNull(attemptMs) { provider.search(query, target.type) }
+                                withTimeoutOrNull(attemptMs) { provider.searchBatch(query, target) }
                                     ?: throw SearchFailure(SourcePhase.TimedOut)
                             } catch (e: Exception) {
                                 currentCoroutineContext().ensureActive()
@@ -52,15 +52,16 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                                     is IOException -> SourcePhase.Unavailable
                                     else -> SourcePhase.InvalidResponse
                                 }
-                                if (failure == SourcePhase.AuthenticationRequired || failure == SourcePhase.AccessRestricted) {
+                                if (failure in setOf(SourcePhase.AuthenticationRequired, SourcePhase.AccessRestricted, SourcePhase.Unsupported)) {
                                     issue = failure
                                     break
                                 }
                                 if (issue == null) issue = failure
                                 continue
                             }
-                            val valid = parsed.filter(::hasValidRelease)
-                            if (valid.size < parsed.size && issue == null) issue = SourcePhase.InvalidResponse
+                            if (issue == null) issue = parsed.issue
+                            val valid = parsed.rows.filter(::hasValidRelease)
+                            if (valid.size < parsed.rows.size && issue == null) issue = SourcePhase.InvalidResponse
                             val batch = valid.filter(titleMatcher::accepts)
                             batch.forEach { row -> received[row.key] = received[row.key]?.let { merge(it, row) } ?: row }
                             if (batch.isNotEmpty())
@@ -88,7 +89,13 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
         (row.infoHash != null || TorrentIdentity.web(row.detailsUrl) != null || TorrentIdentity.web(row.torrentUrl) != null)
     suspend fun resolve(row: TorrentResult): TorrentLink = withContext(dispatcher) {
         withTimeout(18_000) {
-            requireNotNull(providers.firstOrNull { it.id == row.providerId }).resolve(row)
+            for (candidate in listOf(row) + row.alternateLinks) {
+                val provider = providers.firstOrNull { it.id == candidate.providerId } ?: continue
+                try { return@withTimeout provider.resolve(candidate) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { currentCoroutineContext().ensureActive() }
+            }
+            error("No downloadable torrent link")
         }
     }
     private fun merge(a: TorrentResult, b: TorrentResult): TorrentResult {
@@ -105,7 +112,14 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
             russianRelease = maxOf(a.russianRelease, b.russianRelease),
             mediaType = preferred.mediaType ?: a.mediaType ?: b.mediaType,
             releaseYear = preferred.releaseYear ?: a.releaseYear ?: b.releaseYear,
-            reportedRussianAudio = a.reportedRussianAudio || b.reportedRussianAudio)
+            reportedRussianAudio = a.reportedRussianAudio || b.reportedRussianAudio,
+            publishedAt = preferred.publishedAt ?: a.publishedAt ?: b.publishedAt,
+            sourceIds = a.sourceIds + b.sourceIds, sourceNames = a.sourceNames + b.sourceNames,
+            alternateLinks = (listOf(a, b) + a.alternateLinks + b.alternateLinks)
+                .distinctBy { listOf(it.providerId, it.magnet, it.torrentUrl, it.detailsUrl) }
+                .filterNot { it.providerId == preferred.providerId && it.magnet == preferred.magnet &&
+                    it.torrentUrl == preferred.torrentUrl && it.detailsUrl == preferred.detailsUrl }
+                .take(8).map { it.copy(alternateLinks = emptyList()) })
     }
     companion object {
         private const val ENOUGH_RESULTS = 8

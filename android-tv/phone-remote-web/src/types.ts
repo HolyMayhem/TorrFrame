@@ -35,7 +35,18 @@ export interface LibraryItem {
   lastFileId: number;
   files: VideoFile[];
 }
+export interface ExternalSearchSource {
+  enabled?: boolean;
+  url?: string;
+  key?: string;
+  keyConfigured?: boolean;
+  backupUrl?: string;
+  backupKey?: string;
+  backupKeyConfigured?: boolean;
+  timeoutMs?: number;
+}
 export interface Settings {
+  externalSearch?: Record<string, ExternalSearchSource>;
   revision: number;
   jackettEnabled: boolean;
   jackettUrl: string;
@@ -163,6 +174,7 @@ export type Command =
   | "library.magnet"
   | "server.lan"
   | "search"
+  | "settings.testSearchSource"
   | "library.add"
   | "library.sync"
   | "library.clear"
@@ -197,6 +209,9 @@ export type Command =
   | "updates.download"
   | "updates.install";
 export interface TorrentResult {
+  sourceIds?: string[];
+  sourceNames?: string[];
+  publishedAt?: number | null;
   handle: string;
   title: string;
   size: number | null;

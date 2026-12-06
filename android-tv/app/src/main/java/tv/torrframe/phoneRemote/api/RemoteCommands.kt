@@ -61,7 +61,8 @@ class RemoteCommands(private val graph: AppGraph) {
                         listOf(item.title, item.originalTitle).any { MediaNameParser.normalized(it) == title }
                     }?.libraryMetadata()
                 }
-                if (args.optString("source") == "jackett") {
+                val source = args.optString("source", "builtin")
+                if (source == "jackett" && filter == "All") {
                     val page = graph.jackett.search(graph.settings.state.value, query, filter)
                     JSONObject().put("partial", page.partial).put("items", JSONArray(page.results.take(200).map { result ->
                         JSONObject().put("handle", register(torrents, session, TorrentHandle.Legacy(result, catalogMetadata))).put("title", result.title)
@@ -71,23 +72,37 @@ class RemoteCommands(private val graph: AppGraph) {
                     }))
                 } else {
                     val config = TorrentSearchConfiguration(graph)
-                    val options = config.options()
+                    val global = config.options()
+                    val engine = when (source) {
+                        "builtin" -> graph.torrentSearch
+                        "jackett" -> graph.jackettSearch
+                        else -> graph.unifiedSearch
+                    }
+                    val options = when (source) {
+                        "builtin" -> global
+                        "all" -> global.copy(enabledProviders = global.enabledProviders?.plus(graph.externalSources.map { it.id }))
+                        else -> {
+                            require(graph.externalSources.any { it.id == source })
+                            global.copy(enabledProviders = setOf(source))
+                        }
+                    }
                     val target = config.prepare(SearchTarget(query, args.optString("originalTitle"),
                         args.optInt("year").takeIf { it in 1800..2200 }, if (filter == "TV Shows") MediaType.Series else MediaType.Movie,
                         args.optInt("tmdbId").takeIf { it > 0 }), options)
-                    val page = graph.torrentSearch.search(target, options).last()
+                    val page = engine.search(target, options).last()
                     if (page.sources.any { it.answered }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
                     JSONObject().put("partial", page.sources.any { it.phase.hasProblem })
                         .put("hiddenByFilters", page.hiddenByFilters)
                         .put("sources", JSONArray(page.sources.map {
-                            JSONObject().put("name", it.name).put("phase", it.phase.name).put("count", it.count)
+                            JSONObject().put("id", it.id).put("name", it.name).put("phase", it.phase.name).put("count", it.count)
                                 .put("issue", it.issue?.name ?: JSONObject.NULL)
                         }))
                         .put("items", JSONArray(page.results.take(200).map { result ->
                             JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result, catalogMetadata))).put("title", result.title)
                                 .put("size", (result.sizeBytes ?: tv.torrserve.torrentsearch.model.TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
                                 .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
-                                .put("russianRank", result.russianPriority)
+                                .put("russianRank", result.russianPriority).put("sourceIds", JSONArray(result.sourceIds))
+                                .put("sourceNames", JSONArray(result.sourceNames)).put("publishedAt", result.publishedAt ?: JSONObject.NULL)
                                 .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
                         }))
                 }
@@ -98,6 +113,15 @@ class RemoteCommands(private val graph: AppGraph) {
                     is TorrentHandle.Shared -> AppTorrentSearchActions(graph).add(row.value, row.catalogMetadata)
                 }
                 JSONObject().put("hash", hash)
+            }
+            "settings.testSearchSource" -> {
+                val source = graph.externalSources.firstOrNull { it.id == value(args, "source") }
+                    ?: throw IllegalArgumentException("Unknown source")
+                val status = try { source.test(); "Complete" }
+                catch (cancellation: kotlinx.coroutines.CancellationException) { throw cancellation }
+                catch (failure: tv.torrserve.torrentsearch.provider.SearchFailure) { failure.phase.name }
+                catch (_: Exception) { "Unavailable" }
+                JSONObject().put("status", status)
             }
             "library.magnet" -> {
                 val magnet = value(args, "magnet", 8192).trim()
@@ -238,7 +262,7 @@ class RemoteCommands(private val graph: AppGraph) {
         }
     }
     companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
-        "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.clearMetadataCache",
+        "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.testSearchSource", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",
         "playback.command", "updates.server", "updates.check", "updates.download", "updates.install") }

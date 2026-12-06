@@ -35,6 +35,7 @@ data class Settings(val jackettUrl: String = "", val jackettKey: String = "",
     val externalPlayer: String = "",
     val groupSeriesBySeason: Boolean = true,
     val builtInPlayer: tv.torrframe.features.player.PlayerPreferences = tv.torrframe.features.player.PlayerPreferences(),
+    val externalSearch: Map<ExternalSearchSource, SearchSourceSettings> = emptyMap(),
     val jackettEnabled: Boolean = false, val uiSoundsEnabled: Boolean = true,
     val performance: tv.torrframe.core.performance.PerformancePreferences = tv.torrframe.core.performance.PerformancePreferences()) {
     val jackettConfigured get() = jackettUrl.isNotBlank() && jackettKey.isNotBlank()
@@ -103,6 +104,7 @@ class SettingsStore(context: Context) {
             jackettEnabled = "jackettKey" !in unreadable &&
                 prefs.getBoolean("jackettEnabled", !prefs.getString("jackettUrl", "").isNullOrBlank() && jackettKey.isNotBlank()),
             jackettKey = jackettKey,
+            externalSearch = SearchSourcesCodec.decode(prefs.getString("externalSearch", null), credential("externalSearchKeys")),
             metadataOrder = MetadataPriority.normalized(prefs.getString("metadataOrder", "").orEmpty().split(",")),
             language = prefs.getString("language", "ru-RU") ?: "ru-RU",
             port = prefs.getInt("port", 8090), cacheMb = prefs.getInt("cacheMb", 64),
@@ -158,6 +160,7 @@ class SettingsStore(context: Context) {
         require(s.builtInPlayer == s.builtInPlayer.normalized())
         require(s.performance.imageCacheMb in 8..96)
         s.catalogNetwork.validated()
+        s.externalSearch.values.forEach { it.validated() }
         val address = ServerAddress.normalize(s.torrServerUrl)
         require(!s.useLocalServer || ServerAddress.isLocal(address, s.port)) { "Адрес встроенного сервера должен соответствовать локальному порту." }
         val revision = mutableRevision.value + 1
@@ -169,6 +172,10 @@ class SettingsStore(context: Context) {
         fun <T> write(old: T?, value: T, put: () -> Unit) { if (previous == null || old != value) put() }
         write(previous?.jackettUrl, next.jackettUrl) { editor.putString("jackettUrl", next.jackettUrl) }
         write(previous?.jackettKey, next.jackettKey) { editor.putString("jackettKey", encode(next.jackettKey)) }
+        write(previous?.externalSearch, next.externalSearch) {
+            editor.putString("externalSearch", SearchSourcesCodec.settings(next.externalSearch).toString())
+            editor.putString("externalSearchKeys", encode(SearchSourcesCodec.credentials(next.externalSearch).toString()))
+        }
         write(previous?.jackettEnabled, next.jackettEnabled) { editor.putBoolean("jackettEnabled", next.jackettEnabled) }
         write(previous?.metadataOrder, next.metadataOrder) { editor.putString("metadataOrder", next.metadataOrder.joinToString(",")) }
         write(previous?.aniListEnabled, next.aniListEnabled) { editor.putBoolean("aniListEnabled", next.aniListEnabled) }

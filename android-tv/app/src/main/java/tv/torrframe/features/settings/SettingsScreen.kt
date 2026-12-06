@@ -165,6 +165,7 @@ enum class SettingsCategory(val title: Int) {
                                                     Text(stringResource(state.connection), color = Muted)
                                                     TvAction(stringResource(R.string.settings_test_connection), enabled = s.jackettEnabled, action = vm::test)
                                                 } }
+                                                item("external-search") { ExternalSearchSettings(s, vm) }
                                                 item("jackett:prefer-russian") {
                                                     RussianReleasePriority(s.torrentSearch.preferRussian) { enabled ->
                                                         vm.torrentSearch { it.copy(preferRussian = enabled) }

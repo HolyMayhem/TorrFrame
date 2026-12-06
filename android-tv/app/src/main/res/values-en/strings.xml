@@ -446,4 +446,14 @@
     <string name="exit_app_description">Playback, the built-in TorrServe and Phone Remote will stop.</string>
     <string name="exit_app_working">Closing…</string>
     <string name="exit_app_failed">Some services could not stop. Try exiting again.</string>
+    <string name="search_sources_title">Search sources</string>
+    <string name="search_source_enabled">Enable source</string>
+    <string name="search_source_url">Server address</string>
+    <string name="search_source_key">API key</string>
+    <string name="search_source_backup_url">Backup address</string>
+    <string name="search_source_backup_key">Backup server key</string>
+    <string name="search_source_timeout">Timeout, s</string>
+    <string name="search_source_ready">Connected</string>
+    <string name="search_source_unsupported">This server does not support this search</string>
+    <string name="search_source_failed">Could not connect</string>
 </resources>

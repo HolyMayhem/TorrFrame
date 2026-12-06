@@ -20,9 +20,14 @@ interface SearchTransport {
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): ByteArray
     suspend fun post(url: String, body: String, contentType: String): ByteArray
 }
+data class ProviderBatch(val rows: List<TorrentResult>, val issue: SourcePhase? = null)
+
 interface SearchProvider {
     val id: String
     val name: String
+    val enabled: Boolean get() = true
+    val timeoutMs: Long? get() = null
+    suspend fun searchBatch(query: String, target: SearchTarget) = ProviderBatch(search(query, target.type))
     val types: Set<MediaType> get() = MediaType.entries.toSet()
     suspend fun search(query: String, type: MediaType): List<TorrentResult>
     suspend fun resolve(result: TorrentResult): TorrentLink {

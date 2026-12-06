@@ -1,3 +1,4 @@
+import { externalSearchNames } from "../components/ExternalSearchSettings";
 import { t } from "../i18n";
 import { Catalog } from "./Catalog";
 import { useEffect, useState, useRef } from "react";
@@ -15,6 +16,7 @@ type SearchResponse = {
 
 function sourceStatus({ phase, count, issue }: SearchSourceState) {
   switch (phase) {
+    case "Unsupported": return t("Сервер не поддерживает этот поиск", "This server does not support this search");
     case "Waiting": return t("Ожидание", "Waiting");
     case "Searching": return t("Поиск…", "Searching…");
     case "Complete": return t(`Найдено ${count}`, `${count} found`);
@@ -111,7 +113,7 @@ function TorrentSearch({
   query: string;
   setQuery: (query: string) => void;
 }) {
-  const [source, setSource] = useState("builtin"),
+  const [source, setSource] = useState("all"),
     [filter, setFilter] = useState(preset.filter || "Movies"),
     [results, setResults] = useState<TorrentResult[] | null>(null),
     [summary, setSummary] = useState<Omit<SearchResponse, "items"> | null>(null),
@@ -186,7 +188,10 @@ function TorrentSearch({
               setFilter("Movies");
           }}
         >
+          <option value="all">{t("Все активные источники", "All active sources")}</option>
           <option value="builtin">TorrentSearch</option>
+          {Object.entries(actions.remote.state?.settings.externalSearch ?? {}).filter(([id, value]) => id !== "jackett" && value.enabled)
+            .map(([id]) => <option value={id} key={id}>{externalSearchNames[id] ?? id}</option>)}
           {jackettEnabled && <option value="jackett">Jackett</option>}
         </select>
       </label>

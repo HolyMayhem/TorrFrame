@@ -48,8 +48,11 @@ data class TorrentResult(val providerId: String, val providerName: String, val t
     val trackers: Set<String> = setOf(providerName),
     val russianRelease: RussianRelease = RussianRelease.fromTitle(title),
     val mediaType: MediaType? = null, val releaseYear: Int? = null,
-    val reportedRussianAudio: Boolean = false) {
-    val infoHash get() = magnet?.let(TorrentIdentity::hash)
+    val reportedRussianAudio: Boolean = false,
+    val reportedHash: String? = null, val publishedAt: Long? = null,
+    val sourceIds: Set<String> = setOf(providerId), val sourceNames: Set<String> = setOf(providerName),
+    val alternateLinks: List<TorrentResult> = emptyList()) {
+    val infoHash get() = magnet?.let(TorrentIdentity::hash) ?: TorrentIdentity.normalizeHash(reportedHash)
     val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${TorrentIdentity.web(torrentUrl) ?: TorrentIdentity.web(detailsUrl) ?: title}"
     val quality get() = VideoQuality.from(title)
     // Only track metadata can set reportedRussianAudio. A release title supplies a hint.
@@ -61,7 +64,7 @@ sealed interface TorrentLink {
 }
 enum class SourcePhase {
     Waiting, Searching, Complete, Empty, Partial,
-    AuthenticationRequired, AccessRestricted, InvalidResponse, TimedOut, Unavailable;
+    AuthenticationRequired, AccessRestricted, InvalidResponse, TimedOut, Unavailable, Unsupported;
 
     val hasProblem get() = when (this) {
         Waiting, Searching, Complete, Empty -> false
@@ -93,6 +96,9 @@ object TorrentIdentity {
             bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
         } else null
     }.getOrNull()
+    fun normalizeHash(value: String?): String? = value?.trim()?.takeIf(String::isNotBlank)?.let {
+        hash("magnet:?xt=urn:btih:$it")
+    }
     fun magnet(hash: String, title: String = ""): String? {
         val value = "magnet:?xt=urn:btih:$hash"
         return hash(value)?.let { canonical ->

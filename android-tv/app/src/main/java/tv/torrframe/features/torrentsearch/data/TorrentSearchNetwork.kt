@@ -15,12 +15,16 @@ class TorrentSearchNetwork(private val http: Http) : SearchTransport {
     private fun request(url: String) = Request.Builder().url(requireNotNull(url.toHttpUrlOrNull()))
         .header("User-Agent","TorrFrame-TorrentSearch/1.0")
     override suspend fun get(url: String, headers: Map<String,String>): ByteArray =
-        search(request(url).apply { headers.forEach { (k,v) -> header(k,v) } }.build())
+        search(request(url).apply { headers.forEach { (k,v) -> header(k,v) } }.build(),
+            protectRedirect = headers.keys.any { it.equals("apikey", true) || it.equals("X-Api-Key", true) })
     override suspend fun post(url: String, body: String, contentType: String): ByteArray =
         search(request(url).post(body.toRequestBody(contentType.toMediaType())).build())
 
-    private suspend fun search(request: Request): ByteArray = try {
-        http.bytes(request, "TorrentSearch", 3 * 1024 * 1024)
+    private suspend fun search(request: Request, protectRedirect: Boolean = false): ByteArray = try {
+        http.exchange(request, "TorrentSearch", 3 * 1024 * 1024, manualRedirects = protectRedirect).let {
+            if (it.status !in 200..299) throw ServiceFailure("TorrentSearch", it.status)
+            it.data
+        }
     } catch (e: ServiceFailure) {
         throw SearchFailure.http(e.status, e)
     }

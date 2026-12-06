@@ -10,7 +10,7 @@ import tv.torrframe.core.performance.*
 internal object RemoteSettings {
     private val fields = setOf("jackettEnabled", "jackettUrl", "jackettKey", "metadataOrder", "aniListEnabled", "language", "resume",
         "audioLanguage", "subtitleLanguage", "uiLanguage", "uiTheme", "uiAccent",
-        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "groupSeriesBySeason", "builtInPlayer", "torrentSearch", "catalogNetwork", "performance")
+        "uiScalePercent", "uiSoundsEnabled", "animationsEnabled", "showNavigationHints", "playerMode", "externalPlayer", "groupSeriesBySeason", "builtInPlayer", "torrentSearch", "catalogNetwork", "performance", "externalSearch")
     fun edit(current: Settings, edits: JSONObject): Settings {
         require(edits.keys().asSequence().all { it in fields })
         fun text(key: String, old: String, limit: Int) = if (edits.has(key)) edits.getString(key).also { require(it.length <= limit) } else old
@@ -57,7 +57,7 @@ internal object RemoteSettings {
             imageMb, if (edits.has("animationsEnabled") && animations && motion == MotionLevel.Off) MotionLevel.Full else motion,
             MotionLevel.valueOf(performance.getString("effects")), performance.getBoolean("preload"),
             BackgroundLevel.valueOf(performance.getString("background")))
-        return current.copy(jackettEnabled = flag("jackettEnabled", current.jackettEnabled), jackettUrl = text("jackettUrl", current.jackettUrl, 4096), jackettKey = text("jackettKey", current.jackettKey, 4096),
+        val updated = current.copy(jackettEnabled = flag("jackettEnabled", current.jackettEnabled), jackettUrl = text("jackettUrl", current.jackettUrl, 4096), jackettKey = text("jackettKey", current.jackettKey, 4096),
             metadataOrder = MetadataPriority.normalized(order), aniListEnabled = flag("aniListEnabled", current.aniListEnabled), language = language,
             resume = flag("resume", current.resume), audioLanguage = text("audioLanguage", current.audioLanguage, 40).trim(),
             subtitleLanguage = text("subtitleLanguage", current.subtitleLanguage, 40).trim(),
@@ -67,6 +67,7 @@ internal object RemoteSettings {
             playerMode = PlayerMode.valueOf(mode), externalPlayer = text("externalPlayer", current.externalPlayer, 500),
             groupSeriesBySeason = flag("groupSeriesBySeason", current.groupSeriesBySeason),
             builtInPlayer = PlayerPreferences.decode(player.toString()), torrentSearch = options, catalogNetwork = network, performance = preferences, cacheMb = cacheMb)
+        return edits.optJSONObject("externalSearch")?.let { SearchSourcesCodec.edit(updated, it) } ?: updated
     }
     private fun catalogNetwork(current: tv.torrframe.core.network.CatalogNetworkSettings, edits: JSONObject?): tv.torrframe.core.network.CatalogNetworkSettings {
         if (edits == null) return current

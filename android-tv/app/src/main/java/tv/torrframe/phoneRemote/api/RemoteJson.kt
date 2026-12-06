@@ -10,11 +10,16 @@ import tv.torrframe.BuildConfig
 import tv.torrframe.core.models.*
 import tv.torrframe.core.server.*
 import tv.torrframe.core.storage.Settings
+import tv.torrframe.core.storage.ExternalSearchSource
+import tv.torrframe.core.storage.searchSource
 import tv.torrframe.features.player.PlaybackSnapshot
 
 object RemoteJson {
     fun settings(value: Settings, revision: Long) = JSONObject().put("revision", revision)
         .put("jackettEnabled", value.jackettEnabled).put("jackettUrl", value.jackettUrl).put("jackettKeyConfigured", value.jackettKey.isNotBlank())
+        .put("externalSearch", JSONObject().apply {
+            ExternalSearchSource.entries.forEach { source -> put(source.id, value.searchSource(source).publicJson()) }
+        })
         .put("metadataOrder", JSONArray(value.metadataOrder)).put("aniListEnabled", value.aniListEnabled)
         .put("language", value.language).put("resume", value.resume).put("audioLanguage", value.audioLanguage)
         .put("subtitleLanguage", value.subtitleLanguage).put("uiLanguage", value.uiLanguage)

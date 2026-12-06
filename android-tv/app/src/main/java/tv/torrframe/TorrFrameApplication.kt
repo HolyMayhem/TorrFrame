@@ -59,10 +59,15 @@ class AppGraph(val app: Application) {
     val connection = ServerConnection(api, settings.state, scope) { performance.current().background.pollMs }
     val server = ServerController(app, localApi, scope, settings, performance::current)
     val jackett = JackettClient(http) { telemetry.record(TelemetryFeature.Jackett) }
-    val jackettSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(listOf(
-        tv.torrframe.features.search.JackettSearchProvider(jackett) { settings.state.value }))
     val torrentSearchNetwork = tv.torrframe.features.torrentsearch.data.TorrentSearchNetwork(http)
-    val torrentSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(tv.torrserve.torrentsearch.provider.builtinProviders(torrentSearchNetwork))
+    private val builtinSources = tv.torrserve.torrentsearch.provider.builtinProviders(torrentSearchNetwork)
+    internal val externalSources = tv.torrframe.core.storage.ExternalSearchSource.entries.map { source ->
+        tv.torrframe.features.torrentsearch.data.ExternalSearchProvider(source, { settings.state.value },
+            torrentSearchNetwork, jackett, server::requireRunning)
+    }
+    val jackettSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(externalSources.filter { it.id == "jackett" })
+    val torrentSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(builtinSources)
+    val unifiedSearch = tv.torrserve.torrentsearch.engine.TorrentSearchEngine(builtinSources + externalSources)
     val tmdb = tv.torrframe.core.network.TmdbClient(http)
     val catalogCache = tv.torrframe.features.catalog.data.SqliteCatalogCache(app)
     val catalogUserLists = tv.torrframe.features.catalog.data.SqliteCatalogUserLists(app, onToggle = { list ->
