@@ -27,6 +27,7 @@ import tv.torrframe.R
 import tv.torrframe.core.models.*
 import tv.torrframe.features.catalog.domain.*
 import tv.torrframe.features.player.preferredVideo
+import tv.torrframe.features.metadata.MetadataEditorDialog
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import tv.torrframe.ui.theme.*
@@ -46,6 +47,9 @@ private sealed interface DetailRow {
     jackettEnabled: Boolean = false, jackettSearch: (() -> Unit)? = null, restoreJackettFocus: Boolean = false,
     groupSeriesBySeason: Boolean = true, play: (String, TorrentFile) -> Unit) {
     var removing by remember { mutableStateOf(false) }
+    var editingMetadata by rememberSaveable(item.hash) { mutableStateOf(false) }
+    var restoreMetadata by remember { mutableStateOf(false) }
+    val metadataFocus = remember { FocusRequester() }
     var restoreRemove by remember { mutableStateOf(false) }
     var infoKey by rememberSaveable(item.hash) { mutableStateOf<String?>(null) }
     val watchFocus = remember { FocusRequester() }
@@ -122,6 +126,9 @@ private sealed interface DetailRow {
 
     LaunchedEffect(jackettEnabled) {
         if (!jackettEnabled && jackettFocused) { withFrameNanos { }; (if (torrentSearch != null) torrentFocus else watchFocus).requestFocus() }
+    }
+    LaunchedEffect(restoreMetadata) {
+        if (restoreMetadata) { withFrameNanos { }; metadataFocus.requestFocus(); restoreMetadata = false }
     }
     LaunchedEffect(restoreRemove) {
         if (restoreRemove) { withFrameNanos { }; removeFocus.requestFocus(); restoreRemove = false }
@@ -220,8 +227,9 @@ private sealed interface DetailRow {
                         }.testTag("movie:watch"), enabled = !state.busy, iconSize = 18.dp) { watch() }
                     TvIconAction(R.drawable.ic_delete, "Remove", Modifier.focusRequester(removeFocus)
                         .focusProperties { up = backFocus }.testTag("movie:remove"), enabled = !state.busy, iconSize = 18.dp) { removing = true }
-                    TvAction("Refresh Metadata", !state.busy, Modifier.focusProperties { up = backFocus }
-                        .testTag("movie:metadata"), singleLine = true, icon = R.drawable.ic_refresh) { vm.metadata(item.hash) }
+                    TvAction(stringResource(R.string.library_metadata_action), !state.busy,
+                        Modifier.focusRequester(metadataFocus).focusProperties { up = backFocus }.testTag("movie:metadata"),
+                        singleLine = true, icon = R.drawable.ic_refresh, translate = false) { editingMetadata = true }
                     if (torrentSearch != null) TvAction("TorrentSearch", modifier = Modifier.focusRequester(torrentFocus)
                         .focusProperties { up = backFocus }.testTag("movie:torrentsearch"), singleLine = true, icon = R.drawable.ic_search, action = torrentSearch)
                     if (jackettEnabled) TvAction("Jackett", enabled = jackettSearch != null, modifier = Modifier.focusRequester(jackettFocus)
@@ -303,6 +311,10 @@ private sealed interface DetailRow {
                 infoKey = null
                 vm.files(item.hash) { fresh -> fresh.firstOrNull { it.episodeKey == key }?.let(::launch) }
             })
+    }
+    if (editingMetadata) MetadataEditorDialog(item, vm.metadataEditor, refresh = { vm.metadata(item.hash) }) {
+        editingMetadata = false
+        restoreMetadata = true
     }
     if (removing) Confirm("Remove from library?", "The torrent and its saved playback history will be removed.",
         { removing = false; restoreRemove = true }, destructive = true) { removing = false; vm.remove(item.hash, back) }

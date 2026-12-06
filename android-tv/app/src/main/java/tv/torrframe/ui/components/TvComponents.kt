@@ -197,9 +197,10 @@ import tv.torrframe.core.models.LibraryItem
                 inputTransformation = InputTransformation.maxLength(4096), lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = options, onKeyboardAction = finishEditing,
                 textStyle = TextStyle(color = TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(FocusBorderColor))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                TvBackAction(Modifier.testTag("dialog:cancel")) { keyboard?.hide(); dismiss() }
                 TvAction(stringResource(R.string.dialog_done), modifier = Modifier.focusRequester(doneFocus).testTag("dialog:done"), primary = true) { keyboard?.hide(); save(field.text.toString()) }
-                TvAction(stringResource(R.string.dialog_cancel), modifier = Modifier.testTag("dialog:cancel")) { keyboard?.hide(); dismiss() }
             }
         }
         LaunchedEffect(Unit) { focus.requestFocus(); if(!hardwareKeyboard) keyboard?.show() }
@@ -276,19 +277,19 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun Message(value: String) { if(value.isNotBlank()) TvText(value, color = Muted, modifier = Modifier.padding(vertical = 8.dp)) }
-@Composable fun Confirm(title: String, text: String, dismiss: () -> Unit, confirmLabel: String = "Remove", russian: Boolean = false, destructive: Boolean = false, backButton: Boolean = false, confirm: () -> Unit) {
+@Composable fun Confirm(title: String, text: String, dismiss: () -> Unit, confirmLabel: String = "Remove", destructive: Boolean = false, confirm: () -> Unit) {
     val focus = remember { FocusRequester() }
     val television = LocalTvLayout.current.television
     Dialog(onDismissRequest = dismiss) {
         Column(Modifier.width(480.dp).background(Surface, RoundedCornerShape(24.dp)).padding(if (television) 28.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             TvText(title, style = MaterialTheme.typography.headlineSmall); TvText(text, color = Muted)
-            FlowRow(Modifier.fillMaxWidth().testTag("dialog:confirm:actions"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
-                if (backButton) TvBackAction(Modifier.focusRequester(focus).testTag("dialog:confirm:back"), dismiss)
-                else TvAction(stringResource(R.string.dialog_cancel), modifier = Modifier.focusRequester(focus), action = dismiss)
-                TvAction(confirmLabel, modifier = Modifier.height(TvDimensions.actionHeight).testTag("dialog:confirm:delete"), destructive = destructive, action = confirm)
+            Row(Modifier.fillMaxWidth().testTag("dialog:confirm:actions"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                TvBackAction(Modifier.focusRequester(focus).testTag("dialog:confirm:back"), dismiss)
+                TvAction(confirmLabel, modifier = Modifier.height(TvDimensions.actionHeight).testTag("dialog:confirm:delete"),
+                    singleLine = true, destructive = destructive, action = confirm)
             }
         }; LaunchedEffect(Unit) { focus.requestFocus() }
     }

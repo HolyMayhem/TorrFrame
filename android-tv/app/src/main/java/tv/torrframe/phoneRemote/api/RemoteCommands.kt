@@ -12,6 +12,11 @@ import org.json.JSONObject
 import tv.torrframe.AppGraph
 import tv.torrframe.R
 import tv.torrframe.core.models.MediaKind
+import tv.torrframe.core.models.Metadata
+import tv.torrframe.features.catalog.domain.CatalogRef
+import tv.torrframe.features.catalog.domain.CatalogType
+import tv.torrframe.features.catalog.domain.libraryMetadata
+import tv.torrframe.features.metadata.MediaNameParser
 import tv.torrframe.core.server.*
 import tv.torrframe.features.metadata.MetadataMatch
 import tv.torrframe.features.search.SearchResult
@@ -23,8 +28,8 @@ import java.util.UUID
 class RemoteCommands(private val graph: AppGraph) {
     private data class Handle<T>(val owner: String, val value: T, val expires: Long)
     private sealed interface TorrentHandle {
-        data class Legacy(val value: SearchResult) : TorrentHandle
-        data class Shared(val value: TorrentResult) : TorrentHandle
+        data class Legacy(val value: SearchResult, val catalogMetadata: Metadata?) : TorrentHandle
+        data class Shared(val value: TorrentResult, val catalogMetadata: Metadata?) : TorrentHandle
     }
     private val torrents = LinkedHashMap<String, Handle<TorrentHandle>>()
     private val catalog = RemoteCatalog(graph)
@@ -48,10 +53,18 @@ class RemoteCommands(private val graph: AppGraph) {
                 val query = value(args, "query"); require(query.isNotBlank())
                 val filter = args.optString("filter", "All"); require(filter in listOf("All", "Movies", "TV Shows"))
                 val existing = graph.store.list().associateBy { it.hash }
+                val id = args.optInt("tmdbId").takeIf { it > 0 }
+                val catalogMetadata = id?.let {
+                    val ref = CatalogRef(it, if (filter == "TV Shows") CatalogType.Tv else CatalogType.Movie)
+                    val title = MediaNameParser.normalized(query)
+                    graph.catalog.cachedItem(ref, graph.settings.state.value.language)?.takeIf { item ->
+                        listOf(item.title, item.originalTitle).any { MediaNameParser.normalized(it) == title }
+                    }?.libraryMetadata()
+                }
                 if (args.optString("source") == "jackett") {
                     val page = graph.jackett.search(graph.settings.state.value, query, filter)
                     JSONObject().put("partial", page.partial).put("items", JSONArray(page.results.take(200).map { result ->
-                        JSONObject().put("handle", register(torrents, session, TorrentHandle.Legacy(result))).put("title", result.title)
+                        JSONObject().put("handle", register(torrents, session, TorrentHandle.Legacy(result, catalogMetadata))).put("title", result.title)
                             .put("size", result.size).put("seeds", result.seeds).put("peers", result.peers).put("tracker", result.tracker)
                             .put("russianRank", result.russianRelease.ordinal)
                             .put("metadata", existing[result.hash]?.metadata?.json() ?: JSONObject.NULL)
@@ -71,7 +84,7 @@ class RemoteCommands(private val graph: AppGraph) {
                                 .put("issue", it.issue?.name ?: JSONObject.NULL)
                         }))
                         .put("items", JSONArray(page.results.take(200).map { result ->
-                            JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result))).put("title", result.title)
+                            JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result, catalogMetadata))).put("title", result.title)
                                 .put("size", (result.sizeBytes ?: tv.torrserve.torrentsearch.model.TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
                                 .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
                                 .put("russianRank", result.russianPriority)
@@ -81,8 +94,8 @@ class RemoteCommands(private val graph: AppGraph) {
             }
             "library.add" -> {
                 val hash = when (val row = get(torrents, session, value(args, "handle"))) {
-                    is TorrentHandle.Legacy -> { require(graph.settings.state.value.jackettEnabled) { "Jackett is disabled." }; graph.library.add(row.value) }
-                    is TorrentHandle.Shared -> AppTorrentSearchActions(graph).add(row.value)
+                    is TorrentHandle.Legacy -> { require(graph.settings.state.value.jackettEnabled) { "Jackett is disabled." }; graph.library.add(row.value, row.catalogMetadata) }
+                    is TorrentHandle.Shared -> AppTorrentSearchActions(graph).add(row.value, row.catalogMetadata)
                 }
                 JSONObject().put("hash", hash)
             }

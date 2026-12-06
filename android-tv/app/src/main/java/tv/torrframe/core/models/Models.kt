@@ -30,10 +30,13 @@ data class Metadata(
             j.optString("backdrop"), j.optDouble("rating", 0.0), j.optString("genres"), j.optInt("runtime"))
     }
 }
+enum class MetadataBinding { Automatic, Catalog, Manual }
+
 data class LibraryItem(val hash: String, val sourceTitle: String, val addedAt: Long,
     val metadata: Metadata? = null, val files: List<TorrentFile> = emptyList(),
     val position: Long = 0, val duration: Long = 0, val lastFileId: Int = 0,
-    val torrentHashes: List<String> = listOf(hash), val lastFileHash: String = hash) {
+    val torrentHashes: List<String> = listOf(hash), val lastFileHash: String = hash,
+    val metadataBinding: MetadataBinding = MetadataBinding.Automatic) {
     val title get() = metadata?.title ?: sourceTitle
     val inProgress get() = position > 30_000 && (duration <= 0 || position < duration * 0.95)
 }

@@ -27,7 +27,7 @@ interface MetadataCache {
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 4), MetadataCache {
+class LibraryStore(context: Context, databaseName: String = "library.sqlite") : SQLiteOpenHelper(context, databaseName, null, 5), MetadataCache {
     private val metadataLock = Mutex()
     private val manualMetadata = mutableSetOf<String>()
     private val metadataEpochs = mutableMapOf<String, Long>()
@@ -42,7 +42,7 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
     val library = revision.mapLatest { list() }
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE library(hash TEXT PRIMARY KEY, source_title TEXT NOT NULL, added_at INTEGER NOT NULL, metadata TEXT, files TEXT NOT NULL DEFAULT '[]', group_by_seasons INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE library(hash TEXT PRIMARY KEY, source_title TEXT NOT NULL, added_at INTEGER NOT NULL, metadata TEXT, files TEXT NOT NULL DEFAULT '[]', group_by_seasons INTEGER NOT NULL DEFAULT 0, metadata_binding TEXT NOT NULL DEFAULT 'Automatic')")
         db.execSQL("CREATE TABLE playback(hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, file_id INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(hash,file_id))")
         db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
         db.execSQL("CREATE TABLE metadata_cache(cache_key TEXT PRIMARY KEY, payload TEXT, expires_at INTEGER NOT NULL)")
@@ -52,6 +52,7 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         if (oldVersion < 2) db.execSQL("CREATE TABLE library_origin(hash TEXT PRIMARY KEY REFERENCES library(hash) ON DELETE CASCADE, source TEXT NOT NULL)")
         if (oldVersion < 3) createServerEntries(db)
         if (oldVersion < 4) db.execSQL("ALTER TABLE library ADD COLUMN group_by_seasons INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 5) db.execSQL("ALTER TABLE library ADD COLUMN metadata_binding TEXT NOT NULL DEFAULT 'Automatic'")
     }
     private fun createServerEntries(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE server_torrents(server TEXT NOT NULL, hash TEXT NOT NULL REFERENCES library(hash) ON DELETE CASCADE, PRIMARY KEY(server,hash))")
@@ -92,7 +93,8 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
                 val recent = latest[identity]
                 add(LibraryItem(identity, c.getString(1), c.getLong(2),
                     c.getString(3)?.let { Metadata.from(JSONObject(it)) }, files,
-                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0))
+                    recent?.value?.first ?: 0, recent?.value?.second ?: 0, recent?.key?.second ?: 0,
+                    metadataBinding = MetadataBinding.valueOf(c.getString(c.getColumnIndexOrThrow("metadata_binding")))))
             } }
         }
     }
@@ -103,13 +105,23 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         }, SQLiteDatabase.CONFLICT_IGNORE)
         changed()
     }
-    suspend fun put(t: Torrent, sourceTitle: String = t.title, server: String? = null) = withContext(Dispatchers.IO) {
-        val db = writableDatabase; db.beginTransaction()
-        try {
-            put(db, t, sourceTitle)
-            if (server != null) bindServer(db, server, t.hash)
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }; changed()
+    suspend fun put(t: Torrent, sourceTitle: String = t.title, server: String? = null,
+        catalogMetadata: Metadata? = null) = withContext(Dispatchers.IO) {
+        metadataLock.withLock {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                put(db, t, sourceTitle)
+                if (server != null) bindServer(db, server, t.hash)
+                if (catalogMetadata != null && t.hash !in manualMetadata) {
+                    val updated = db.update("library", metadataValues(catalogMetadata, MetadataBinding.Catalog),
+                        "hash=? AND metadata_binding=?", arrayOf(t.hash, MetadataBinding.Automatic.name))
+                    if (updated > 0) metadataEpochs.remove(t.hash)
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            changed()
+        }
     }
     /** A server snapshot is one atomic update and one invalidation of the library projection. */
     suspend fun reconcileServer(server: String, torrents: List<Torrent>) = withContext(Dispatchers.IO) {
@@ -144,34 +156,45 @@ class LibraryStore(context: Context, databaseName: String = "library.sqlite") : 
         }, "hash=? AND (source_title='' OR source_title='Torrent')", arrayOf(t.hash))
     }
     private fun exists(hash: String) = readableDatabase.rawQuery("SELECT 1 FROM library WHERE hash=?", arrayOf(hash)).use { it.moveToFirst() }
-    suspend fun metadataTicket(hash: String, automatic: Boolean = false): Long? = withContext(Dispatchers.IO) { metadataLock.withLock {
-        if (!exists(hash)) return@withLock null
-        if (automatic && hash in manualMetadata) return@withLock null
+    private fun metadataBinding(hash: String): MetadataBinding? =
+        readableDatabase.rawQuery("SELECT metadata_binding FROM library WHERE hash=?", arrayOf(hash)).use { cursor ->
+            if (cursor.moveToFirst()) MetadataBinding.valueOf(cursor.getString(0)) else null
+        }
+    private fun metadataValues(value: Metadata?, binding: MetadataBinding) = ContentValues().apply {
+        put("metadata", value?.json()?.toString())
+        put("metadata_binding", binding.name)
+    }
+    suspend fun metadataTicket(hash: String, automatic: Boolean = false,
+        expectedBinding: MetadataBinding = MetadataBinding.Automatic): Long? = withContext(Dispatchers.IO) { metadataLock.withLock {
+        val binding = metadataBinding(hash) ?: return@withLock null
+        if (automatic && (hash in manualMetadata || binding != expectedBinding)) return@withLock null
         if (!automatic) manualMetadata.add(hash)
         val next = ++metadataSequence; metadataEpochs[hash] = next; next
     } }
-    suspend fun metadata(hash: String, value: Metadata, ticket: Long? = null): Boolean = withContext(Dispatchers.IO) { metadataLock.withLock {
+    suspend fun metadata(hash: String, value: Metadata, ticket: Long? = null,
+        binding: MetadataBinding = MetadataBinding.Manual): Boolean = withContext(Dispatchers.IO) { metadataLock.withLock {
         if (!exists(hash)) { metadataEpochs.remove(hash); manualMetadata.remove(hash); return@withLock false }
         if (ticket != null && metadataEpochs[hash] != ticket) return@withLock false
-        if (ticket == null) { manualMetadata.add(hash); metadataEpochs[hash] = ++metadataSequence }
-        val count = writableDatabase.update("library", ContentValues().apply { put("metadata", value.json().toString()) }, "hash=?", arrayOf(hash))
+        val count = writableDatabase.update("library", metadataValues(value, binding), "hash=?", arrayOf(hash))
+        metadataEpochs.remove(hash)
+        manualMetadata.remove(hash)
         changed(); count > 0
     } }
     suspend fun clearMetadata(hash: String) = withContext(Dispatchers.IO) { metadataLock.withLock {
         if (!exists(hash)) return@withLock
-        manualMetadata.add(hash); metadataEpochs[hash] = ++metadataSequence
-        writableDatabase.update("library", ContentValues().apply { putNull("metadata") }, "hash=?", arrayOf(hash)); changed()
+        manualMetadata.remove(hash); metadataEpochs.remove(hash)
+        writableDatabase.update("library", metadataValues(null, MetadataBinding.Automatic), "hash=?", arrayOf(hash)); changed()
     } }
     suspend fun rename(hash: String, title: String) = withContext(Dispatchers.IO) { metadataLock.withLock {
         require(title.isNotBlank() && title.length <= 250)
         require(exists(hash))
-        manualMetadata.add(hash); metadataEpochs[hash] = ++metadataSequence
+        manualMetadata.remove(hash); metadataEpochs.remove(hash)
         val db = writableDatabase; db.beginTransaction()
         try {
             val metadata = db.rawQuery("SELECT metadata FROM library WHERE hash=?", arrayOf(hash)).use { c ->
                 check(c.moveToFirst()); c.getString(0)?.let { Metadata.from(JSONObject(it)).copy(title = title.trim()) }
             }
-            db.update("library", ContentValues().apply { put("source_title", title.trim()); metadata?.let { put("metadata", it.json().toString()) } }, "hash=?", arrayOf(hash))
+            db.update("library", metadataValues(metadata, MetadataBinding.Manual).apply { put("source_title", title.trim()) }, "hash=?", arrayOf(hash))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         changed()

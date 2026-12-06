@@ -3,6 +3,9 @@ package tv.torrframe.features.catalog.domain
 import org.json.JSONObject
 import org.json.JSONArray
 
+import tv.torrframe.core.models.MediaKind
+import tv.torrframe.core.models.Metadata
+
 /** TMDB identities must include media type: movie and TV IDs can overlap. */
 enum class CatalogType(val path: String) { Movie("movie"), Tv("tv") }
 /** Both lists are ranked by TMDB, never by a local recommendation algorithm. */
@@ -29,6 +32,13 @@ data class CatalogDetails(
     val episodes: Int? = null, val status: String = "", val lastAirDate: String = "",
     val englishOverview: Boolean = false,
 )
+internal fun CatalogItem.libraryMetadata(details: CatalogDetails? = null): Metadata {
+    val matching = details?.takeIf { it.item.ref == ref }
+    return Metadata("TMDB", ref.id.toString(), title, originalTitle, year,
+        if (ref.type == CatalogType.Tv) MediaKind.Tv else MediaKind.Movie,
+        matching?.overview.orEmpty(), poster, backdrop, rating, matching?.genres.orEmpty().joinToString(", "),
+        matching?.runtime ?: 0)
+}
 enum class CatalogSection(val endpoint: String, val type: CatalogType, val ttlHours: Int) {
     TrendingMovies("trending/movie/week", CatalogType.Movie, 12),
     NewMovies("discover/movie", CatalogType.Movie, 12),

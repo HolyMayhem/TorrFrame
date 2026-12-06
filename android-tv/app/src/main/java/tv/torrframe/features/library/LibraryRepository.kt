@@ -90,22 +90,28 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
             }
         } } }
     }
-    suspend fun add(result: SearchResult): String = import(result.title, result.hash, "Jackett") { jackett.download(result) }
-    suspend fun add(payload: TorrentPayload, title: String, hash: String = "", source: String = "Manual"): String = import(title, hash, source) { payload }
-    private suspend fun import(title: String, hash: String, source: String, payload: suspend () -> TorrentPayload): String = mutate { target ->
+    suspend fun add(result: SearchResult, catalogMetadata: Metadata? = null): String =
+        import(result.title, result.hash, "Jackett", catalogMetadata) { jackett.download(result) }
+    suspend fun add(payload: TorrentPayload, title: String, hash: String = "", source: String = "Manual",
+        catalogMetadata: Metadata? = null): String = import(title, hash, source, catalogMetadata) { payload }
+    private suspend fun import(title: String, hash: String, source: String, catalogMetadata: Metadata?,
+        payload: suspend () -> TorrentPayload): String = mutate { target ->
         val api = api.at(target, recordInteractions = true)
         val existing = hash.takeIf { it.isNotBlank() }?.let { store.item(it) }
         // A local row can survive a server failure before TorrServer persists its metadata.
         // Re-add the search payload when the server no longer has that hash.
         if (existing != null) api.list().firstOrNull { it.hash == existing.hash }?.let {
-            store.put(it, server = target)
+            store.put(it, server = target, catalogMetadata = catalogMetadata)
             return@mutate it.hash
         }
         val torrent = when(val value = payload()) {
             is TorrentPayload.Magnet -> api.addMagnet(value.value, title)
             is TorrentPayload.File -> api.upload(value.value, title)
         }
-        store.put(torrent, title, server = target); store.origin(torrent.hash, source); enrich(torrent.hash); torrent.hash
+        store.put(torrent, title, server = target, catalogMetadata = catalogMetadata)
+        store.origin(torrent.hash, source)
+        if (catalogMetadata == null) enrich(torrent.hash)
+        torrent.hash
     }
     suspend fun addMagnet(value: String): String = mutate { target ->
         val torrent = api.at(target, recordInteractions = true).addMagnet(value, "")
@@ -114,12 +120,20 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
     fun enrich(hash: String) = scope.launch { refreshMetadata(hash) }
     suspend fun refreshMetadata(hash: String, force: Boolean = false): Boolean {
         val item = store.item(hash) ?: return false
-        if(!force && item.metadata != null) return true
+        if (!force && item.metadata != null) return true
+        val binding = item.metadataBinding
+        if (binding != MetadataBinding.Automatic && !force) return false
+        val ticket = store.metadataTicket(hash, automatic = true, expectedBinding = binding) ?: return false
+        if (binding != MetadataBinding.Automatic) {
+            val current = item.metadata ?: return false
+            val refreshed = metadata.refreshIdentity(current, settings.state.value) ?: return false
+            val value = if (binding == MetadataBinding.Manual) refreshed.copy(title = current.title) else refreshed
+            return store.metadata(hash, value, ticket, binding)
+        }
         val sources = listOfNotNull(item.sourceTitle.takeIf { it.isNotBlank() && it != "Torrent" }) + item.files.filter { it.isVideo }.take(3).map { it.path.substringAfterLast('/') }
         if(sources.isEmpty()) return false
-        val ticket = store.metadataTicket(hash, automatic = !force) ?: return false
         val value = metadata.resolve(sources, settings.state.value, force) ?: return false
-        return store.metadata(hash, value, ticket)
+        return store.metadata(hash, value, ticket, binding)
     }
     suspend fun files(hash: String, expectedAddress: String = address): List<TorrentFile> {
         val expected = target()

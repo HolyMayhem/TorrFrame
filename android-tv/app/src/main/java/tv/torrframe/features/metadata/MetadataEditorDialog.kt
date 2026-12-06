@@ -18,10 +18,11 @@ import tv.torrframe.core.models.*
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.*
 
-@Composable fun MetadataEditorDialog(item: LibraryItem, editor: MetadataEditor, dismiss: () -> Unit) {
-    var query by remember { mutableStateOf(item.title) }
-    var provider by remember { mutableStateOf(item.metadata?.provider ?: "OMDb") }
-    var kind by remember { mutableStateOf(item.metadata?.kind ?: MediaKind.Movie) }
+@Composable fun MetadataEditorDialog(item: LibraryItem, editor: MetadataEditor, refresh: () -> Unit, dismiss: () -> Unit) {
+    val release = remember(item.sourceTitle) { MediaNameParser.candidates(listOf(item.sourceTitle), "TMDB", "ru-RU").firstOrNull()?.parsed }
+    var query by remember { mutableStateOf(if (item.metadataBinding == MetadataBinding.Automatic) release?.title ?: item.title else item.title) }
+    var provider by remember { mutableStateOf(item.metadata?.provider?.takeIf { it in listOf("OMDb", "TMDB", "Kinopoisk", "AniList") } ?: "TMDB") }
+    var kind by remember { mutableStateOf(release?.kind?.takeIf { release.season != null } ?: item.metadata?.kind ?: MediaKind.Movie) }
     var results by remember { mutableStateOf<List<MetadataMatch>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }; var message by remember { mutableStateOf("") }
     var reset by remember { mutableStateOf(false) }
@@ -34,7 +35,7 @@ import tv.torrframe.ui.theme.*
     }
     Dialog(onDismissRequest = dismiss) {
         Column(Modifier.width(660.dp).heightIn(max = 450.dp).background(Surface, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvAction(stringResource(R.string.phone_close), modifier = Modifier.focusRequester(focus), action = dismiss)
+            TvBackAction(Modifier.focusRequester(focus), dismiss)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     EditField(stringResource(R.string.metadata_rename), item.title, russian = true) { title -> action { editor.rename(item.hash, title) } }
@@ -49,6 +50,12 @@ import tv.torrframe.ui.theme.*
                     TvAction(stringResource(R.string.metadata_find)) { action { results = editor.search(query, provider, kind); if (results.isEmpty()) message = empty } }
                     TvAction(stringResource(R.string.metadata_reset)) { reset = true }
                 } }
+                item {
+                    if (item.metadata != null || item.metadataBinding == MetadataBinding.Automatic) TvAction("Refresh Metadata", enabled = !busy) {
+                        dismiss()
+                        refresh()
+                    }
+                }
                 item { if (busy) TvText(stringResource(R.string.server_busy)); Message(message) }
                 items(results, key = { "${it.value.provider}:${it.value.id}" }) { option ->
                     TvAction(listOfNotNull(option.value.title, option.value.year?.toString()).joinToString(" · ")) { action { editor.select(item.hash, option); dismiss() } }
@@ -57,7 +64,7 @@ import tv.torrframe.ui.theme.*
         }
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
-    if (reset) Confirm(stringResource(R.string.metadata_reset), stringResource(R.string.metadata_reset_warning), { reset = false }, confirmLabel = stringResource(R.string.metadata_reset), russian = true) {
+    if (reset) Confirm(stringResource(R.string.metadata_reset), stringResource(R.string.metadata_reset_warning), { reset = false }, confirmLabel = stringResource(R.string.metadata_reset)) {
         reset = false; action { editor.reset(item.hash); dismiss() }
     }
 }

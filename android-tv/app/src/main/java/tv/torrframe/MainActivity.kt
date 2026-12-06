@@ -43,7 +43,9 @@ import kotlinx.coroutines.CancellationException
 import tv.torrframe.core.localization.uiString
 import tv.torrframe.features.catalog.presentation.*
 import tv.torrframe.features.catalog.domain.CatalogUserList
+import tv.torrframe.features.catalog.domain.libraryMetadata
 import tv.torrframe.features.catalog.domain.CatalogItem
+import tv.torrframe.features.catalog.domain.CatalogDetails
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.*
@@ -224,12 +226,13 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     LaunchedEffect(restoreTorrentFocus,torrentState.target) {
         if(restoreTorrentFocus && torrentState.target==null) { withFrameNanos { };withFrameNanos { };restoreTorrentFocus=false }
     }
-    fun searchCatalogItem(item: CatalogItem, source: TorrentSearchSource = TorrentSearchSource.Builtin) {
+    fun searchCatalogItem(item: CatalogItem, source: TorrentSearchSource = TorrentSearchSource.Builtin, details: CatalogDetails? = null) {
         if(source == TorrentSearchSource.Jackett && (!saved.jackettEnabled || !saved.jackettConfigured)) { openSettings(SettingsCategory.Search); return }
         restoreTorrentFocus = false
         torrentSearch.open(SearchTarget(item.title, item.originalTitle, item.year,
             if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id,
-            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear), source)
+            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear), source,
+            catalogMetadata = item.libraryMetadata(details))
     }
     val selected = lib.items.find { detail in it.torrentHashes }
     val layout = LocalTvLayout.current
@@ -314,7 +317,8 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                             // Independent navigation, shared catalog repository/cache and saved user lists.
                             val catalog: CatalogViewModel = viewModel(key = "library-list:${list.name}", factory = factory)
                             val catalogState by catalog.state.collectAsStateWithLifecycle()
-                            CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it) }, jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett) }, restoreJackettFocus = restoreJackettFocus,
+                            CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
+                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
                                 restoreTorrentFocus = restoreTorrentFocus, refreshRevision = catalogReloads,
                                 jackettEnabled = saved.jackettEnabled, initialUserList = list, closeUserList = { libraryReturnList = list; libraryList = null })
                         }
@@ -322,7 +326,8 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                     "Search" -> {
                         val catalog: CatalogViewModel = viewModel(factory = factory)
                         val catalogState by catalog.state.collectAsStateWithLifecycle()
-                        CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it) }, jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett) }, restoreJackettFocus = restoreJackettFocus,
+                        CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
+                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
                             restoreTorrentFocus=restoreTorrentFocus,refreshRevision=catalogReloads,
                             homeRequest=catalogHomeRequest, homeHandled={ catalogHomeRequest=0 },
                             showFavorites=saved.catalogNetwork.showFavorites,showWatchLater=saved.catalogNetwork.showWatchLater,jackettEnabled=saved.jackettEnabled)
@@ -360,7 +365,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         if (restoreSettingsFocus) { withFrameNanos { }; settingsFocus.requestFocus(); restoreSettingsFocus = false }
     }
     if (clearingLibrary) Confirm(stringResource(R.string.library_clear_title), stringResource(R.string.library_clear_message),
-        { clearingLibrary = false }, confirmLabel = stringResource(R.string.library_delete), destructive = true, backButton = true) {
+        { clearingLibrary = false }, confirmLabel = stringResource(R.string.library_delete), destructive = true) {
         clearingLibrary = false
         library.clear { detail = null; library.closeFiles(); section = "Library"; libraryList = null }
     }

@@ -203,6 +203,7 @@
     <string name="phone_no_playback">No active player on the TV.</string>
     <string name="phone_open_tv">Open TorrFrame on the TV, then try playing the film again. Android restricts opening screens from background apps.</string>
     <string name="phone_operation_failed">Operation failed. Check settings and connection.</string>
+    <string name="library_metadata_action">Metadata</string>
     <string name="metadata_query">Search title</string>
     <string name="metadata_find">Find metadata</string>
     <string name="metadata_rename">Film title</string>

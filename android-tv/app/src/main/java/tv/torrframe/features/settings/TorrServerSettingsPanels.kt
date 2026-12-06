@@ -2,7 +2,6 @@ package tv.torrframe.features.settings
 
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import tv.torrframe.ui.sound.UiDialog as Dialog
 import androidx.tv.material3.MaterialTheme
 import tv.torrframe.R
 import tv.torrframe.core.server.*
@@ -153,26 +151,8 @@ import tv.torrframe.ui.theme.*
     LaunchedEffect(Unit) { backFocus.requestFocus(); vm.requestEngineLoad() }
     confirm?.let { operation ->
         val reset = operation == "reset"
-        ServerConfirm(stringResource(if (reset) R.string.engine_reset_confirm else R.string.engine_apply_confirm),
+        Confirm(stringResource(if (reset) R.string.engine_reset_confirm else R.string.engine_apply_confirm),
             stringResource(if (reset) R.string.engine_reset_warning else R.string.engine_apply_warning),
-            stringResource(if (reset) R.string.engine_reset_action else R.string.engine_apply_action),
-            { confirm = null }) { confirm = null; if (reset) vm.resetEngine() else vm.saveEngine() }
-    }
-}
-
-@Composable private fun ServerConfirm(title: String, description: String, action: String,
-    dismiss: () -> Unit, confirm: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(.85f).background(Surface, RoundedCornerShape(20.dp))
-            .border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            TvText(title, style = MaterialTheme.typography.headlineSmall)
-            TvText(description, color = Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvAction(stringResource(R.string.dialog_cancel), modifier = Modifier.focusRequester(focus), action = dismiss)
-                TvAction(action, action = confirm)
-            }
-        }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+            { confirm = null }, confirmLabel = stringResource(if (reset) R.string.engine_reset_action else R.string.engine_apply_action)) { confirm = null; if (reset) vm.resetEngine() else vm.saveEngine() }
     }
 }

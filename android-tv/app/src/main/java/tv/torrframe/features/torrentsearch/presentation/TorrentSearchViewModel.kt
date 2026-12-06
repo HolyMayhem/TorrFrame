@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import org.json.JSONObject
+import tv.torrframe.core.models.Metadata
 import tv.torrframe.core.models.TorrentFile
 import tv.torrframe.features.torrentsearch.data.TorrentSearchActions
 import tv.torrserve.torrentsearch.engine.TorrentSearchEngine
@@ -31,16 +33,20 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     private var searchJob: Job? = null
     private var actionJob: Job? = null
     private var generation = 0
+    private var catalogMetadata: Metadata? = null
     init {
         saved.get<String>("torrentTitle")?.let { title -> open(SearchTarget(title,saved["torrentOriginal"] ?: "",saved["torrentYear"],
             if (saved.get<String>("torrentType") == "Series") MediaType.Series else MediaType.Movie,saved["torrentTmdbId"],
             saved.get<ArrayList<String>>("torrentAliases").orEmpty().chunked(2).mapNotNull { entry ->
                 entry.getOrNull(1)?.let { SearchAlias(entry[0], it) }
             }, saved["torrentEndYear"]),
-            TorrentSearchSource.entries.firstOrNull { it.name == saved.get<String>("torrentSource") } ?: TorrentSearchSource.Builtin) }
+            TorrentSearchSource.entries.firstOrNull { it.name == saved.get<String>("torrentSource") } ?: TorrentSearchSource.Builtin,
+            saved.get<String>("torrentCatalogMetadata")?.let { runCatching { Metadata.from(JSONObject(it)) }.getOrNull() }) }
     }
-    fun open(target: SearchTarget, source: TorrentSearchSource = TorrentSearchSource.Builtin) {
+    fun open(target: SearchTarget, source: TorrentSearchSource = TorrentSearchSource.Builtin, catalogMetadata: Metadata? = null) {
         searchJob?.cancel(); actionJob?.cancel(); val version = ++generation
+        this.catalogMetadata = catalogMetadata
+        saved["torrentCatalogMetadata"] = catalogMetadata?.json()?.toString()
         saved["torrentSource"] = source.name; saved["torrentTitle"] = target.title; saved["torrentOriginal"] = target.originalTitle; saved["torrentYear"] = target.year; saved["torrentType"] = target.type.name; saved["torrentTmdbId"] = target.tmdbId
         saved["torrentAliases"] = ArrayList(target.aliases.flatMap { listOf(it.title, it.language) })
         saved["torrentEndYear"] = target.seriesEndYear
@@ -66,19 +72,21 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
             catch (e: Exception) { if (e is CancellationException) throw e; if(version==generation) mutable.update { it.copy(starting=false,searchError=true) } }
         }
     }
-    fun retry() { if(state.value.adding==null) state.value.target?.let { open(it, state.value.source) } }
+    fun retry() { if(state.value.adding==null) state.value.target?.let { open(it, state.value.source, catalogMetadata) } }
     fun close() {
         generation++; searchJob?.cancel(); actionJob?.cancel(); saved["torrentTitle"] = null
+        catalogMetadata = null; saved["torrentCatalogMetadata"] = null
         mutable.value = TorrentSearchUi()
     }
     fun act(row: TorrentResult, watch: Boolean) {
         if (state.value.adding != null) return
         val version = generation
+        val selected = catalogMetadata
         mutable.update { it.copy(adding=row.key,actionError=null) }
         actionJob = viewModelScope.launch {
             var added = false
             try {
-                val hash = actions.add(row); added = true
+                val hash = actions.add(row, selected); added = true
                 if (version != generation) return@launch
                 mutable.update { it.copy(added=it.added+row.key) }
                 if (watch) {

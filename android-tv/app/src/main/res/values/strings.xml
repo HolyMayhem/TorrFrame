@@ -203,6 +203,7 @@
     <string name="phone_no_playback">На телевизоре сейчас нет активного плеера.</string>
     <string name="phone_open_tv">Откройте TorrFrame на телевизоре, затем повторите запуск фильма. Android ограничивает открытие экрана из фонового приложения.</string>
     <string name="phone_operation_failed">Операция не выполнена. Проверьте настройки и подключение.</string>
+    <string name="library_metadata_action">Метаданные</string>
     <string name="metadata_query">Название для поиска</string>
     <string name="metadata_find">Найти метаданные</string>
     <string name="metadata_rename">Название фильма</string>

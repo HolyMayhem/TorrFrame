@@ -22,50 +22,81 @@ class MetadataResolver(private val providers: MetadataSource, private val store:
         try { return lock.mutex.withLock { block() } }
         finally { synchronized(locks) { if (--lock.users == 0) locks.remove(key) } }
     }
+    private sealed interface Lookup {
+        data class Found(val match: MetadataMatch) : Lookup
+        data object Missing : Lookup
+        data object Ambiguous : Lookup
+    }
+
     suspend fun resolve(sources: List<String>, s: Settings, forceRefresh: Boolean = false): Metadata? = withContext(Dispatchers.IO) {
         val order = (if (s.aniListEnabled) listOf("AniList") else emptyList()) + MetadataPriority.normalized(s.metadataOrder)
-        // Check higher-priority providers even when a lower-priority result is cached.
         for (provider in order) {
-            val result = resolveProvider(sources, s, provider, forceRefresh)
-            if (result != null) return@withContext result
+            when (val result = resolveProvider(sources, s, provider, forceRefresh)) {
+                is Lookup.Found -> return@withContext result.match.value
+                Lookup.Ambiguous -> return@withContext null
+                Lookup.Missing -> Unit
+            }
         }
         null
     }
-    private suspend fun resolveProvider(sources: List<String>, s: Settings, provider: String, forceRefresh: Boolean): Metadata? {
-        val candidates = MediaNameParser.candidates(sources, provider, s.language)
-        val key = "v4|$provider|${s.language}|" + candidates.joinToString("|") { "${MediaNameParser.normalized(it.parsed.title)}:${it.parsed.year}:${it.parsed.kind}" }
-        // Identical lookups share their cache work; unrelated titles do not wait on their network calls.
+
+    internal suspend fun refreshIdentity(value: Metadata, settings: Settings): Metadata? = withContext(Dispatchers.IO) {
+        providers.details(MetadataMatch(value), settings).takeIf { it.sameIdentity(value) }
+    }
+
+    private fun Metadata.sameIdentity(other: Metadata) =
+        provider == other.provider && id.isNotBlank() && id == other.id && kind == other.kind
+
+    private suspend fun resolveProvider(sources: List<String>, s: Settings, provider: String, forceRefresh: Boolean): Lookup {
+        val names = MediaNameParser.candidates(sources, provider, s.language)
+        val episodic = names.any { it.parsed.season != null }
+        val candidates = names.map { it.parsed }.filter { !episodic || it.kind == MediaKind.Tv }
+            .map { if (episodic) it.copy(year = null) else it }
+            .distinctBy { Triple(MediaNameParser.normalized(it.title), it.year, it.kind) }
+            .take(if (provider == "AniList") 2 else 4)
+        if (candidates.isEmpty()) return Lookup.Missing
+        val key = "v5|$provider|${s.language}|" + candidates.joinToString("|") {
+            "${MediaNameParser.normalized(it.title)}:${it.year}:${it.kind}"
+        }
         return withKeyLock(key) {
             val bypass = bypassCache(provider)
-            if(!bypass) {
-                if(forceRefresh) store.removeCache(key)
-                val cached=store.cached(key); if(cached.present)return@withKeyLock cached.value
+            if (!bypass) {
+                if (forceRefresh) store.removeCache(key)
+                val cached = store.cached(key)
+                if (cached.present) return@withKeyLock cached.value?.let { Lookup.Found(MetadataMatch(it)) } ?: Lookup.Missing
             }
-            // Waiters for the same key do not consume another network slot.
-            permits.withPermit { try {
-                data class Ranked(val match: MetadataMatch, val title: Double, val year: Int, val confidence: Int)
-                var best: Ranked? = null
-                val queries = if(provider == "AniList") candidates.take(2) else candidates.take(4) + candidates.take(2).map {
-                    it.copy(parsed = it.parsed.copy(kind = if(it.parsed.kind == MediaKind.Movie) MediaKind.Tv else MediaKind.Movie), confidence = it.confidence - 20)
-                }
-                for (candidate in queries) {
-                    val p = candidate.parsed
-                    val options = providers.search(p, s, provider)
-                    val ranks = options.mapNotNull { match ->
-                        val m = match.value
-                        val score = (listOf(m.title, m.originalTitle) + match.aliases).maxOf { MediaNameParser.similarity(it, p.title) }
-                        if (score < 0.65 || (p.year != null && m.year != null && kotlin.math.abs(p.year - m.year) > 1) || m.kind != p.kind ||
-                            (provider == "AniList" && (score != 3.0 || (p.year != null && p.year != m.year)))) null
-                        else Ranked(match, score, if (p.year != null && p.year == m.year) 1 else 0, candidate.confidence)
+            permits.withPermit {
+                try {
+                    val matches = mutableListOf<MetadataMatch>()
+                    val searchesByKind = provider == "TMDB" || provider == "OMDb"
+                    suspend fun find(candidate: ParsedName) {
+                        val title = MediaNameParser.normalized(candidate.title)
+                        if (title.isBlank() || (title.length < 3 && candidate.year == null && !episodic)) return
+                        matches += providers.search(candidate, s, provider).filter { match ->
+                            val value = match.value
+                            value.id.isNotBlank() && ((!episodic && !searchesByKind) || value.kind == candidate.kind) &&
+                                (candidate.year == null || candidate.year == value.year) &&
+                                (listOf(value.title, value.originalTitle) + match.aliases)
+                                    .any { MediaNameParser.normalized(it) == title }
+                        }
                     }
-                    val rank = ranks.maxWithOrNull(compareBy<Ranked> { it.title }.thenBy { it.year }.thenBy { it.confidence }.thenBy { it.match.popularity })
-                    if (rank != null && (best == null || compareValuesBy(rank, best, { it.title }, { it.year }, { it.confidence }, { it.match.popularity }) > 0)) best = rank
-                    if (rank?.title == 3.0 && (p.year == null || rank.year == 1)) break
+                    candidates.forEach { find(it) }
+                    if (!episodic && searchesByKind) {
+                        // Without an episode marker the same title and year can refer to either type.
+                        candidates.take(2).forEach { find(it.copy(kind = MediaKind.Tv)) }
+                    }
+                    val distinct = matches.distinctBy { it.value.kind to it.value.id }
+                    if (distinct.size > 1) return@withPermit Lookup.Ambiguous
+                    val value = distinct.singleOrNull()?.let { match ->
+                        providers.details(match, s).takeIf { it.sameIdentity(match.value) }
+                    }
+                    if (!bypass) store.cache(key, value)
+                    value?.let { Lookup.Found(MetadataMatch(it)) } ?: Lookup.Missing
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Lookup.Missing
                 }
-                val metadata = best?.let { providers.details(it.match, s) }
-                if(!bypass && !bypassCache(provider))store.cache(key, metadata)
-                metadata
-            } catch (e: Exception) { if (e is CancellationException) throw e; null } }
+            }
         }
     }
 }
