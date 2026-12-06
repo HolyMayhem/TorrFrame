@@ -22,7 +22,7 @@ data class TorrentSearchOptions(
     fun accepts(row: TorrentResult): Boolean {
         if(minSeeds>0 && (row.seeds==null || row.seeds<minSeeds))return false
         if(hideZeroSeeds && row.seeds==0L)return false
-        val qualities=row.quality.split(" · ").toSet()
+        val qualities=row.release.formats + listOfNotNull(row.release.resolution)
         if(resolutions.isNotEmpty() && resolutions.none { it in qualities })return false
         if(formats.isNotEmpty() && formats.none { it in qualities })return false
         if(minBytes>0 || maxBytes>0) {
@@ -34,8 +34,8 @@ data class TorrentSearchOptions(
     companion object {
         const val GIB=1_073_741_824L
         const val MAX_BYTES=1024*GIB
-        val RESOLUTIONS=listOf("480p","720p","1080p","2160p")
-        val FORMATS=listOf("WEB-DL","WEBRip","BluRay","BDRip","HDTV","DVD")
+        val RESOLUTIONS=listOf("480p","720p","1080p","1440p","2160p")
+        val FORMATS=listOf("WEB-DL","WEBRip","BluRay","BDRip","HDTV","DVD","REMUX","CAMRip","TS")
         fun rebase(draft: TorrentSearchOptions, base: TorrentSearchOptions, current: TorrentSearchOptions): TorrentSearchOptions {
             fun <T> pick(d:T,b:T,c:T)=if(d!=b)d else c
             return current.copy(enabledProviders=pick(draft.enabledProviders,base.enabledProviders,current.enabledProviders),

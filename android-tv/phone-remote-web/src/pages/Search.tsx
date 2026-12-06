@@ -298,10 +298,26 @@ function TorrentSearch({
                 <div className="torrent-content">
                   <strong>{result.metadata?.title || result.title}</strong>
                   <p>{result.title}</p>
+                  {(result.quality || result.release?.studios.length || result.release?.audioLanguages.length) ? (
+                    <p className="muted">{[result.quality, result.release?.audioLanguages.join(" / ").toUpperCase(),
+                      result.release?.studios.join(" / ")].filter(Boolean).join(" · ")}</p>
+                  ) : null}
+                  {result.release && (result.release.details || result.release.seasons.length || result.release.subtitleLanguages.length) ? (
+                    <details>
+                      <summary>{t("Подробнее", "Details")}</summary>
+                      <p>{[
+                        result.release.seasons.length ? t("Сезоны", "Seasons") + " " + result.release.seasons.join(", ") : "",
+                        result.release.episodes.length ? t("Серии", "Episodes") + " " + result.release.episodes.join(", ") : "",
+                        result.release.details,
+                        result.release.subtitleLanguages.length ? t("Субтитры", "Subtitles") + " " + result.release.subtitleLanguages.join(" / ").toUpperCase() : "",
+                      ].filter(Boolean).join(" · ")}</p>
+                    </details>
+                  ) : null}
                   <div className="torrent-stats">
                     <span className="seed">↑ {result.seeds ?? "—"}</span>
                     <span>{result.size == null ? "—" : size(result.size)}</span>
-                    <span>{result.tracker}</span>
+                    <span>{result.sourceNames?.join(" · ") || result.tracker}</span>
+                    {result.peers != null && <span>↓ {result.peers}</span>}
                   </div>
                   <Button
                     disabled={disabled || !!added[result.handle]}

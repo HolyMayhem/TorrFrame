@@ -51,10 +51,14 @@ data class TorrentResult(val providerId: String, val providerName: String, val t
     val reportedRussianAudio: Boolean = false,
     val reportedHash: String? = null, val publishedAt: Long? = null,
     val sourceIds: Set<String> = setOf(providerId), val sourceNames: Set<String> = setOf(providerName),
-    val alternateLinks: List<TorrentResult> = emptyList()) {
+    val alternateLinks: List<TorrentResult> = emptyList(),
+    val titleMetadata: ReleaseMetadata = ReleaseMetadataParser.parse(title),
+    val providerMetadata: ReleaseMetadata = ReleaseMetadata(),
+    val fileMetadata: ReleaseMetadata? = null) {
+    val release = fileMetadata?.merge(providerMetadata)?.merge(titleMetadata) ?: providerMetadata.merge(titleMetadata)
     val infoHash get() = magnet?.let(TorrentIdentity::hash) ?: TorrentIdentity.normalizeHash(reportedHash)
     val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${TorrentIdentity.web(torrentUrl) ?: TorrentIdentity.web(detailsUrl) ?: title}"
-    val quality get() = VideoQuality.from(title)
+    val quality get() = release.quality
     // Only track metadata can set reportedRussianAudio. A release title supplies a hint.
     val russianPriority get() = if (reportedRussianAudio) RussianRelease.entries.size else russianRelease.ordinal
 }
@@ -111,10 +115,5 @@ object TorrentIdentity {
     fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }
 object VideoQuality {
-    fun from(title: String): String {
-        val patterns = listOf("2160p" to "(?:2160p|\\b4k\\b)", "1080p" to "1080p", "720p" to "720p", "480p" to "480p",
-            "WEB-DL" to "web[ ._-]?dl", "WEBRip" to "web[ ._-]?rip", "BluRay" to "blu[ ._-]?ray", "BDRip" to "bd[ ._-]?rip",
-            "HDTV" to "hdtv", "DVD" to "dvd[ ._-]?(?:rip|scr)", "HDR" to "\\bhdr(?:10)?\\b", "DV" to "\\b(?:dv|dolby[ ._-]?vision)\\b")
-        return patterns.filter { Regex(it.second, RegexOption.IGNORE_CASE).containsMatchIn(title) }.joinToString(" · ") { it.first }
-    }
+    fun from(title: String): String = ReleaseMetadataParser.parse(title).quality.replace("HDR10", "HDR")
 }

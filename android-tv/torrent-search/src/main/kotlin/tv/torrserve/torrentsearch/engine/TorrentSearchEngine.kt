@@ -113,6 +113,9 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
             mediaType = preferred.mediaType ?: a.mediaType ?: b.mediaType,
             releaseYear = preferred.releaseYear ?: a.releaseYear ?: b.releaseYear,
             reportedRussianAudio = a.reportedRussianAudio || b.reportedRussianAudio,
+            titleMetadata = preferred.titleMetadata.merge(if (preferred === a) b.titleMetadata else a.titleMetadata),
+            providerMetadata = a.providerMetadata.merge(b.providerMetadata),
+            fileMetadata = a.fileMetadata ?: b.fileMetadata,
             publishedAt = preferred.publishedAt ?: a.publishedAt ?: b.publishedAt,
             sourceIds = a.sourceIds + b.sourceIds, sourceNames = a.sourceNames + b.sourceNames,
             alternateLinks = (listOf(a, b) + a.alternateLinks + b.alternateLinks)

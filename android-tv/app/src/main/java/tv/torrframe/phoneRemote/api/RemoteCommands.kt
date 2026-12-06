@@ -103,7 +103,8 @@ class RemoteCommands(private val graph: AppGraph) {
                                 .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
                                 .put("russianRank", result.russianPriority).put("sourceIds", JSONArray(result.sourceIds))
                                 .put("sourceNames", JSONArray(result.sourceNames)).put("publishedAt", result.publishedAt ?: JSONObject.NULL)
-                                .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
+                                .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality)
+                                .put("release", result.release.json()).put("providerRelease", result.providerMetadata.json()).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
                         }))
                 }
             }

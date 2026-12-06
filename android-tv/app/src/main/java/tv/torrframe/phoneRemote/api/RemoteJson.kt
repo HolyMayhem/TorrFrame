@@ -69,3 +69,15 @@ object RemoteJson {
     fun device() = JSONObject().put("name", Build.MODEL ?: "Android TV").put("appVersion", BuildConfig.VERSION_NAME)
         .put("buildDate", BuildConfig.BUILD_DATE)
 }
+
+
+internal fun tv.torrserve.torrentsearch.model.ReleaseMetadata.json() = JSONObject()
+    .put("resolution", resolution ?: JSONObject.NULL)
+    .put("formats", JSONArray(formats)).put("videoCodecs", JSONArray(videoCodecs))
+    .put("bitDepth", bitDepth ?: JSONObject.NULL).put("color", JSONArray(color)).put("editions", JSONArray(editions))
+    .put("audioLanguages", JSONArray(audioLanguages)).put("audioCodecs", JSONArray(audioCodecs))
+    .put("channels", JSONArray(channels)).put("translations", JSONArray(translations)).put("studios", JSONArray(studios))
+    .put("subtitleLanguages", JSONArray(subtitleLanguages)).put("hasSubtitles", hasSubtitles ?: JSONObject.NULL)
+    .put("seasons", JSONArray(scope.seasons?.toList().orEmpty())).put("episodes", JSONArray(scope.episodes.sorted()))
+    .put("completeSeason", scope.completeSeason).put("completeSeries", scope.completeSeries).put("special", scope.special)
+    .put("details", details)

@@ -174,9 +174,29 @@ private fun size(row: TorrentResult): String {
             TvText(row.title,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis,translate=false)
             TvText(torrentText("Seeds: ","Сиды: ")+(row.seeds?.toString() ?: "—")+"   "+torrentText("Peers: ","Пиры: ")+(row.peers?.toString() ?: "—")+
                 "   ·   "+size(row)+"   ·   "+row.trackers.sorted().joinToString(" / "),style=MaterialTheme.typography.labelLarge,translate=false)
-            if(row.quality.isNotBlank())TvText(row.quality,style=MaterialTheme.typography.labelLarge,translate=false)
+            val summary = listOf(row.quality, row.release.audioLanguages.joinToString(" / ").uppercase(Locale.ROOT),
+                row.release.studios.joinToString(" / "), releaseScope(row.release.scope)).filter(String::isNotBlank)
+            if (summary.isNotEmpty()) TvText(summary.joinToString(" · "), style=MaterialTheme.typography.labelLarge,
+                maxLines=2, overflow=TextOverflow.Ellipsis, translate=false)
         }
     }
+}
+@Composable private fun releaseScope(scope: ReleaseEpisodes): String {
+    val season = scope.seasons?.let { if (it.first == it.last) "S${it.first}" else "S${it.first}–${it.last}" }
+    val episodes = scope.episodes.sorted().let {
+        when {
+            it.isEmpty() -> null
+            it.size > 2 && it.last() - it.first() == it.size - 1 -> "E${it.first()}–${it.last()}"
+            else -> it.joinToString(", ") { number -> "E$number" }
+        }
+    }
+    val pack = when {
+        scope.special -> torrentText("Specials", "Спецвыпуски")
+        scope.completeSeries -> torrentText("Complete series", "Полный сериал")
+        scope.completeSeason -> torrentText("Complete season", "Полный сезон")
+        else -> null
+    }
+    return listOfNotNull(season, episodes, pack).joinToString(" ")
 }
 @Composable private fun ActionMenu(row: TorrentResult,state: TorrentSearchUi,vm: TorrentSearchViewModel,dismiss: () -> Unit) {
     val first=remember { FocusRequester() };val back=remember { FocusRequester() }
@@ -184,6 +204,11 @@ private fun size(row: TorrentResult): String {
         Column(Modifier.width(440.dp).background(Surface,RoundedCornerShape(20.dp)).border(1.dp,Outline,RoundedCornerShape(20.dp))
             .padding(20.dp).testTag("torrentsearch:actions"),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             TvText(row.title,style=MaterialTheme.typography.titleMedium,maxLines=2,translate=false)
+            val subtitles = row.release.subtitleLanguages.joinToString(" / ").uppercase(Locale.ROOT)
+            val technical = listOf(row.release.details, subtitles.takeIf { it.isNotBlank() }?.let {
+                torrentText("Subtitles: $it", "Субтитры: $it")
+            }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+            if (technical.isNotBlank()) TvText(technical, style = MaterialTheme.typography.bodyMedium, translate = false)
             if(state.actionError!=null)TvText(actionError(state.actionError),color=Muted)
             if(state.adding!=null)TvText(torrentText("Adding…","Добавление…"),color=Muted)
             TvAction(if(row.key in state.added)torrentText("Added to TorrServer","Добавлено в TorrServer") else torrentText("Add to TorrServer","Добавить в TorrServer"),

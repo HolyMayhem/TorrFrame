@@ -209,6 +209,15 @@ export type Command =
   | "updates.download"
   | "updates.install";
 export interface TorrentResult {
+  quality?: string;
+  release?: {
+    audioLanguages: string[];
+    subtitleLanguages: string[];
+    studios: string[];
+    seasons: number[];
+    episodes: number[];
+    details: string;
+  };
   sourceIds?: string[];
   sourceNames?: string[];
   publishedAt?: number | null;
