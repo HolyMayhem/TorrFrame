@@ -1,3 +1,4 @@
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Properties
 import java.time.Instant
@@ -29,7 +30,37 @@ val selectedServerAbis = (providers.gradleProperty("torrframeAbi").orNull
     ?: providers.gradleProperty("torrserveAbi").orNull)?.let { listOf(it) }
     ?: supportedServerAbis.keys.toList()
 require(selectedServerAbis.all { it in supportedServerAbis }) { "Supported TorrServer ABIs: arm64-v8a, armeabi-v7a." }
+val releaseCertificateSha256 = "09d5296cad05deca979275c9a23cf665ec6846c0f78099ec6319e880b85d03a7"
+val releaseSigning = listOf("KEYSTORE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").map {
+    providers.environmentVariable("TORRFRAME_RELEASE_$it").orNull
+}
+val previewSigning = providers.gradleProperty("previewSigning").orNull == "true"
+require(releaseSigning.all { it == null } || releaseSigning.all { !it.isNullOrBlank() }) {
+    "Configure all four TORRFRAME_RELEASE_* signing variables."
+}
+val hasReleaseSigning = releaseSigning.all { it != null }
+require(!hasReleaseSigning || !previewSigning) { "Select only one signing configuration." }
+
 android {
+    signingConfigs {
+        if (hasReleaseSigning) create("published") {
+            val (path, storePass, alias, keyPass) = releaseSigning.map { requireNotNull(it) }
+            val keystore = file(path)
+            val actual = runCatching {
+                val store = KeyStore.getInstance(keystore, storePass.toCharArray())
+                check(store.isKeyEntry(alias))
+                MessageDigest.getInstance("SHA-256").digest(store.getCertificate(alias).encoded)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+            }.getOrNull()
+            require(actual == releaseCertificateSha256) {
+                "Release signing requires the certificate used for the published TorrFrame 1.0 APK."
+            }
+            storeFile = keystore
+            storePassword = storePass
+            keyAlias = alias
+            keyPassword = keyPass
+        }
+    }
     // Both UI languages must remain available for in-app switching, including in bundles.
     bundle { language { enableSplit = false } }
     // Source code and generated R/BuildConfig use the TorrFrame namespace.
@@ -39,8 +70,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21
-        versionName = "1.3.4"
+        versionCode = 22
+        versionName = "1.9.5"
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
@@ -59,7 +90,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (providers.gradleProperty("previewSigning").orNull == "true") signingConfig = signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseSigning -> signingConfigs.getByName("published")
+                previewSigning -> signingConfigs.getByName("debug")
+                else -> null
+            }
+            if (previewSigning) versionNameSuffix = "-preview"
         }
     }
     buildFeatures { compose = true; buildConfig = true }
