@@ -161,15 +161,15 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                     LazyColumn(Modifier.weight(1f).testTag("settings:detail:${page.name}"), state = pageState,
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
-                                        if (localNetworkPermission != null && category in setOf(
+                                        if (localNetworkPermission != null && page in setOf(
                                                 SettingsCategory.PhoneRemote, SettingsCategory.TorrServer)) {
                                             item("permission:local-network") {
                                                 TvAction(stringResource(R.string.settings_local_network_access),
                                                     action = localNetworkPermission)
                                             }
                                         }
-                                        when (category) {
-                                            SettingsCategory.PhoneRemote -> item { SettingsGroup(stringResource(category!!.title), content = phoneRemote) }
+                                        when (page) {
+                                            SettingsCategory.PhoneRemote -> item { SettingsGroup(stringResource(page.title), content = phoneRemote) }
                                             SettingsCategory.TorrServer -> item {
                                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                                     ServerOperationStatus(torrState)
@@ -224,7 +224,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 item { CatalogNetworkSettingsPanel(s.catalogNetwork, vm::catalogNetwork) }
                                             }
                                             SettingsCategory.Metadata -> item {
-                                                SettingsGroup(stringResource(category!!.title)) {
+                                                SettingsGroup(stringResource(page.title)) {
                                                     Text(stringResource(R.string.settings_metadata_priority), color = Muted)
                                                     MetadataPriorityControls(s.metadataOrder, vm::moveProvider)
                                                     TvToggle(stringResource(R.string.settings_anilist), s.aniListEnabled, Modifier.testTag("metadata:anilist")) { value -> vm.edit { it.copy(aniListEnabled = value) } }
@@ -237,7 +237,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 }
                                             }
                                             SettingsCategory.Playback -> item {
-                                                SettingsGroup(stringResource(category!!.title)) {
+                                                SettingsGroup(stringResource(page.title)) {
                                                     PlaybackSettings(s, vm)
                                                     TvToggle(stringResource(R.string.settings_resume), s.resume) { value -> vm.edit { it.copy(resume = value) } }
                                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -246,10 +246,10 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                     }
                                                 }
                                             }
-                                            SettingsCategory.Updates -> item { SettingsGroup(stringResource(category!!.title), content = updates) }
+                                            SettingsCategory.Updates -> item { SettingsGroup(stringResource(page.title), content = updates) }
                                             SettingsCategory.Performance -> performanceItems(s, policy, vm::edit)
                                             SettingsCategory.Appearance -> item {
-                                                SettingsGroup(stringResource(category!!.title)) {
+                                                SettingsGroup(stringResource(page.title)) {
                                                     TvToggle(stringResource(R.string.ui_sounds), s.uiSoundsEnabled, Modifier.testTag("appearance:sounds"), vm::sounds)
                                                     TvToggle(stringResource(R.string.ui_animations), s.animationsEnabled, Modifier.testTag("appearance:animations"), vm::animations)
                                                     UiScaleControls(s.uiScalePercent, vm::scale, vm::resetScale)
@@ -283,7 +283,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                             }
                                             SettingsCategory.About -> {
                                                 item {
-                                                    SettingsGroup(stringResource(category!!.title)) {
+                                                    SettingsGroup(stringResource(page.title)) {
                                                         Text(stringResource(R.string.settings_about_text, BuildConfig.VERSION_NAME), color = Muted)
                                                         Text(stringResource(R.string.settings_build_date, BuildConfig.BUILD_DATE), color = Muted,
                                                             modifier = Modifier.testTag("about:build-date"))
@@ -297,7 +297,6 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 }
                                                 item("telemetry") { TelemetrySettings(vm.telemetry) }
                                             }
-                                            null -> Unit
                                         }
                                     }
                                     LaunchedEffect(returnCategory, page) {
