@@ -19,7 +19,7 @@ internal fun LazyListScope.performanceItems(settings: Settings, policy: Performa
     fun update(transform: (PerformancePreferences) -> PerformancePreferences) =
         edit { it.copy(performance = transform(it.performance)) }
     item("performance:profile") {
-        SettingsGroup(stringResource(R.string.performance_profile)) {
+        SettingsGroup(stringResource(R.string.settings_performance)) {
             Choices(PerformanceProfile.entries, preferences.profile, "profile", { stringResource(it.title) }) { choice ->
                 edit { it.copy(performance = it.performance.copy(profile = choice),
                     animationsEnabled = if (choice == PerformanceProfile.Maximum) true else it.animationsEnabled) }

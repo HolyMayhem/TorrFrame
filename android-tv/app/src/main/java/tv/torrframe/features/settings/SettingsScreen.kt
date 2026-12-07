@@ -4,6 +4,7 @@ import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -11,6 +12,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +53,6 @@ import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.*
 import tv.torrframe.BuildConfig
 import tv.torrframe.core.storage.ExternalSearchSource
-import tv.torrframe.core.storage.MetadataPriority
 import tv.torrframe.core.storage.searchSource
 import tv.torrframe.core.storage.UiAccent
 
@@ -62,8 +65,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     Prowlarr(R.string.settings_prowlarr_name, Search, ExternalSearchSource.Prowlarr),
     JacRed(R.string.settings_jacred_name, Search, ExternalSearchSource.JacRed),
     TorrServerSearch(R.string.settings_torrserver_search_name, Search, ExternalSearchSource.TorrServer),
-    Torznab(R.string.settings_torznab_name, Search, ExternalSearchSource.Torznab),
-    Appearance(R.string.settings_appearance, App), Performance(R.string.settings_performance, App)
+    Torznab(R.string.settings_torznab_name, Search, ExternalSearchSource.Torznab)
 }
 
 @Composable fun SettingsScreen(state: SettingsUi, server: ServerState, vm: SettingsViewModel,
@@ -71,7 +73,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     initialCategory: SettingsCategory? = null, dismiss: () -> Unit,
     onSetup: () -> Unit = vm::restartSetup, exiting: Boolean = false, onExit: () -> Unit,
     phoneRemote: @Composable () -> Unit = {}, localNetworkPermission: (() -> Unit)? = null,
-    updates: @Composable () -> Unit) {
+    backdrop: (Float, Float) -> Unit = { _, _ -> }, updates: @Composable () -> Unit) {
     val policy by vm.performance.collectAsState()
     val sourceStatuses by vm.sourceConnection.collectAsState()
     val developerEnabled by vm.developer.accessible.collectAsState()
@@ -89,7 +91,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     var restoreEngineFocus by remember { mutableStateOf(false) }
     var focusedPage by remember { mutableStateOf<String?>(null) }
     var panelHasFocus by remember { mutableStateOf(false) }
-    val motionDuration = if (LocalAnimationsEnabled.current) 240 else 0
+    val motionDuration = if (LocalAnimationsEnabled.current) motionDuration(240) else 0
     val inputMode = LocalInputModeManager.current
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val layout = LocalTvLayout.current
@@ -112,34 +114,51 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                 SideEffect { window.setDimAmount(0f) }
                 BackHandler(onBack = ::back)
                 BoxWithConstraints(Modifier.fillMaxSize().testTag("settings:overlay")) {
+                    val horizontalEdge = if (layout.compact) 12.dp else 24.dp
+                    val slideEdge = with(LocalDensity.current) { horizontalEdge.roundToPx() }
+                    val verticalEdge = if (layout.short) 12.dp else 24.dp
+                    val drawerHeight = (maxHeight - verticalEdge * 2).coerceAtLeast(0.dp)
                     val targetWidth = when {
-                        layout.television -> maxWidth * if (category == null) .25f else .5f
+                        layout.television && category == null -> (maxWidth * .19f).coerceIn(232.dp, 320.dp)
+                        layout.television -> (maxWidth * .46f).coerceIn(400.dp, 660.dp)
                         layout.compact -> maxWidth
                         category == null -> (maxWidth * .30f).coerceIn(300.dp, 400.dp)
                         else -> (maxWidth * .34f).coerceIn(360.dp, 480.dp)
-                    }.coerceAtMost(maxWidth)
+                    }.coerceAtMost((maxWidth - horizontalEdge * 2).coerceAtLeast(0.dp))
                     val drawerWidth by animateDpAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f))
+                    val reveal by animateFloatAsState(if (visible.targetState) 1f else 0f, tween(motionDuration), label = "settingsReveal")
+                    SideEffect {
+                        backdrop(1f - (drawerWidth + horizontalEdge) / maxWidth.coerceAtLeast(1.dp), reveal)
+                    }
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(
+                        Color.Black.copy(alpha = .14f * reveal), Color.Black.copy(alpha = .42f * reveal))))
                         .pointerInput(Unit) { detectTapGestures { close() } })
-                    AnimatedVisibility(visibleState = visible, modifier = Modifier.align(Alignment.CenterEnd),
-                        enter = slideInHorizontally(tween(motionDuration)) { it }, exit = slideOutHorizontally(tween(if (LocalAnimationsEnabled.current) 200 else 0)) { it }) {
-                        Column(Modifier.fillMaxHeight().width(drawerWidth).testTag("settings:drawer")
+                    AnimatedVisibility(visibleState = visible, modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(horizontal = horizontalEdge, vertical = verticalEdge),
+                        enter = slideInHorizontally(tween(motionDuration)) { it + slideEdge },
+                        exit = slideOutHorizontally(tween(motionDuration)) { it + slideEdge }) {
+                        val shape = RoundedCornerShape(20.dp)
+                        Column(Modifier.heightIn(max = drawerHeight).width(drawerWidth).testTag("settings:drawer")
                             .onFocusChanged { panelHasFocus = it.hasFocus }.focusGroup()
-                            .background(Background).border(1.dp, Outline).padding(16.dp),
+                            .shadow(12.dp, shape, clip = false).clip(shape).background(Background)
+                            .border(1.dp, Outline, shape).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (engineOpen) {
                                 EngineSettingsScreen(torrState, torrVm) { engineOpen = false; restoreEngineFocus = true }
                             } else {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (category != null || !layout.television) TvBackAction(
-                                        modifier = Modifier.focusRequester(backFocus).testTag("settings:back"), action = ::back)
-                                    Text(stringResource(category?.title ?: R.string.settings_title), modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.headlineSmall)
+                                val showBack = category != null || !layout.television
+                                Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                                    if (showBack) TvBackAction(
+                                        modifier = Modifier.align(Alignment.CenterStart).focusRequester(backFocus)
+                                            .testTag("settings:back"), action = ::back)
+                                    Text(stringResource(category?.title ?: R.string.settings_title),
+                                        modifier = Modifier.align(Alignment.Center).padding(horizontal = if (showBack) 48.dp else 8.dp),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                                 }
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(Outline))
                                 if (category == null) {
-                                    LazyColumn(Modifier.weight(1f).testTag("settings:categories"), state = categoriesState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).testTag("settings:categories"), state = categoriesState,
                                         verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
                                         items(categories, key = { it.name }) { value ->
                                             TvAction(stringResource(value.title), modifier = Modifier.fillMaxWidth()
@@ -158,7 +177,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                     val page = category!!
                                     val children = SettingsCategory.entries.filter { it.parent == page }
                                     val pageState = rememberLazyListState()
-                                    LazyColumn(Modifier.weight(1f).testTag("settings:detail:${page.name}"), state = pageState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).testTag("settings:detail:${page.name}"), state = pageState,
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
                                         if (localNetworkPermission != null && page in setOf(
@@ -176,34 +195,34 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                     TorrServerConnectionPanel(torrState, connection, server, torrVm, engineFocus) { engineOpen = true }
                                                 }
                                             }
-                                            SettingsCategory.Search, SettingsCategory.App -> {
-                                                if (page == SettingsCategory.Search) item("search-settings") {
+                                            SettingsCategory.Search -> {
+                                                item("search-settings") {
                                                     Text(stringResource(R.string.search_sources_title), color = Muted)
                                                 }
                                                 children.forEach { child ->
                                                     item(child.name) {
-                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                            TvAction(stringResource(child.title), modifier = Modifier.fillMaxWidth()
-                                                                .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}")) {
-                                                                returnCategory = null
-                                                                category = child
-                                                            }
-                                                            if (child == SettingsCategory.TorrentSearch) {
+                                                        val status = when {
+                                                            child == SettingsCategory.TorrentSearch -> {
                                                                 val providers = vm.torrentProviders
                                                                 val active = providers.count { (id, _) -> s.torrentSearch.enabledProviders?.contains(id) != false }
-                                                                Text(stringResource(R.string.search_builtin_status, active, providers.size),
-                                                                    color = Muted, modifier = Modifier.padding(horizontal = 12.dp))
+                                                                stringResource(R.string.search_builtin_status, active, providers.size)
                                                             }
-                                                            child.source?.let { source ->
+                                                            child.source != null -> {
+                                                                val source = child.source
                                                                 val config = s.searchSource(source)
                                                                 val configured = config.configuredFor(source, s.torrServerUrl)
-                                                                val status = listOfNotNull(
+                                                                listOfNotNull(
                                                                     stringResource(if (config.enabled) R.string.search_source_on else R.string.search_source_off),
                                                                     stringResource(if (configured) R.string.search_source_configured else R.string.search_source_not_configured),
                                                                     sourceStatuses[source]?.let { stringResource(it) },
-                                                                )
-                                                                Text(status.joinToString(" · "), color = Muted, modifier = Modifier.padding(horizontal = 12.dp))
+                                                                ).joinToString(" · ")
                                                             }
+                                                            else -> null
+                                                        }
+                                                        SettingsLink(stringResource(child.title), status, Modifier
+                                                            .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}")) {
+                                                            returnCategory = null
+                                                            category = child
                                                         }
                                                     }
                                                 }
@@ -225,8 +244,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                             }
                                             SettingsCategory.Metadata -> item {
                                                 SettingsGroup(stringResource(page.title)) {
-                                                    Text(stringResource(R.string.settings_metadata_priority), color = Muted)
-                                                    MetadataPriorityControls(s.metadataOrder, vm::moveProvider)
+                                                    MetadataPriorityControls(s.metadataOrder, vm::reorderProvider)
                                                     TvToggle(stringResource(R.string.settings_anilist), s.aniListEnabled, Modifier.testTag("metadata:anilist")) { value -> vm.edit { it.copy(aniListEnabled = value) } }
                                                     Text(stringResource(R.string.settings_anilist_hint), color = Muted)
                                                     Text(stringResource(R.string.settings_metadata_language), color = Muted)
@@ -247,9 +265,8 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 }
                                             }
                                             SettingsCategory.Updates -> item { SettingsGroup(stringResource(page.title), content = updates) }
-                                            SettingsCategory.Performance -> performanceItems(s, policy, vm::edit)
-                                            SettingsCategory.Appearance -> item {
-                                                SettingsGroup(stringResource(page.title)) {
+                                            SettingsCategory.App -> {
+                                                item("appearance") { SettingsGroup(stringResource(R.string.settings_appearance)) {
                                                     TvToggle(stringResource(R.string.ui_sounds), s.uiSoundsEnabled, Modifier.testTag("appearance:sounds"), vm::sounds)
                                                     TvToggle(stringResource(R.string.ui_animations), s.animationsEnabled, Modifier.testTag("appearance:animations"), vm::animations)
                                                     UiScaleControls(s.uiScalePercent, vm::scale, vm::resetScale)
@@ -274,7 +291,8 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                             TvAction(label, selected = s.uiAccent == key, modifier = Modifier.testTag("appearance:accent:$key")) { vm.accent(key) }
                                                         }
                                                     }
-                                                }
+                                                } }
+                                                performanceItems(s, policy, vm::edit)
                                             }
                                             SettingsCategory.Developer -> item {
                                                 if(developerEnabled)SettingsGroup(stringResource(R.string.settings_developer)) {
@@ -350,41 +368,11 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     }
 }
 
-@Composable internal fun MetadataPriorityControls(values: List<String>, move: (String, Int) -> Unit) {
-    val order = MetadataPriority.normalized(values)
-    val focuses = remember { MetadataPriority.defaultOrder.flatMap { p ->
-        listOf("$p:up" to FocusRequester(), "$p:down" to FocusRequester())
-    }.toMap() }
-    var pendingFocus by remember { mutableStateOf<String?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        order.forEachIndexed { index, provider -> key(provider) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${index + 1}. ${MetadataPriority.label(provider)}", modifier = Modifier.testTag("priority:$provider:label"))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvAction(stringResource(R.string.settings_move_up), enabled = index > 0,
-                        modifier = Modifier.testTag("priority:$provider:up").focusRequester(focuses.getValue("$provider:up"))) {
-                        pendingFocus = "$provider:${if(index == 1) "down" else "up"}"
-                        move(provider, -1)
-                    }
-                    TvAction(stringResource(R.string.settings_move_down), enabled = index < order.lastIndex,
-                        modifier = Modifier.testTag("priority:$provider:down").focusRequester(focuses.getValue("$provider:down"))) {
-                        pendingFocus = "$provider:${if(index == order.lastIndex - 1) "up" else "down"}"
-                        move(provider, 1)
-                    }
-                }
-            }
-        } }
-    }
-    LaunchedEffect(order) {
-        pendingFocus?.let { focuses.getValue(it).requestFocus() }
-        pendingFocus = null
-    }
-}
-
 @Composable internal fun SettingsGroup(title: String, trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().focusGroup().background(Surface, RoundedCornerShape(20.dp))
-        .border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(LocalTvLayout.current.panelPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().focusGroup().background(Surface, shape)
+        .border(1.dp, Outline, shape).padding(LocalTvLayout.current.panelPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (trailing == null) Text(title, style = MaterialTheme.typography.headlineSmall)
         else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {

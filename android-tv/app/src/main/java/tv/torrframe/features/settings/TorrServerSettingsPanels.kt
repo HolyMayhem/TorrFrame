@@ -86,20 +86,32 @@ import tv.torrframe.ui.theme.*
     }
     SettingsGroup(stringResource(R.string.server_speed_test)) {
         TvText(stringResource(R.string.server_speed_hint), color = Muted)
-        TvAction(stringResource(R.string.server_speed_test), modifier = Modifier.testTag("server:diagnostics"), action = vm::diagnose)
-        state.diagnostics?.let { result ->
-            TvText(stringResource(R.string.server_latency, result.latencyMs), modifier = Modifier.testTag("server:latency"))
-            if (result.megabitsPerSecond != null && result.bytes != null) {
-                TvText(stringResource(R.string.server_bandwidth, result.megabitsPerSecond, result.bytes))
-                TvText(stringResource(R.string.server_bandwidth_note), color = Muted)
-            } else TvText(stringResource(if (result.bandwidthFailure in listOf(404, 405, 501))
-                R.string.server_bandwidth_unsupported else R.string.server_bandwidth_failed), color = Muted)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvAction(stringResource(R.string.server_speed_action), enabled = !state.busy,
+                modifier = Modifier.weight(1f).testTag("server:diagnostics"), action = vm::diagnose)
+            Column(Modifier.weight(1.35f).testTag("server:diagnostics-result"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (state.diagnosing) TvText(stringResource(R.string.server_busy), color = AccentText)
+                state.diagnosticsError?.let { TvText(stringResource(it), color = Muted) }
+                state.diagnostics?.let { result ->
+                    TvText(stringResource(R.string.server_latency, result.latencyMs), modifier = Modifier.testTag("server:latency"))
+                    if (result.megabitsPerSecond != null && result.bytes != null) {
+                        TvText(stringResource(R.string.server_bandwidth, result.megabitsPerSecond, result.bytes))
+                    } else TvText(stringResource(if (result.bandwidthFailure in listOf(404, 405, 501))
+                        R.string.server_bandwidth_unsupported else R.string.server_bandwidth_failed), color = Muted)
+                }
+            }
         }
+        if (state.diagnostics?.megabitsPerSecond != null) {
+            TvText(stringResource(R.string.server_bandwidth_note), color = Muted)
+        }
+
     }
 }
 
 @Composable internal fun ServerOperationStatus(state: TorrServerSettingsUi) {
-    if (state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (state.busy && !state.diagnosing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // TV Material has no progress component; a time-based dot indicator keeps the existing UI stack.
         var dots by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(400); dots = (dots + 1) % 4 } }

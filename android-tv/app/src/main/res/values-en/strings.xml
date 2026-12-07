@@ -541,4 +541,12 @@
     <string name="telemetry_section_region">Region</string>
     <string name="telemetry_region_line">The receiver may determine the connection country. Only the country code is stored in analytics.</string>
     <string name="search_builtin_status">Enabled sources · %1$d of %2$d</string>
+    <string name="settings_priority_title">Lookup order</string>
+    <string name="settings_priority_remote">The first confident match ends the search. Press OK on a source to reorder it.</string>
+    <string name="settings_priority_moving">Move the source with the left and right arrows. Press OK to finish.</string>
+    <string name="settings_priority_touch">The first confident match ends the search. Drag a source to reorder it.</string>
+    <string name="settings_priority_earlier">Move earlier</string>
+    <string name="settings_priority_later">Move later</string>
+    <string name="settings_priority_kinopoisk">Kinopoisk</string>
+    <string name="server_speed_action">Test speed</string>
 </resources>

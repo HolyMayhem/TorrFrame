@@ -79,8 +79,8 @@ class SettingsViewModel(private val graph: AppGraph): ViewModel() {
         edit { it.copy(catalogNetwork = change(it.catalogNetwork).validated()) }
     fun torrentSearch(change: (tv.torrserve.torrentsearch.model.TorrentSearchOptions) -> tv.torrserve.torrentsearch.model.TorrentSearchOptions) =
         edit { it.copy(torrentSearch = change(it.torrentSearch).normalized()) }
-    fun moveProvider(provider: String, direction: Int) {
-        edit { it.copy(metadataOrder = tv.torrframe.core.storage.MetadataPriority.move(it.metadataOrder, provider, direction)) }
+    fun reorderProvider(provider: String, destination: Int) {
+        edit { it.copy(metadataOrder = tv.torrframe.core.storage.MetadataPriority.reorder(it.metadataOrder, provider, destination)) }
     }
     fun scale(direction: Int) = appearance { it.copy(uiScalePercent = UiScale.adjust(it.uiScalePercent, direction)) }
     fun resetScale() = appearance { it.copy(uiScalePercent = UiScale.DEFAULT) }

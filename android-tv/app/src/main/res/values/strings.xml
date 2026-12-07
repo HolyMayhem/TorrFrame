@@ -549,4 +549,12 @@
     <string name="telemetry_section_region">Регион</string>
     <string name="telemetry_region_line">Приёмник может определить страну подключения. В статистике сохраняется только код страны.</string>
     <string name="search_builtin_status">Активные источники · %1$d из %2$d</string>
+    <string name="settings_priority_title">Порядок поиска</string>
+    <string name="settings_priority_remote">Первое уверенное совпадение завершает поиск. Нажмите OK на источнике, чтобы изменить порядок.</string>
+    <string name="settings_priority_moving">Сдвигайте источник стрелками влево и вправо. Нажмите OK, чтобы закончить.</string>
+    <string name="settings_priority_touch">Первое уверенное совпадение завершает поиск. Перетащите источник, чтобы изменить порядок.</string>
+    <string name="settings_priority_earlier">Переместить раньше</string>
+    <string name="settings_priority_later">Переместить позже</string>
+    <string name="settings_priority_kinopoisk">Кинопоиск</string>
+    <string name="server_speed_action">Тест скорости</string>
 </resources>

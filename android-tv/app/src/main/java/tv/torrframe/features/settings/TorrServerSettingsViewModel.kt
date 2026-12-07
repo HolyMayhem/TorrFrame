@@ -14,6 +14,7 @@ import tv.torrframe.core.storage.Settings
 
 data class TorrServerSettingsUi(val settings: Settings = Settings(), val busy: Boolean = false,
     val message: String = "", val diagnostics: ConnectionDiagnostics? = null,
+    val diagnosing: Boolean = false, val diagnosticsError: Int? = null,
     val engine: JSONObject? = null, val engineAddress: String = "", val engineVersion: String = "",
     val edits: Map<String, String> = emptyMap(), val backgroundError: String = "", val webUrl: String = "")
 
@@ -29,27 +30,32 @@ class TorrServerSettingsViewModel(private val graph: AppGraph) : ViewModel() {
             graph.settings.state.collect { settings -> mutable.update {
                 val changed = settings.torrServerUrl != it.settings.torrServerUrl || settings.useLocalServer != it.settings.useLocalServer
                 it.copy(settings = settings, message = if(settings.uiLanguage != it.settings.uiLanguage) "" else it.message, engine = if (changed) null else it.engine,
-                    edits = if (changed) emptyMap() else it.edits, diagnostics = if (changed) null else it.diagnostics)
+                    edits = if (changed) emptyMap() else it.edits, diagnostics = if (changed) null else it.diagnostics,
+                    diagnosticsError = if (changed) null else it.diagnosticsError)
             } }
         }
     }
     private fun text(id: Int, vararg values: Any) = graph.app.uiString(id, *values)
     private fun message(id: Int) { mutable.update { it.copy(message = text(id)) } }
-    private fun action(block: suspend () -> Unit) {
+    private fun action(diagnostic: Boolean = false, block: suspend () -> Unit) {
         if (state.value.busy) return
-        mutable.update { it.copy(busy = true, message = "") }
+        mutable.update { it.copy(busy = true, message = "", diagnosing = diagnostic,
+            diagnostics = if (diagnostic) null else it.diagnostics,
+            diagnosticsError = if (diagnostic) null else it.diagnosticsError) }
         viewModelScope.launch {
             try { graph.ready.await(); block() }
             catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
-                message(if (e is ApplicationActionFailure) e.resource else when ((e as? ServiceFailure)?.status) {
+                val failure = if (e is ApplicationActionFailure) e.resource else when ((e as? ServiceFailure)?.status) {
                     401, 403 -> R.string.server_access_denied
                     404, 405, 501 -> R.string.server_api_unsupported
                     408 -> R.string.server_timeout
                     -2 -> R.string.server_invalid_response
                     else -> if (e is TimeoutCancellationException) R.string.server_timeout else R.string.server_operation_failed
-                })
-            } finally { mutable.update { it.copy(busy = false) } }
+                }
+                if (diagnostic) mutable.update { it.copy(diagnosticsError = failure) }
+                else message(failure)
+            } finally { mutable.update { it.copy(busy = false, diagnosing = false) } }
         }
     }
     private suspend fun available(): Pair<Settings, TorrServerApi> {
@@ -79,8 +85,7 @@ class TorrServerSettingsViewModel(private val graph: AppGraph) : ViewModel() {
     fun boot(enabled: Boolean) = action { graph.serverActions.boot(enabled) }
     fun lan(enabled: Boolean) = action { message(graph.serverActions.lan(enabled)) }
     fun check() = action { graph.connection.check() }
-    fun diagnose() = action {
-        mutable.update { it.copy(diagnostics = null) }
+    fun diagnose() = action(diagnostic = true) {
         val (settings, _) = available()
         val result = graph.connection.diagnose(settings.torrServerUrl)
         mutable.update { it.copy(diagnostics = result) }

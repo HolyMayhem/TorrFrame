@@ -1,5 +1,7 @@
 package tv.torrframe
 
+import tv.torrframe.features.settings.settingsBackdrop
+
 import tv.torrframe.core.telemetry.TelemetryFeature
 import android.os.Bundle
 import android.os.SystemClock
@@ -235,6 +237,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val screenFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsBackdrop by remember { mutableStateOf(1f to 0f) }
     var settingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var restoreSettingsFocus by remember { mutableStateOf(false) }
     fun openSettings(category: SettingsCategory? = null) { settingsCategory = category; settingsOpen = true }
@@ -302,7 +305,14 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         }
     }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().testTag("app:screen").background(Background)
+    val settingsBlur = when (tv.torrframe.ui.theme.LocalPerformance.current.effects) {
+        tv.torrframe.core.performance.MotionLevel.Full -> 18f
+        tv.torrframe.core.performance.MotionLevel.Reduced -> 9f
+        tv.torrframe.core.performance.MotionLevel.Off -> 0f
+    }
+    Column(Modifier.fillMaxSize().settingsBackdrop(settingsBackdrop.first,
+        if (settingsOpen && !startupCovered) settingsBackdrop.second else 0f, settingsBlur)
+        .testTag("app:screen").background(Background)
         .padding(horizontal = screenInset)
         .padding(top = topInset, bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp),
         verticalArrangement = Arrangement.spacedBy(screenGap)) {
@@ -449,6 +459,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     var exiting by remember { mutableStateOf(false) }
     if (settingsOpen && !startupCovered) SettingsScreen(set, server, settings, torrSet, connection, torrSettings,
         initialCategory = settingsCategory,
+        backdrop = { start, reveal -> settingsBackdrop = start to reveal },
         onSetup = { settingsOpen = false; graph.setup.restart() },
         dismiss = { settingsOpen = false; restoreSettingsFocus = true },
         exiting = exiting,

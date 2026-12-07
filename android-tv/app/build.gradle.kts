@@ -72,8 +72,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 23
-        versionName = "1.9.6"
+        versionCode = 24
+        versionName = "1.9.7"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())

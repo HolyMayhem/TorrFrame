@@ -1,3 +1,4 @@
+import { MetadataOrder } from "../components/MetadataOrder";
 import { ExternalSearchSettings, externalSearchNames, searchSourceStatusLabel } from "../components/ExternalSearchSettings";
 import { AdditionalSettings } from "../components/AdditionalSettings";
 import { CatalogNetworkSettings } from "../components/CatalogNetworkSettings";
@@ -10,12 +11,9 @@ import { Button, Icon, Panel, CollapsiblePanel, Sheet, Toggle } from "../compone
 type Category = "phone" | "server" | "search" | "catalog" | "metadata" |
   "playback" | "updates" | "app" | "about";
 
-const appSections = ["appearance", "performance"] as const;
 const searchSections = ["searchGeneral", "searchBuiltin", ...Object.keys(externalSearchNames)];
 function sectionTitle(id: string) {
   switch (id) {
-    case "appearance": return t("Оформление", "Appearance");
-    case "performance": return t("Производительность", "Performance");
     case "searchGeneral": return t("Общие настройки поиска", "General search settings");
     case "searchBuiltin": return t("Встроенный TorrentSearch", "Built-in TorrentSearch");
     default: return externalSearchNames[id];
@@ -125,14 +123,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
       actions.notify(t("Настройки сохранены в TorrFrame.", "Settings saved in TorrFrame."));
     }
   };
-  const move = (index: number, direction: number) => {
-    const order = [...draft.metadataOrder];
-    [order[index], order[index + direction]] = [
-      order[index + direction],
-      order[index],
-    ];
-    edit("metadataOrder", order);
-  };
+
   return (
     <>
       {conflict && !busy && (
@@ -181,9 +172,9 @@ function AppSettings({ state, actions, category, section, setSection, children }
           </Button>
         </Panel>
         </>}
-        {(category === "app" || category === "search") && !section &&
+        {category === "search" && !section &&
           <div className="settings-categories settings-subsections">
-            {(category === "app" ? appSections : searchSections).map(id => {
+            {searchSections.map(id => {
               const source = state.settings.externalSearch?.[id];
               const builtinStatus = id === "searchBuiltin" && t(
                 `Активные источники · ${activeBuiltin} из ${state.searchProviders.length}`,
@@ -194,53 +185,20 @@ function AppSettings({ state, actions, category, section, setSection, children }
                 searchSourceStatusLabel(sourceStatuses[id]),
               ].filter(Boolean).join(" · ");
               return <button type="button" key={id} onClick={() => setSection(id)}>
-                <span>{sectionTitle(id)}{status && <small className="muted">{status}</small>}</span>
+                <span>{sectionTitle(id)}</span>{status && <small>{status}</small>}
                 <Icon name="chevron" size={16} />
               </button>;
             })}
           </div>}
         {section && <div className="button-row">
-          <Button onClick={() => setSection(null)}>{category === "search" ?
-            t("К настройкам поиска", "Back to search settings") : t("К настройкам приложения", "Back to app settings")}</Button>
+          <Button onClick={() => setSection(null)}>{t("К настройкам поиска", "Back to search settings")}</Button>
         </div>}
         {category === "search" && section && section in externalSearchNames &&
           <ExternalSearchSettings draft={draft} base={base} actions={actions} changed={changed} disabled={disabled}
             edit={sourceEdit} selected={section} status={sourceStatuses[section]}
             setStatus={status => setSourceStatuses(previous => ({ ...previous, [section]: status }))} />}
         {category === "metadata" && <Panel title={t("Источники метаданных")}>
-          <p className="muted">
-            {t(
-              "Первый уверенный результат завершает поиск.", "The first confident match ends the search.",
-            )}{" "}
-          </p>
-          <div className="priority">
-            {draft.metadataOrder.map((provider, index) => (
-              <div key={provider}>
-                <span className="priority-number">{index + 1}</span>
-                <strong>
-                  {provider === "OMDb"
-                    ? "OMDB"
-                    : provider === "Kinopoisk"
-                      ? t("Кинопоиск")
-                      : provider}
-                </strong>
-                <button
-                  aria-label={t("Поднять {v0}", { v0: provider })}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  ↑
-                </button>
-                <button
-                  aria-label={t("Опустить {v0}", { v0: provider })}
-                  disabled={index === draft.metadataOrder.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  ↓
-                </button>
-              </div>
-            ))}
-          </div>
+          <MetadataOrder order={draft.metadataOrder} onChange={value => edit("metadataOrder", value)} />
           <Toggle
             label={t("AniList для аниме")}
             checked={draft.aniListEnabled}
@@ -304,16 +262,13 @@ function AppSettings({ state, actions, category, section, setSection, children }
           </div>
         </Panel>}
         {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />}
-        {(category === "playback" || section === "appearance" || section === "performance" ||
-          section === "searchGeneral" || section === "searchBuiltin") && (
-          <AdditionalSettings
-            category={section === "appearance" || section === "performance" || section === "searchGeneral" ||
-              section === "searchBuiltin" ? section : "playback"}
-            draft={draft}
-            edit={edit}
-            actions={actions}
-            providers={state.searchProviders}
-          />
+        {category === "app" && <>
+          <AdditionalSettings category="appearance" draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
+          <AdditionalSettings category="performance" draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
+        </>}
+        {(category === "playback" || section === "searchGeneral" || section === "searchBuiltin") && (
+          <AdditionalSettings category={section === "searchGeneral" || section === "searchBuiltin" ? section : "playback"}
+            draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
         )}
         {category === "updates" && <>
         <Panel title={t("Обновления приложения")}>
@@ -515,12 +470,15 @@ function ServerSettings({
       speedMbps: number | null;
       failure: number | null;
     } | null>(null);
+  const [diagnosisMessage, setDiagnosisMessage] = useState("");
   const { run, busy, disabled } = useAction(actions);
   useEffect(() => {
     setLocal(state.settings.useLocalServer);
     setAddress(state.settings.torrServerUrl);
     setPort(String(state.settings.port));
     setEngine(null);
+    setDiagnosis(null);
+    setDiagnosisMessage("");
     setEdits({});
   }, [
     state.settings.useLocalServer,
@@ -534,6 +492,13 @@ function ServerSettings({
     markDraft("server-settings", changed);
     return () => markDraft("server-settings", false);
   }, [changed, markDraft]);
+  const diagnose = async () => {
+    setDiagnosis(null);
+    setDiagnosisMessage(t("Измеряем скорость…", "Measuring speed…"));
+    const result = await run<typeof diagnosis>("server.diagnose");
+    setDiagnosis(result ?? null);
+    setDiagnosisMessage(result ? "" : t("Тест не завершён", "Test did not finish"));
+  };
   const connect = async () => {
     const result = await run<{ message: string }>("server.connect", {
       revision: state.settings.revision,
@@ -758,49 +723,24 @@ function ServerSettings({
         </CollapsiblePanel>
       )}
       <CollapsiblePanel title={t("Диагностика соединения")}>
-        <p className="muted">
-          {t(
-            "Реальная загрузка 8 МиБ с сервера. На localhost измеряется соединение внутри приставки.",
-          )}{" "}
-        </p>
+        <p className="muted">{t("Реальная загрузка 8 МиБ с сервера. На localhost измеряется соединение внутри приставки.")}</p>
         <div className="button-row">
-          <Button disabled={disabled} onClick={() => void run("server.check")}>
-            {t("Проверить доступность")}{" "}
-          </Button>
-          <Button
-            disabled={disabled}
-            onClick={() =>
-              void run<typeof diagnosis>("server.diagnose").then((result) => {
-                if (result) setDiagnosis(result);
-              })
-            }
-          >
-            {t("Тест скорости")}{" "}
-          </Button>
+          <Button disabled={disabled} onClick={() => void run("server.check")}>{t("Проверить доступность")}</Button>
         </div>
-        {diagnosis && (
-          <div className="metrics">
-            <div>
-              <strong>
-                {diagnosis.latencyMs.toFixed(1)} <small>{t("мс")} </small>
-              </strong>
-              <span>{t("время ответа")} </span>
-            </div>
-            <div>
-              <strong>
-                {diagnosis.speedMbps !== null
-                  ? diagnosis.speedMbps.toFixed(2)
-                  : "—"}{" "}
-                <small>{diagnosis.speedMbps !== null ? t("Мбит/с") : ""}</small>
-              </strong>
-              <span>
-                {diagnosis.speedMbps !== null
-                  ? t("средняя скорость HTTP")
-                  : t("скорость не измерена")}
-              </span>
-            </div>
+        <div className="speed-test-row">
+          <Button disabled={disabled} onClick={() => void diagnose()}>
+            {t("Тест скорости")}
+          </Button>
+          <div className="speed-test-result" aria-live="polite">
+            {diagnosisMessage}
+            {diagnosis && <>
+              <strong>{diagnosis.latencyMs.toFixed(1)} {t("мс")}</strong> <span>{t("время ответа")}</span>
+              <div>{diagnosis.speedMbps === null ? t("скорость не измерена") :
+                <><strong>{diagnosis.speedMbps.toFixed(2)} {t("Мбит/с")}</strong> <span>{t("средняя скорость HTTP")}</span></>}
+              </div>
+            </>}
           </div>
-        )}
+        </div>
       </CollapsiblePanel>
       <CollapsiblePanel title={t("Параметры Torrent-движка")}>
         <p className="muted">

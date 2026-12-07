@@ -8,13 +8,17 @@ object MetadataPriority {
     }
     fun move(values: List<String>, provider: String, direction: Int): List<String> {
         require(direction == -1 || direction == 1)
-        val order = normalized(values).toMutableList()
+        val order = normalized(values)
+        return reorder(order, provider, order.indexOf(provider) + direction)
+    }
+    fun reorder(values: List<String>, provider: String, destination: Int): List<String> {
+        val order = normalized(values)
         val index = order.indexOf(provider)
-        val next = index + direction
-        if (index >= 0 && next in order.indices) {
-            order[index] = order[next]; order[next] = provider
+        if (index < 0 || destination !in order.indices || destination == index) return order
+        return order.toMutableList().apply {
+            removeAt(index)
+            add(destination, provider)
         }
-        return order
     }
     fun label(provider: String) = when(provider) {
         "OMDb" -> "OMDB"

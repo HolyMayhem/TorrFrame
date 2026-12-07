@@ -105,7 +105,7 @@ export function AdditionalSettings({
   }
   return (
     <>
-      {category === "appearance" && <Panel title={t("Интерфейс TorrFrame", "TorrFrame interface")}>
+      {category === "appearance" && <Panel title={t("Оформление", "Appearance")}>
         <div className="field-grid">
           {select(
             t("Тема", "Theme"),
@@ -282,7 +282,7 @@ export function AdditionalSettings({
           onChange={(value) => player("embeddedSubtitleStyle", value)}
         />
       </Panel>}
-      {category === "performance" && draft.performance && <Panel title={t("Профиль", "Profile")}>
+      {category === "performance" && draft.performance && <Panel title={t("Производительность", "Performance")}>
         {(() => {
           const preferences = draft.performance;
           const change = <K extends keyof PerformanceSettings,>(key: K, value: PerformanceSettings[K]) =>

@@ -82,11 +82,39 @@ class TelemetryPrivacyDeviceTest {
         node("settings:category:Search").assertIsFocused()
         node("settings:categories").performScrollToNode(hasTestTag("settings:category:App"))
         focusAndClick("settings:category:App")
+        val app = node("settings:detail:App")
+        app.assertExists()
         capture("settings-app.png")
-        focusAndClick("settings:category:Appearance")
-        node("settings:detail:Appearance").assertExists()
+        app.performScrollToNode(hasTestTag("performance:profile:Automatic"))
+        node("performance:profile:Automatic").assertIsDisplayed()
         press(KeyEvent.KEYCODE_BACK)
-        node("settings:category:Appearance").assertIsFocused()
+        node("settings:category:App").assertIsFocused()
+        node("settings:categories").performScrollToNode(hasTestTag("settings:category:Metadata"))
+        focusAndClick("settings:category:Metadata")
+        val previous = device.settings.state.value.metadataOrder
+        val first = previous.first()
+        try {
+            node("settings:detail:Metadata").performScrollToNode(hasTestTag("priority:$first"))
+            focusAndClick("priority:$first")
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            tv.waitUntil(5_000) { device.settings.state.value.metadataOrder.getOrNull(1) == first }
+            node("priority:$first").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            capture("settings-metadata.png")
+        } finally {
+            kotlinx.coroutines.runBlocking { device.settings.update { it.copy(metadataOrder = previous) } }
+        }
+        press(KeyEvent.KEYCODE_BACK)
+        focusAndClick("settings:category:TorrServer")
+        node("settings:detail:TorrServer").performScrollToNode(hasTestTag("server:diagnostics"))
+        val speed = node("server:diagnostics")
+        val response = node("server:diagnostics-result")
+        focusAndClick("server:diagnostics")
+        tv.waitUntil(20_000) { exists("server:latency") }
+        val resultBounds = response.fetchSemanticsNode().boundsInRoot
+        assertTrue("Speed result should appear to the right of its button",
+            resultBounds.left >= speed.fetchSemanticsNode().boundsInRoot.right)
+        capture("settings-speed.png")
         assertTrue(device.ready.isCompleted)
     }
 
