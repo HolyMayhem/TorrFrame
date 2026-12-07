@@ -84,11 +84,11 @@ class TelemetryPrivacyDeviceTest {
         node("telemetry:preview").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
         capture("telemetry-about.png")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        tv.waitUntil(5000) { tv.onAllNodes(hasText("installationID", substring=true)).fetchSemanticsNodes().isNotEmpty() }
+        tv.waitUntil(5000) { exists("telemetry:summary") }
+        node("telemetry:close-preview").assertIsFocused()
+        tv.onAllNodes(hasText("installationID", substring = true)).assertCountEquals(0)
         assertEquals(consent, graph.telemetry.consent.value)
-        if (consent != TelemetryConsent.Enabled) {
-            tv.onNode(hasText("\"installationID\": null",substring=true)).assertExists()
-        }
+        capture("telemetry-preview.png")
     }
 }
 

@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -16,6 +18,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import tv.torrframe.R
+import tv.torrframe.core.telemetry.PrivacySection
+import tv.torrframe.ui.components.LocalUiLanguage
 import tv.torrframe.core.telemetry.TelemetryConsent
 import tv.torrframe.core.telemetry.TelemetryController
 import tv.torrframe.ui.components.Confirm
@@ -31,7 +35,9 @@ import tv.torrframe.ui.theme.Muted
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var report by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val language = LocalUiLanguage.current
+    var report by remember { mutableStateOf<List<PrivacySection>?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
     fun change(operation: suspend () -> Boolean) {
         if (working) return
@@ -44,7 +50,7 @@ import tv.torrframe.ui.theme.Muted
     SettingsGroup(stringResource(R.string.telemetry_privacy)) {
         TvText(stringResource(R.string.telemetry_description), color = Muted)
         TvAction(stringResource(R.string.telemetry_preview), enabled = !working, modifier = Modifier.testTag("telemetry:preview")) {
-            scope.launch { report = controller.preview() }
+            scope.launch { report = controller.privacy(context, language) }
         }
         TvAction(stringResource(R.string.telemetry_reset), enabled = !working && consent == TelemetryConsent.Enabled,
             modifier = Modifier.testTag("telemetry:reset")) { confirmReset = true }
@@ -58,12 +64,25 @@ import tv.torrframe.ui.theme.Muted
         val dismiss = { report = null }
         val close = remember { FocusRequester() }
         UiDialog(onDismissRequest = dismiss) {
-            SettingsGroup(stringResource(R.string.telemetry_preview)) {
-                TvText(stringResource(R.string.telemetry_preview_hint), color = Muted)
-                Column(Modifier.heightIn(max = 280.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Text(data, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+            var technical by remember { mutableStateOf<String?>(null) }
+            SettingsGroup(stringResource(R.string.telemetry_privacy_screen)) {
+                Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .57f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .testTag("telemetry:summary"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    data.forEach { section ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TvText(section.title, style = MaterialTheme.typography.titleMedium, translate = false)
+                            section.lines.forEach { line -> TvText(line, color = Muted, translate = false) }
+                        }
+                    }
+                    TvAction(stringResource(R.string.telemetry_technical)) {
+                        if (technical == null) scope.launch { technical = controller.preview() }
+                        else technical = null
+                    }
+                    technical?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                    }
                 }
-                TvBackAction(Modifier.focusRequester(close), dismiss)
+                TvBackAction(Modifier.focusRequester(close).testTag("telemetry:close-preview"), dismiss)
             }
             LaunchedEffect(Unit) { withFrameNanos {}; close.requestFocus() }
         }

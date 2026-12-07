@@ -231,7 +231,9 @@ class RemoteCommands(private val graph: AppGraph) {
             "privacy.preview" -> {
                 val report = JSONObject(graph.telemetry.preview())
                 report.remove("installationID")
-                JSONObject().put("report", report)
+                val language = args.optString("language", graph.settings.state.value.uiLanguage)
+                val sections = graph.telemetry.privacy(context, language)
+                JSONObject().put("report", report).put("sections", JSONArray(sections.map { it.json() }))
             }
             "privacy.reset" -> withContext(Dispatchers.Main.immediate) {
                 confirmed(args)

@@ -144,12 +144,21 @@ class TelemetryController internal constructor(
             preferences.dimensions(device).takeIf { extended })
     }
 
+    private suspend fun previewState() = mutex.withLock {
+        if (mutable.value == TelemetryConsent.Enabled) state else TelemetryState()
+    }
+
     suspend fun preview(): String {
-        val current = mutex.withLock {
-            if (mutable.value == TelemetryConsent.Enabled) state else TelemetryState()
-        }
+        val current = previewState()
         // The technical preview always redacts the local identifier.
         return payload(null, current.pending(clock().day), current.extended).json().toString(2)
+    }
+
+    internal suspend fun privacy(context: Context, language: String): List<PrivacySection> {
+        val current = previewState()
+        val day = clock().day
+        val usage = current.days[day]?.let { UsageReport(day, it, current.counts[day].orEmpty()) }
+        return privacySections(context, language, payload(null, usage, current.extended), current.consent)
     }
 
     private fun scheduleForeground() {

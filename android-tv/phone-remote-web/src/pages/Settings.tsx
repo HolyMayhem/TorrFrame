@@ -415,9 +415,11 @@ function AppSettings({ state, actions, category, section, setSection, children }
     </>
   );
 }
+type PrivacyPreview = { report: object; sections?: { title: string; lines: string[] }[] };
+
 function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }) {
   const { run, disabled } = useAction(actions);
-  const [report, setReport] = useState<object | null>(null);
+  const [report, setReport] = useState<PrivacyPreview | null>(null);
   const [documents, setDocuments] = useState<string[] | null>(null);
   const [license, setLicense] = useState({ name: "", content: "" });
   const consent = state.telemetryConsent;
@@ -449,28 +451,35 @@ function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }
       </Panel>
       {consent && <Panel title={t("Конфиденциальность", "Privacy")}>
         <p className="muted">{t(
-          "Отправляйте обезличенную статистику использования приложения и сведения об устройстве. В отчёт не входят история просмотра, запросы, названия фильмов и торрент-ссылки.",
-          "Share anonymized app usage and device information. The report excludes viewing history, search queries, movie titles and torrent links.",
+          "Статистика помогает понять, на каких устройствах TorrFrame работает и какие функции используются. Отправка начинается только после вашего согласия.",
+          "Statistics help us understand which devices run TorrFrame and which features are used. Sharing starts only after you opt in.",
         )}</p>
         <Toggle label={t("Статистика использования", "Usage statistics")}
           checked={consent === "Enabled"} disabled={disabled || consent === "Loading"}
           onChange={(enabled) => void run("privacy.choose", { enabled })} />
         <div className="button-row">
-          <Button disabled={disabled} onClick={() => void run<{ report: object }>("privacy.preview")
-            .then((result) => { if (result) setReport(result.report); })}>
+          <Button disabled={disabled} onClick={() => void run<PrivacyPreview>("privacy.preview", { language: webLanguage() })
+            .then((result) => { if (result) setReport(result); })}>
             {t("Какие данные отправляются", "What gets shared")}
           </Button>
           <Button disabled={disabled || consent !== "Enabled"} onClick={() => void actions.confirm(
             t("Сбросить идентификатор статистики?", "Reset statistics ID?"),
-            t("Локальная статистика очистится, а приложение получит новый идентификатор.",
-              "Local statistics will be cleared and the app will receive a new ID."),
+            t("Локальная статистика очистится, а приложение получит новый идентификатор. Уже отправленные данные сохранятся до окончания срока хранения.",
+              "Local statistics will be cleared and the app will receive a new ID. Previously shared data stays until its retention period ends."),
           ).then((confirmed) => { if (confirmed) return run("privacy.reset", { confirmed }); })}>
             {t("Сбросить идентификатор статистики", "Reset statistics ID")}
           </Button>
         </div>
       </Panel>}
-      {report && <Sheet title={t("Какие данные отправляются", "What gets shared")} close={() => setReport(null)}>
-        <pre className="settings-document">{JSON.stringify(report, null, 2)}</pre>
+      {report && <Sheet title={t("Конфиденциальность и статистика", "Privacy and statistics")} close={() => setReport(null)}>
+        {report.sections?.map(section => <section key={section.title} className="privacy-section">
+          <h3>{section.title}</h3>
+          {section.lines.map(line => <p className="muted" key={line}>{line}</p>)}
+        </section>)}
+        <details>
+          <summary>{t("Технические данные", "Technical data")}</summary>
+          <pre className="settings-document">{JSON.stringify(report.report, null, 2)}</pre>
+        </details>
       </Sheet>}
       {documents && <Sheet title={t("Лицензии", "Licenses")} close={() => setDocuments(null)}>
         <label className="field">{t("Документ", "Document")}
