@@ -20,11 +20,16 @@ internal class ExternalSearchProvider(
 ) : SearchProvider {
     override val id = source.id
     override val name = source.title
-    override val enabled: Boolean
-        get() = settings().searchSource(source).let {
-            it.enabled && (source.selectedServer || (it.url.isNotBlank() &&
-                (source !in setOf(ExternalSearchSource.Jackett, ExternalSearchSource.Prowlarr) || it.key.isNotBlank())))
-        }
+    override val enabled: Boolean get() = settings().let { configured(it, it.searchSource(source)) }
+
+    private fun configured(current: Settings, config: SearchSourceSettings): Boolean =
+        config.enabled && SearchSourceSettings.endpoint(
+            if (source.selectedServer) current.torrServerUrl else config.url
+        ) != null && hasRequiredKey(config.key)
+
+    private fun hasRequiredKey(key: String) =
+        key.isNotBlank() || (source != ExternalSearchSource.Jackett && source != ExternalSearchSource.Prowlarr)
+
     override val timeoutMs get() = settings().searchSource(source).timeoutMs
 
     override suspend fun search(query: String, type: MediaType) = searchBatch(query, SearchTarget(query, type = type)).rows
@@ -68,14 +73,13 @@ internal class ExternalSearchProvider(
     }
 
     private suspend fun <T> useEndpoints(block: suspend (HttpUrl, String) -> T): T {
-        if (!enabled) throw SearchFailure(SourcePhase.Unavailable)
         val current = settings()
         val config = current.searchSource(source)
+        if (!configured(current, config)) throw SearchFailure(SourcePhase.Unavailable)
         val main = SearchSourceSettings.endpoint(if (source.selectedServer) current.torrServerUrl else config.url)
             ?: throw SearchFailure(SourcePhase.Unavailable)
         val reserve = SearchSourceSettings.endpoint(config.backupUrl)?.takeUnless { it == main }
-        fun keyAvailable(key: String) = source !in setOf(ExternalSearchSource.Jackett, ExternalSearchSource.Prowlarr) || key.isNotBlank()
-        val backup = reserve?.takeIf { keyAvailable(config.backupKey) }
+        val backup = reserve?.takeIf { hasRequiredKey(config.backupKey) }
         val timeout = if (backup == null) config.timeoutMs else config.timeoutMs / 2
         val primaryFailure = try {
             return withTimeoutOrNull(timeout) {

@@ -486,4 +486,5 @@
     <string name="update_download_progress">%1$s · %2$s / %3$s · %4$s/s</string>
     <string name="update_install_warning">Installing the update may interrupt playback.</string>
     <string name="update_fallback_returned">The Android installer closed. Open TorrFrame after the update completes.</string>
+    <string name="settings_local_network_access">Allow local network access</string>
 </resources>

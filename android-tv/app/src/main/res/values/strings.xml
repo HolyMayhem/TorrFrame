@@ -494,4 +494,5 @@
     <string name="update_download_progress">%1$s · %2$s / %3$s · %4$s/с</string>
     <string name="update_install_warning">При установке обновления текущее воспроизведение может прерваться.</string>
     <string name="update_fallback_returned">Установщик Android закрыт. После успешного обновления откройте TorrFrame.</string>
+    <string name="settings_local_network_access">Разрешить доступ к локальной сети</string>
 </resources>

@@ -62,7 +62,8 @@ enum class SettingsCategory(val title: Int) {
     torrState: TorrServerSettingsUi, connection: ConnectionState, torrVm: TorrServerSettingsViewModel,
     initialCategory: SettingsCategory? = null, dismiss: () -> Unit,
     onSetup: () -> Unit = vm::restartSetup, exiting: Boolean = false, onExit: () -> Unit,
-    phoneRemote: @Composable () -> Unit = {}, updates: @Composable () -> Unit) {
+    phoneRemote: @Composable () -> Unit = {}, localNetworkPermission: (() -> Unit)? = null,
+    updates: @Composable () -> Unit) {
     val policy by vm.performance.collectAsState()
     val developerEnabled by vm.developer.accessible.collectAsState()
     val credentialRecovery by vm.credentialRecovery.collectAsState()
@@ -148,6 +149,13 @@ enum class SettingsCategory(val title: Int) {
                                     LazyColumn(Modifier.weight(1f).testTag("settings:detail:${category!!.name}"),
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
+                                        if (localNetworkPermission != null && category in setOf(
+                                                SettingsCategory.PhoneRemote, SettingsCategory.TorrServer, SettingsCategory.Search)) {
+                                            item("permission:local-network") {
+                                                TvAction(stringResource(R.string.settings_local_network_access),
+                                                    action = localNetworkPermission)
+                                            }
+                                        }
                                         when (category) {
                                             SettingsCategory.PhoneRemote -> item { SettingsGroup(stringResource(category!!.title), content = phoneRemote) }
                                             SettingsCategory.TorrServer -> item {

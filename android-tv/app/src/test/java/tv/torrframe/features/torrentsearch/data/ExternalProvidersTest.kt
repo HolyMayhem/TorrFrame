@@ -124,6 +124,35 @@ class ExternalProvidersTest {
         }
     }
 
+    @Test fun disabledIncompleteAndInvalidSourcesMakeNoRequests() = runBlocking {
+        MockWebServer().use { server ->
+            val source = ExternalSearchSource.Prowlarr
+            val base = server.settings(source, "test-fixture")
+            val config = base.searchSource(source)
+            val cases = listOf(config.copy(enabled = false), config.copy(key = ""), config.copy(url = ""))
+            for (candidate in cases) {
+                val disabled = provider(source, base.withSearchSource(source, candidate))
+                assertFalse(disabled.enabled)
+                val error = runCatching { disabled.searchBatch(movie.title, movie) }.exceptionOrNull() as SearchFailure
+                assertEquals(SourcePhase.Unavailable, error.phase)
+            }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test fun authenticatedSearchDoesNotForwardCredentialsToRedirectTargets() = runBlocking {
+        MockWebServer().use { sourceServer ->
+            MockWebServer().use { destination ->
+                sourceServer.enqueue(MockResponse().setResponseCode(302).addHeader("Location", destination.url("/other")))
+                val source = ExternalSearchSource.Prowlarr
+                val adapter = provider(source, sourceServer.settings(source, "redirect-fixture"))
+                assertTrue(runCatching { adapter.searchBatch(movie.title, movie) }.isFailure)
+                assertEquals("redirect-fixture", sourceServer.request().getHeader("X-Api-Key"))
+                assertEquals(0, destination.requestCount)
+            }
+        }
+    }
+
     @Test fun externalSettingsMigrateAndKeepKeysOutOfPhoneRemoteSnapshots() {
         val saved = Settings(jackettEnabled = true, jackettUrl = "https://jackett.example", jackettKey = "legacy-fixture")
         val edited = SearchSourcesCodec.edit(saved, JSONObject("""{"prowlarr":{"enabled":true,"url":"https://prowlarr.example","key":"provider-fixture"}}"""))

@@ -2,6 +2,7 @@ package tv.torrframe.phoneRemote.server
 
 import tv.torrframe.core.telemetry.TelemetryFeature
 import tv.torrframe.core.localization.uiString
+import tv.torrframe.core.network.hasLocalNetworkAccess
 import android.content.Intent
 import android.net.*
 import kotlinx.coroutines.*
@@ -40,6 +41,11 @@ class PhoneRemoteManager(private val graph: AppGraph) {
     }
     private fun startService() {
         if (graph.isExiting) return
+        if (!graph.app.hasLocalNetworkAccess()) {
+            mutable.value = PhoneRemoteState(status = PhoneRemoteStatus.Error, port = prefs.state.value.port,
+                error = graph.app.uiString(R.string.settings_local_network_access))
+            return
+        }
         try { graph.app.startForegroundService(Intent(graph.app, PhoneRemoteService::class.java)) }
         catch (_: RuntimeException) { error() }
     }

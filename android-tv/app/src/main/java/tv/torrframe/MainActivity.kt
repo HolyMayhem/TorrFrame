@@ -14,9 +14,12 @@ import tv.torrframe.core.device.ProvideDeviceProfile
 import tv.torrframe.core.device.applyTelevisionOrientation
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
+import tv.torrframe.core.network.hasLocalNetworkAccess
 import androidx.lifecycle.withResumed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -395,6 +398,37 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }
     }
+    var localNetworkGranted by remember { mutableStateOf(context.hasLocalNetworkAccess()) }
+    val localNetworkPrompt = remember { context.getSharedPreferences("local-network", android.content.Context.MODE_PRIVATE) }
+    fun refreshLocalNetwork() {
+        val granted = context.hasLocalNetworkAccess()
+        if (granted && !localNetworkGranted && phonePreference.enabled) {
+            graph.scope.launch { graph.ready.await(); graph.phoneRemote.enabled(true) }
+        }
+        localNetworkGranted = granted
+    }
+    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { refreshLocalNetwork() }
+    val localNetworkRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refreshLocalNetwork()
+    }
+    val activity = LocalActivity.current
+    fun requestLocalNetwork() {
+        val permissionName = android.Manifest.permission.ACCESS_LOCAL_NETWORK
+        if (localNetworkPrompt.getBoolean("asked", false) &&
+            activity?.shouldShowRequestPermissionRationale(permissionName) == false) {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null)))
+        } else {
+            localNetworkPrompt.edit().putBoolean("asked", true).apply()
+            localNetworkRequest.launch(permissionName)
+        }
+    }
+    val needsLocalNetwork = phonePreference.enabled || saved.lanAccess
+    LaunchedEffect(needsLocalNetwork, startupCovered, localNetworkGranted) {
+        if (needsLocalNetwork && !startupCovered && !localNetworkGranted && !localNetworkPrompt.getBoolean("asked", false)) {
+            lifecycle.withResumed { requestLocalNetwork() }
+        }
+    }
     var confirmInstall by rememberSaveable { mutableStateOf(false) }
     if (!startupCovered && setup.step == null && !playing.active && !settingsOpen && !clearingLibrary &&
         !phoneDevices && !phoneQr && !confirmInstall && detail == null && section == "Library" &&
@@ -426,7 +460,8 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                 }
             }
         },
-        phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) }) {
+        phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) },
+        localNetworkPermission = if (localNetworkGranted) null else ::requestLocalNetwork) {
         UpdatesPanel(update, updates) { confirmInstall = true }
     }
     if (confirmInstall && !startupCovered) Confirm(
