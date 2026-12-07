@@ -36,7 +36,9 @@ class AppGraph(val app: Application) {
     val settings = SettingsStore(app)
     internal val performance = tv.torrframe.core.performance.PerformanceManager(app, settings, scope)
     val telemetry = tv.torrframe.core.telemetry.TelemetryController(app, scope) {
-        settings.state.value.let { it.uiLanguage to it.uiTheme }
+        settings.state.value.let {
+            tv.torrframe.core.telemetry.TelemetryAppearance(it.uiLanguage, it.uiTheme, it.uiAccent, it.uiScalePercent)
+        }
     }
     val uiSounds = tv.torrframe.ui.sound.UiSounds(app) { ready.isCompleted && !ready.isCancelled && settings.state.value.uiSoundsEnabled }
     val http = Http(beforeRequest = developer::beforeRequest, diagnostics = networkDiagnostics,

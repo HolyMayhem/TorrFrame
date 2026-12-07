@@ -98,7 +98,7 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
       await limit(env.INSTALLATION, id);
       const stored = await storeHeartbeat(env.DB, value, id, countryFrom(request.cf?.country), now, dailyLimit(env.DAILY_LIMIT));
       if (!stored) throw new HttpError(429, "Daily intake limit", Math.ceil((dayTime(dayOf(now)) + DAY - now) / 1000));
-      return json(null, 204, { "X-Telemetry-Day": dayOf(now),
+      return json(null, 204, { "X-Telemetry-Day": dayOf(now), "X-Telemetry-Schema": "2",
         ...(stored.acknowledgedUsage ? { "X-Telemetry-Usage": stored.acknowledgedUsage } : {}) });
     }
     const asset = assets.get(url.pathname);

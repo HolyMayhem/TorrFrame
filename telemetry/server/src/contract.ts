@@ -1,11 +1,14 @@
 export const DAY = 86_400_000;
 export const USAGE_DAYS = 7;
 export const HISTORY_DAYS = 90;
-export const FEATURES = [
+const LEGACY_FEATURES = [
   "builtinTorrServer", "externalTorrServer", "builtinPlayer", "externalPlayer", "phoneRemote",
   "torrentSearch", "jackett", "tmdb", "cub", "afr", "favorites", "watchLater",
 ] as const;
-export type Feature = typeof FEATURES[number];
+export const FEATURES = [...LEGACY_FEATURES, "unifiedSearch", "prowlarr", "jacred", "torrServerSearch",
+  "torznab", "exoPlayer", "libVlc", "appUpdates"] as const;
+export const COUNTERS = ["sessions", "searches", "searchResults", "playbackStarts", "playbackErrors",
+  "updatesSucceeded", "updatesFailed"] as const;
 const BRANDS = ["Xiaomi", "Google", "NVIDIA", "Sony", "TCL", "Hisense", "Philips", "Amazon",
   "onn.", "Mecool", "Homatics", "Other", "Unknown"] as const;
 const MODELS = ["Mi Box S", "Mi TV Stick", "Xiaomi TV Box S", "Chromecast with Google TV",
@@ -39,27 +42,47 @@ function integer(value: unknown, min: number, max: number): number {
   return value;
 }
 export function validate(value: unknown, now: number) {
+  const version = (value as { schemaVersion?: unknown } | null)?.schemaVersion;
+  if (version !== 1 && version !== 2) invalid();
+  const extended = version === 2;
   const entry = object(value, ["schemaVersion", "installationID", "appVersion", "appVersionCode",
     "androidApiLevel", "manufacturer", "deviceModel", "cpuArchitecture", "ramBucket",
-    "deviceType", "interfaceLanguage", "theme", "usage"], "usage");
-  if (entry.schemaVersion !== 1 || typeof entry.installationID !== "string" ||
+    "deviceType", "interfaceLanguage", "theme", "usage", ...(extended ? ["dimensions"] : [])], "usage");
+  if (typeof entry.installationID !== "string" ||
     !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(entry.installationID) ||
     typeof entry.appVersion !== "string" ||
     !/^\d{1,3}\.\d{1,3}(?:\.\d{1,3})?(?:-(?:alpha|beta|rc)\.?[0-9]{1,4})?$/.test(entry.appVersion)) invalid();
-  let usage: { date: string; mask: number } | null = null;
+  let usage: { date: string; mask: number; counts: Record<typeof COUNTERS[number], number> | null } | null = null;
+  let dimensions = null;
+  if (extended) {
+    const tags = object(entry.dimensions, ["form", "accent", "scale", "matrix"]);
+    if (typeof tags.matrix !== "string" || !/^MatriX\.\d{1,3}\.\d{1,3}$/.test(tags.matrix)) invalid();
+    dimensions = {
+      form: oneOf(tags.form, ["tv", "phone", "tablet", "unknown"]),
+      accent: oneOf(tags.accent, ["white", "orange", "pink", "blue", "green"]),
+      scale: oneOf(tags.scale, ["compact", "default", "large"]),
+      matrix: tags.matrix,
+    };
+  }
   if (Object.hasOwn(entry, "usage")) {
-    const report = object(entry.usage, ["date", "features"]);
+    const report = object(entry.usage, ["date", "features", ...(extended ? ["counts"] : [])]);
     const today = dayTime(dayOf(now));
     if (typeof report.date !== "string") invalid();
     const time = dayTime(report.date);
     if (!Number.isFinite(time) || time < today - USAGE_DAYS * DAY || time >= today) invalid();
-    const values = object(report.features, FEATURES);
+    const supportedFeatures = extended ? FEATURES : LEGACY_FEATURES;
+    const values = object(report.features, supportedFeatures);
     let mask = 0;
-    for (const [bit, feature] of FEATURES.entries()) {
+    for (const [bit, feature] of supportedFeatures.entries()) {
       if (typeof values[feature] !== "boolean") invalid();
       if (values[feature]) mask |= 1 << bit;
     }
-    usage = { date: report.date, mask };
+    const bounded = extended ? object(report.counts, COUNTERS) : null;
+    const counts = bounded === null ? null : Object.fromEntries(
+      COUNTERS.map(counter => [counter, integer(bounded[counter], 0, 255)]),
+    ) as Record<typeof COUNTERS[number], number>;
+    if (counts && counts.searchResults > counts.searches) invalid();
+    usage = { date: report.date, mask, counts };
   }
   return {
     installationID: entry.installationID.toLowerCase(), appVersion: entry.appVersion,
@@ -68,7 +91,7 @@ export function validate(value: unknown, now: number) {
     manufacturer: oneOf(entry.manufacturer, BRANDS), deviceModel: oneOf(entry.deviceModel, MODELS),
     cpuArchitecture: oneOf(entry.cpuArchitecture, ARCH), ramBucket: oneOf(entry.ramBucket, RAM),
     deviceType: oneOf(entry.deviceType, DEVICES), interfaceLanguage: oneOf(entry.interfaceLanguage, ["ru", "en"]),
-    theme: oneOf(entry.theme, ["light", "dark"]), usage,
+    theme: oneOf(entry.theme, ["light", "dark"]), usage, dimensions,
   };
 }
 export type Heartbeat = ReturnType<typeof validate>;

@@ -29,7 +29,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     private val prepare: suspend (SearchTarget,TorrentSearchOptions) -> SearchTarget = { target, _ -> target },
     private val jackettEngine: TorrentSearchEngine? = null,
     private val unifiedEngine: TorrentSearchEngine = engine,
-    private val onTorrentSearch: () -> Unit = {},
+    private val onSearchCompleted: (String, SearchSnapshot) -> Unit = { _, _ -> },
     private val observedReleases: suspend () -> Map<String, ReleaseMetadata> = { emptyMap() }) : ViewModel() {
     private val mutable = MutableStateFlow(TorrentSearchUi())
     val state = mutable.asStateFlow()
@@ -76,16 +76,12 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 val queryTarget=if(searchEngine.providers.any { it.enabled && target.type in it.types && config.enabledProviders?.contains(it.id) != false })prepare(target,config)else target
                 if(version!=generation)return@launch
                 mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian, config.preferredTitleLanguages)) }
-                var used = false
                 searchEngine.search(queryTarget, config, observedReleases()).collect { snapshot ->
                     if (version == generation) {
-                        if (!used && source != TorrentSearchSource.Jackett && snapshot.sources.any { it.answered }) {
-                            used = true
-                            onTorrentSearch()
-                        }
                         mutable.update { it.copy(snapshot=snapshot,starting=false) }
                     }
                 }
+                if (version == generation) onSearchCompleted(source.name.lowercase(java.util.Locale.ROOT), state.value.snapshot)
             }
             catch (e: Exception) { if (e is CancellationException) throw e; if(version==generation) mutable.update { it.copy(starting=false,searchError=true) } }
         }

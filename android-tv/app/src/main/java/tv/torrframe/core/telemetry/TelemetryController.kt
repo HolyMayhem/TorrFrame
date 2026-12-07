@@ -36,7 +36,7 @@ internal fun TelemetryState.mayAttempt(time: TelemetryTime): Boolean {
 class TelemetryController internal constructor(
     private val scope: CoroutineScope, private val preferences: TelemetryPersistence,
     private val transport: TelemetryTransport?, private val snapshot: () -> DeviceSnapshot,
-    private val appearance: () -> Pair<String, String>,
+    private val appearance: () -> TelemetryAppearance,
     private val clock: () -> TelemetryTime = { TelemetryTime(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
     private val delayMillis: Long = 12_000,
     private val io: CoroutineDispatcher = Dispatchers.IO
@@ -49,7 +49,7 @@ class TelemetryController internal constructor(
     private val mutable = MutableStateFlow(TelemetryConsent.Loading)
     val consent = mutable.asStateFlow()
 
-    constructor(context: Context, scope: CoroutineScope, appearance: () -> Pair<String, String>) : this(
+    constructor(context: Context, scope: CoroutineScope, appearance: () -> TelemetryAppearance) : this(
         scope, TelemetryPreferences(context, BuildConfig.DEBUG),
         telemetryEndpoint(BuildConfig.TELEMETRY_ENDPOINT, BuildConfig.DEBUG)?.let(::HttpTelemetryTransport),
         { DeviceSnapshot.read(context) }, appearance)
@@ -58,10 +58,8 @@ class TelemetryController internal constructor(
         mutex.withLock {
             if (state.consent != TelemetryConsent.Loading) return
             val stored = withContext(io) { preferences.read() }
-            state = if (stored.consent == TelemetryConsent.Unasked) {
-                val enabled = TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString())
-                if (save(enabled)) enabled else TelemetryState(TelemetryConsent.Disabled, true)
-            } else stored
+            state = stored.fromStoredChoice()
+            if (state != stored) save(state)
             mutable.value = state.consent
         }
         scheduleForeground()
@@ -82,7 +80,7 @@ class TelemetryController internal constructor(
             if (revision != generation) return@withLock false
             val next = if (enabled) {
                 if (state.consent == TelemetryConsent.Enabled) state
-                else TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString())
+                else TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString(), explicitlyEnabled = true)
             } else TelemetryState(TelemetryConsent.Disabled, true)
             val stored = save(next)
             if (!enabled || stored) {
@@ -108,37 +106,64 @@ class TelemetryController internal constructor(
             val next = TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString(),
                 attemptWall = state.attemptWall, attemptElapsed = state.attemptElapsed,
                 attemptCount = state.attemptCount, attemptDay = state.attemptDay,
-                retryAfter = state.retryAfter)
+                retryAfter = state.retryAfter, explicitlyEnabled = true, extended = state.extended)
             save(next).also { if (it) state = next }
         }
         if (revision == generation) scheduleForeground()
         return saved
     }
 
-    fun record(feature: TelemetryFeature) {
-        if (mutable.value != TelemetryConsent.Enabled) return
+    fun record(feature: TelemetryFeature) = record(setOf(feature), emptySet())
+
+    internal fun record(features: Set<TelemetryFeature>, counts: Set<TelemetryCounter>) {
+        if (mutable.value != TelemetryConsent.Enabled || !visible) return
         val revision = generation
         scope.launch {
             mutex.withLock {
                 if (revision != generation || mutable.value != TelemetryConsent.Enabled) return@withLock
-                noteDay(clock().day, feature.bit)
+                noteDay(clock().day, features.fold(0) { mask, feature -> mask or feature.bit }, counts)
             }
         }
+    }
+
+    internal fun searchCompleted(source: String, snapshot: tv.torrserve.torrentsearch.model.SearchSnapshot) {
+        val answered = snapshot.sources.filter { it.answered }.map { it.id }.toSet()
+        val byProvider = mapOf("jackett" to TelemetryFeature.Jackett, "prowlarr" to TelemetryFeature.Prowlarr,
+            "jacred" to TelemetryFeature.JacRed, "torrserver" to TelemetryFeature.TorrServerSearch, "torznab" to TelemetryFeature.Torznab)
+        val features = answered.mapNotNull(byProvider::get).toMutableSet()
+        if (source == "all") features += TelemetryFeature.UnifiedSearch
+        if (answered.any { it !in byProvider }) features += TelemetryFeature.TorrentSearch
+        record(features, if (snapshot.results.isEmpty()) setOf(TelemetryCounter.Searches)
+            else setOf(TelemetryCounter.Searches, TelemetryCounter.SearchResults))
+    }
+
+    private suspend fun payload(id: String?, usage: UsageReport?, extended: Boolean): TelemetryPayload {
+        val device = withContext(io) { snapshot() }
+        val preferences = appearance()
+        return TelemetryPayload(id, device, preferences.language, preferences.theme, usage,
+            preferences.dimensions(device).takeIf { extended })
     }
 
     suspend fun preview(): String {
         val current = mutex.withLock {
             if (mutable.value == TelemetryConsent.Enabled) state else TelemetryState()
         }
-        val device = withContext(io) { snapshot() }
-        val (language, theme) = appearance()
-        return TelemetryPayload(current.id, device, language, theme, current.pending(clock().day)).json().toString(2)
+        // The technical preview always redacts the local identifier.
+        return payload(null, current.pending(clock().day), current.extended).json().toString(2)
     }
 
     private fun scheduleForeground() {
         if (!visible || mutable.value != TelemetryConsent.Enabled || schedule?.isActive == true) return
         schedule = scope.launch {
-            mutex.withLock { if (mutable.value == TelemetryConsent.Enabled) noteDay(clock().day, 0) }
+            mutex.withLock {
+                if (mutable.value == TelemetryConsent.Enabled) {
+                    val time = clock()
+                    val gap = time.wall - state.lastForeground
+                    val session = if (state.lastForeground == 0L || gap >= 30 * 60_000L)
+                        setOf(TelemetryCounter.Sessions) else emptySet()
+                    noteDay(time.day, 0, session, time.wall)
+                }
+            }
             delay(delayMillis)
             while (isActive && visible && mutable.value == TelemetryConsent.Enabled) {
                 heartbeat()
@@ -153,32 +178,37 @@ class TelemetryController internal constructor(
         val time = clock()
         val ticket = mutex.withLock {
             if (!visible || mutable.value != TelemetryConsent.Enabled || state.id == null) return
-            noteDay(time.day, 0)
+            noteDay(time.day, 0, foregroundTime = time.wall)
             if (activeTransport == null || !state.mayAttempt(time)) return
             val next = state.copy(attemptDay = time.day, attemptElapsed = time.elapsed, attemptWall = time.wall,
                 attemptCount = if (state.attemptDay == time.day) state.attemptCount + 1 else 1, retryAfter = 0)
             if (!save(next)) return
             state = next
-            requireNotNull(next.id) to next.pending(time.day)
+            Triple(requireNotNull(next.id), next.pending(time.day), next.extended)
         }
-        val device = withContext(io) { snapshot() }
-        val (language, theme) = appearance()
         val result = try {
-            checkNotNull(activeTransport).send(TelemetryPayload(ticket.first, device, language, theme, ticket.second))
+            checkNotNull(activeTransport).send(payload(ticket.first, ticket.second, ticket.third))
         } catch (_: IOException) { TelemetryReceipt(null) }
         mutex.withLock {
             if (revision != generation || mutable.value != TelemetryConsent.Enabled || !visible) return
+            val acknowledged = result.usage?.takeIf { it == ticket.second?.date }
             val next = if (result.day != null) state.copy(successDay = result.day, successDeviceDay = time.day, successWall = clock().wall,
-                days = if (result.usage != null && result.usage == ticket.second?.date) state.days - result.usage else state.days)
+                days = acknowledged?.let { state.days - it } ?: state.days,
+                counts = acknowledged?.let { state.counts - it } ?: state.counts, extended = result.extended)
             else state.copy(retryAfter = result.retryMillis)
             if (save(next)) state = next
         }
     }
 
-    private suspend fun noteDay(today: LocalDate, mask: Int) {
+    private suspend fun noteDay(today: LocalDate, mask: Int, events: Set<TelemetryCounter> = emptySet(),
+        foregroundTime: Long = state.lastForeground) {
         val days = state.days.filterKeys { it >= today.minusDays(7) && it <= today }.toMutableMap()
         days[today] = (days[today] ?: 0) or mask
-        val next = state.copy(days = days)
+        val counts = state.counts.filterKeys { it in days }.toMutableMap()
+        if (events.isNotEmpty()) counts[today] = counts[today].orEmpty().toMutableMap().apply {
+            for (event in events) this[event] = ((this[event] ?: 0) + 1).coerceAtMost(DAILY_COUNTER_LIMIT)
+        }
+        val next = state.copy(days = days, counts = counts, lastForeground = foregroundTime)
         if (next != state && save(next)) state = next
     }
 

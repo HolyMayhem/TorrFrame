@@ -21,6 +21,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import tv.torrframe.AppGraph
 import tv.torrframe.BuildConfig
+import tv.torrframe.core.telemetry.fromStoredChoice
 import tv.torrframe.R
 import tv.torrframe.core.localization.uiString
 import tv.torrframe.core.network.ServiceFailure
@@ -132,9 +133,17 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         recheck.update { it + 1 }
     }
 
+    private fun recordUpdate(counter: tv.torrframe.core.telemetry.TelemetryCounter) {
+        graph.telemetry.record(setOf(tv.torrframe.core.telemetry.TelemetryFeature.AppUpdates), setOf(counter))
+    }
+
     suspend fun watchForeground() = foregroundChecks.withLock {
         restored.await()
         delay(3_000)
+        if (prefs.getBoolean("reportUpgrade", false)) {
+            prefs.edit().remove("reportUpgrade").apply()
+            recordUpdate(tv.torrframe.core.telemetry.TelemetryCounter.UpdatesSucceeded)
+        }
         while (currentCoroutineContext().isActive) {
             val revision = recheck.value
             val snapshot = state.value
@@ -318,6 +327,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
 
     fun install() = action(download = state.value.downloaded == null) {
         val asset = state.value.asset ?: return@action
+        graph.telemetry.record(tv.torrframe.core.telemetry.TelemetryFeature.AppUpdates)
         val apk = downloadSelected() ?: return@action
         currentCoroutineContext().ensureActive()
         if (!app.packageManager.canRequestPackageInstalls()) {
@@ -435,6 +445,8 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             graph.scope.launch(Dispatchers.IO) { cleanup() }
         } else {
             prefs.edit().remove("targetVersion").apply()
+            if (status != PackageInstaller.STATUS_FAILURE_ABORTED)
+                recordUpdate(tv.torrframe.core.telemetry.TelemetryCounter.UpdatesFailed)
             mutable.update { it.copy(installing = false, launch = null, failed = true, message = text(
                 if (status == PackageInstaller.STATUS_FAILURE_ABORTED) R.string.update_install_cancelled else R.string.update_install_failed)) }
         }
@@ -448,7 +460,10 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val target = prefs.getLong("targetVersion", 0)
         if (target in 1..BuildConfig.VERSION_CODE.toLong()) {
             directory.deleteRecursively()
-            prefs.edit().remove("targetVersion").remove("sessionId").remove("release").apply()
+            prefs.edit().remove("targetVersion").remove("sessionId").remove("release")
+                .putBoolean("reportUpgrade", graph.telemetry.consent.value == tv.torrframe.core.telemetry.TelemetryConsent.Enabled ||
+                    tv.torrframe.core.telemetry.TelemetryPreferences(app, BuildConfig.DEBUG).read().fromStoredChoice().explicitlyEnabled)
+                .apply()
             mutable.update { it.copy(asset = null, offer = null, downloaded = null, installing = false, launch = null, message = text(R.string.update_installed)) }
         } else {
             val id = prefs.getInt("sessionId", -1)

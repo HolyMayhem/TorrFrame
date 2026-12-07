@@ -26,14 +26,20 @@ export function dailyLimit(raw: string | undefined): number {
 
 export async function storeHeartbeat(db: D1Database, value: Heartbeat, id: string, country: string, now: number, limit: number) {
   const day = dayOf(now);
-  const [, member] = await db.batch<{ report_day: string | null }>([
+  const [, , member] = await db.batch<{ report_day: string | null }>([
     db.prepare(`INSERT INTO activity(id,day,received_at,version,build,api,manufacturer,model,architecture,
-      ram,device,language,theme,country,report_day,report_mask)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+      ram,device,language,theme,country,report_day,report_mask,dimensions)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
       WHERE COALESCE((SELECT active FROM daily WHERE day = ?), 0) < ?
       ON CONFLICT(day,id) DO NOTHING`).bind(id, day, now, value.appVersion, value.appVersionCode, value.androidApiLevel,
       value.manufacturer, value.deviceModel, value.cpuArchitecture, value.ramBucket, value.deviceType, value.interfaceLanguage,
-      value.theme, country, value.usage?.date ?? null, value.usage?.mask ?? null, day, limit),
+      value.theme, country, value.usage?.date ?? null, value.usage?.mask ?? null,
+      value.dimensions ? JSON.stringify(value.dimensions) : null, day, limit),
+    db.prepare(`UPDATE feature_reports SET counts = ?
+      WHERE day = ? AND id = ? AND counts IS NULL AND EXISTS
+        (SELECT 1 FROM activity WHERE day = ? AND id = ? AND received_at = ? AND report_day = ?)`)
+      .bind(value.usage?.counts ? JSON.stringify(value.usage.counts) : null,
+        value.usage?.date ?? null, id, day, id, now, value.usage?.date ?? null),
     db.prepare("SELECT report_day FROM activity WHERE day = ? AND id = ?").bind(day, id),
   ]);
   if (!member.results.length) return null;

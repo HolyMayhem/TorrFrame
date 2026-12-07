@@ -115,19 +115,19 @@ class TelemetryLocalWorkerDeviceTest {
             File(target.cacheDir, "telemetry-heartbeat.json").writeText(payload.json().toString(2))
             transport.send(payload)
         }, { DeviceSnapshot(36,"Google","Android TV Emulator","arm64-v8a","2to3","Android TV") },
-            { "ru" to "dark" }, { clock }, 50)
+            { TelemetryAppearance("ru", "dark", "blue", 100) }, { clock }, 50)
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                 telemetry.initialize()
                 telemetry.foreground(true)
                 kotlinx.coroutines.delay(120)
                 assertEquals(0,calls.get())
-                telemetry.foreground(false)
                 assertTrue(telemetry.choose(true))
                 telemetry.record(TelemetryFeature.BuiltinPlayer)
                 kotlinx.coroutines.withTimeout(3_000) {
                     while (fixtureState.get().days[clock.day] != TelemetryFeature.BuiltinPlayer.bit) kotlinx.coroutines.delay(10)
                 }
+                telemetry.foreground(false)
                 clock = TelemetryTime(now, 86_400_001)
                 telemetry.foreground(true)
                 kotlinx.coroutines.withTimeout(8_000) {

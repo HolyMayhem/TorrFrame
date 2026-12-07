@@ -124,7 +124,7 @@ class RemoteCommands(private val graph: AppGraph) {
                             lastPublished = now
                         }
                     }
-                    if (page.snapshot.sources.any { it.answered }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
+                    graph.telemetry.searchCompleted(source, page.snapshot)
                     searchView(session, viewId, page)
                 }
             }

@@ -15,8 +15,40 @@ enum class TelemetryFeature(val field: String) {
     BuiltinTorrServer("builtinTorrServer"), ExternalTorrServer("externalTorrServer"),
     BuiltinPlayer("builtinPlayer"), ExternalPlayer("externalPlayer"), PhoneRemote("phoneRemote"),
     TorrentSearch("torrentSearch"), Jackett("jackett"), Tmdb("tmdb"), Cub("cub"), Afr("afr"),
-    Favorites("favorites"), WatchLater("watchLater");
+    Favorites("favorites"), WatchLater("watchLater"),
+    UnifiedSearch("unifiedSearch"), Prowlarr("prowlarr"), JacRed("jacred"),
+    TorrServerSearch("torrServerSearch"), Torznab("torznab"), ExoPlayer("exoPlayer"), LibVlc("libVlc"),
+    AppUpdates("appUpdates");
     val bit get() = 1 shl ordinal
+    companion object {
+        val legacy = entries.take(12)
+    }
+}
+
+internal enum class TelemetryCounter(val field: String) {
+    Sessions("sessions"), Searches("searches"), SearchResults("searchResults"),
+    PlaybackStarts("playbackStarts"), PlaybackErrors("playbackErrors"),
+    UpdatesSucceeded("updatesSucceeded"), UpdatesFailed("updatesFailed")
+}
+
+internal const val DAILY_COUNTER_LIMIT = 255
+internal const val EMBEDDED_MATRIX = "MatriX.146.1"
+
+data class TelemetryAppearance(val language: String, val theme: String, val accent: String, val scale: Int) {
+    internal fun dimensions(device: DeviceSnapshot) = TelemetryDimensions(
+        when (device.deviceType) {
+            "Android TV" -> "tv"
+            "Phone" -> "phone"
+            "Tablet" -> "tablet"
+            else -> "unknown"
+        },
+        accent.takeIf { it in setOf("white", "orange", "pink", "blue", "green") } ?: "green",
+        when { scale < 100 -> "compact"; scale > 100 -> "large"; else -> "default" }
+    )
+}
+
+internal data class TelemetryDimensions(val form: String, val accent: String, val scale: String) {
+    fun json() = JSONObject().put("form", form).put("accent", accent).put("scale", scale).put("matrix", EMBEDDED_MATRIX)
 }
 
 internal data class DeviceSnapshot(
@@ -29,10 +61,10 @@ internal data class DeviceSnapshot(
                 ActivityManager.MemoryInfo().apply { context.getSystemService(ActivityManager::class.java).getMemoryInfo(this) }.totalMem
             }.getOrDefault(0)
             val type = runCatching {
-                // Keep the deployed heartbeat allowlist compatible with older clients.
                 when (DeviceHardware.read(context).type) {
                     DeviceType.TV -> "Android TV"
-                    DeviceType.Phone, DeviceType.Tablet -> "Other"
+                    DeviceType.Phone -> "Phone"
+                    DeviceType.Tablet -> "Tablet"
                     DeviceType.Unknown -> "Unknown"
                 }
             }.getOrDefault("Unknown")
@@ -72,21 +104,30 @@ internal data class DeviceSnapshot(
     }
 }
 
-internal data class UsageReport(val date: LocalDate, val features: Int) {
-    fun json(): JSONObject = JSONObject().put("date", date.toString()).put("features", JSONObject().apply {
-        TelemetryFeature.entries.forEach { put(it.field, features and it.bit != 0) }
-    })
+internal data class UsageReport(val date: LocalDate, val features: Int, val counts: Map<TelemetryCounter, Int> = emptyMap()) {
+    fun json(extended: Boolean): JSONObject = JSONObject().put("date", date.toString()).put("features", JSONObject().apply {
+        (if (extended) TelemetryFeature.entries else TelemetryFeature.legacy).forEach { put(it.field, features and it.bit != 0) }
+    }).apply {
+        if (extended) put("counts", JSONObject().apply {
+            TelemetryCounter.entries.forEach { put(it.field, counts[it] ?: 0) }
+        })
+    }
 }
 
 internal data class TelemetryPayload(
     val installationID: String?, val device: DeviceSnapshot, val language: String, val theme: String,
-    val usage: UsageReport?
+    val usage: UsageReport?, val dimensions: TelemetryDimensions? = null,
 ) {
-    fun json(): JSONObject = JSONObject().put("schemaVersion", 1).put("installationID", installationID ?: JSONObject.NULL)
+    fun json(): JSONObject = JSONObject().put("schemaVersion", if (dimensions == null) 1 else 2)
+        .put("installationID", installationID ?: JSONObject.NULL)
         .put("appVersion", BuildConfig.VERSION_NAME).put("appVersionCode", BuildConfig.VERSION_CODE)
         .put("androidApiLevel", device.api).put("manufacturer", device.manufacturer).put("deviceModel", device.model)
-        .put("cpuArchitecture", device.architecture).put("ramBucket", device.ramBucket).put("deviceType", device.deviceType)
+        .put("cpuArchitecture", device.architecture).put("ramBucket", device.ramBucket)
+        .put("deviceType", if (device.deviceType in setOf("Phone", "Tablet")) "Other" else device.deviceType)
         .put("interfaceLanguage", if (language == "ru") "ru" else "en")
         .put("theme", if (theme == "light") "light" else "dark")
-        .apply { usage?.let { put("usage", it.json()) } }
+        .apply {
+            dimensions?.let { put("dimensions", it.json()) }
+            usage?.let { put("usage", it.json(dimensions != null)) }
+        }
 }

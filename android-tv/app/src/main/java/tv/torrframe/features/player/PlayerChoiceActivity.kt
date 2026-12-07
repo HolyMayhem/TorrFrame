@@ -99,7 +99,7 @@ class PlayerChoiceActivity : TorrFrameActivity() {
                     LocalServerService.start(this@PlayerChoiceActivity)
                 }
                 startActivity(graph.externalPlayers.intent(player, requireNotNull(intent.getStringExtra("stream")), intent.getStringExtra("title").orEmpty()))
-                graph.telemetry.record(TelemetryFeature.ExternalPlayer)
+                graph.telemetry.record(setOf(TelemetryFeature.ExternalPlayer), setOf(tv.torrframe.core.telemetry.TelemetryCounter.PlaybackStarts))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 releaseLease(); waiting = false; externalBackgrounded = false

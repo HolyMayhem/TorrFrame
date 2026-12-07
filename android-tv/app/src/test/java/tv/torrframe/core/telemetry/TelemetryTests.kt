@@ -26,26 +26,33 @@ class TelemetryTests {
     }
     private val device = DeviceSnapshot(36, "Google", "Android TV Emulator", "arm64-v8a", "2to3", "Android TV")
     private fun TestScope.controller(storage: Storage, time: Time, send: TelemetryTransport? = null) =
-        TelemetryController(backgroundScope, storage, send, { device }, { "ru" to "dark" }, { time.now }, 10,
+        TelemetryController(backgroundScope, storage, send, { device }, { TelemetryAppearance("ru", "dark", "blue", 100) }, { time.now }, 10,
             StandardTestDispatcher(testScheduler))
     private fun TestScope.tick() { advanceTimeBy(11); runCurrent() }
 
-    @Test fun defaultEnabledPersistsIdentityAndBackgroundUseOrPreviewCannotSend() = runTest {
+    @Test fun explicitConsentPersistsIdentityAndBackgroundUseOrPreviewCannotSend() = runTest {
         val store = Storage()
         val clock = Time()
         var calls = 0
         val client = controller(store, clock) { calls++; TelemetryReceipt(clock.now.day) }
         client.initialize()
+        assertEquals(TelemetryConsent.Unasked, client.consent.value)
+        assertNull(store.current.id)
+        client.foreground(true)
+        tick()
+        assertEquals(0, calls)
+        client.foreground(false)
+        assertTrue(client.choose(true))
         assertEquals(TelemetryConsent.Enabled, client.consent.value)
         val first = requireNotNull(store.current.id)
         assertEquals(4, UUID.fromString(first).version())
         client.record(TelemetryFeature.BuiltinPlayer)
-        assertEquals(first, JSONObject(client.preview()).getString("installationID"))
+        assertTrue(JSONObject(client.preview()).isNull("installationID"))
         tick()
         assertEquals(0, calls)
         val restarted = controller(store, clock) { calls++; TelemetryReceipt(clock.now.day) }
         restarted.initialize()
-        assertEquals(first, JSONObject(restarted.preview()).getString("installationID"))
+        assertEquals(first, store.current.id)
         tick()
         assertEquals(0, calls)
         repeat(12) { restarted.foreground(true) }
@@ -112,7 +119,8 @@ class TelemetryTests {
         client.foreground(true)
         tick()
         val completed = LocalDate.parse("2026-11-24")
-        assertEquals(UsageReport(completed, TelemetryFeature.Tmdb.bit or TelemetryFeature.Favorites.bit), reports.last())
+        assertEquals(UsageReport(completed, TelemetryFeature.Tmdb.bit or TelemetryFeature.Favorites.bit,
+            mapOf(TelemetryCounter.Sessions to 1)), reports.last())
         assertFalse(completed in store.current.days)
         assertEquals(clock.now.day, store.current.successDay)
     }
@@ -151,6 +159,40 @@ class TelemetryTests {
         assertEquals(TelemetryConsent.Disabled, restarted.consent.value)
         assertNull(store.current.id)
         assertTrue(JSONObject(restarted.preview()).isNull("installationID"))
+    }
+
+    @Test fun legacyEnabledStateIsPurgedUnlessConsentHasAProvenOrigin() = runTest {
+        val id = UUID.randomUUID().toString()
+        val legacy = Storage(TelemetryState(TelemetryConsent.Enabled, true, id))
+        val client = controller(legacy, Time())
+        client.initialize()
+        assertEquals(TelemetryConsent.Unasked, client.consent.value)
+        assertNull(legacy.current.id)
+        assertTrue(client.choose(true))
+        val consented = legacy.current
+        assertTrue(consented.explicitlyEnabled)
+        assertNotEquals(id, consented.id)
+        controller(legacy, Time()).initialize()
+        assertEquals(consented, legacy.current)
+    }
+
+    @Test fun configurationChangesDoNotCreateExtraSessionsAndCountersStayBounded() = runTest {
+        val store = Storage()
+        val clock = Time()
+        val client = controller(store, clock)
+        client.initialize()
+        client.choose(true)
+        repeat(4) {
+            client.foreground(true)
+            runCurrent()
+            client.foreground(false)
+        }
+        client.foreground(true)
+        repeat(270) { client.record(emptySet(), setOf(TelemetryCounter.Searches)) }
+        runCurrent()
+        val counts = store.current.counts.getValue(clock.now.day)
+        assertEquals(1, counts.getValue(TelemetryCounter.Sessions))
+        assertEquals(255, counts.getValue(TelemetryCounter.Searches))
     }
 
     @Test fun endpointIsExplicitAndDebugCanOnlyUseLiteralLoopback() {
@@ -193,7 +235,7 @@ class TelemetryTests {
                 assertEquals(setOf("schemaVersion","installationID","appVersion","appVersionCode","androidApiLevel",
                     "manufacturer","deviceModel","cpuArchitecture","ramBucket","deviceType","interfaceLanguage","theme","usage"),
                     json.keys().asSequence().toSet())
-                assertEquals(TelemetryFeature.entries.map { it.field }.toSet(),
+                assertEquals(TelemetryFeature.legacy.map { it.field }.toSet(),
                     json.getJSONObject("usage").getJSONObject("features").keys().asSequence().toSet())
             }
         }

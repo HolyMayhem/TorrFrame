@@ -74,12 +74,13 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
                 override fun onPlayerError(error: PlaybackException) {
+                    graph.telemetry.record(setOf(TelemetryFeature.ExoPlayer), setOf(tv.torrframe.core.telemetry.TelemetryCounter.PlaybackErrors))
                     if (error.errorCode in compatibilityErrors) scope.launch {
                         if (session?.player === this@apply) switchToCompatibility(softwareOnly = error.errorCode in decoderErrors)
                     }
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying) graph.telemetry.record(TelemetryFeature.BuiltinPlayer) else checkpoint()
+                    if (isPlaying) recordPlaybackStart(this@apply, TelemetryFeature.ExoPlayer) else checkpoint()
                 }
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                     if (playWhenReady && !graph.playback.hasVisibleHost) pause()
@@ -141,6 +142,16 @@ class PlaybackService : MediaSessionService() {
         } == true
     }
 
+    private var lastStartedMedia: String? = null
+    private fun recordPlaybackStart(player: Player, engine: TelemetryFeature) {
+        val item = player.currentMediaItem ?: return
+        val identity = item.localConfiguration?.uri?.toString() ?: item.mediaId
+        val firstStart = identity != lastStartedMedia
+        lastStartedMedia = identity
+        graph.telemetry.record(setOf(TelemetryFeature.BuiltinPlayer, engine), if (firstStart)
+            setOf(tv.torrframe.core.telemetry.TelemetryCounter.PlaybackStarts) else emptySet())
+    }
+
     private fun switchToCompatibility(softwareOnly: Boolean = false): Boolean {
         val current = session ?: return false
         val previous = current.player
@@ -162,6 +173,14 @@ class PlaybackService : MediaSessionService() {
         current.player = compatible
         graph.playback.attach(compatible, ::checkpoint)
         recovery.bind(compatible)
+        compatible.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) recordPlaybackStart(compatible, TelemetryFeature.LibVlc)
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                graph.telemetry.record(setOf(TelemetryFeature.LibVlc), setOf(tv.torrframe.core.telemetry.TelemetryCounter.PlaybackErrors))
+            }
+        })
         compatible.addListener(advanceListener)
         previous.release()
         compatible.playWhenReady = play

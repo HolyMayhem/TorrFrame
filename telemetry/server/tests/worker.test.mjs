@@ -34,6 +34,8 @@ before(async () => {
   const migration = await readFile("migrations/0001_telemetry.sql","utf8");
   for (const statement of migration.split(/(?=^(?:CREATE|INSERT INTO totals) )/m).filter(s => s.trim()))
     await db.prepare(statement).run();
+  const extended = await readFile("migrations/0002_usage_dimensions.sql", "utf8");
+  for (const statement of extended.split(";").filter(value => value.trim())) await db.prepare(statement).run();
 });
 beforeEach(async () => {
   await db.batch(["DELETE FROM activity","DELETE FROM feature_reports","DELETE FROM daily","DELETE FROM installations",
@@ -135,6 +137,29 @@ test("UTC dates, distinct DAU/WAU/MAU and selected version snapshots are correct
   assert.equal(old.totals.dau,1);
   assert.equal((await admin("/admin/api/stats?from=2026-02-30&to=2026-11-25")).status,400);
   assert.equal((await admin("/admin/api/stats?from=2025-11-01&to=2026-11-25")).status,400);
+});
+test("schema negotiation keeps v1 working and aggregates v2 without replaying counters", async () => {
+  const installationID = randomUUID();
+  const auth = await post(fixture({ installationID }), now - 7 * DAY);
+  assert.equal(auth.headers.get("X-Telemetry-Schema"), "2");
+  const source = fixture({ installationID, schemaVersion: 2, appVersion: "1.9.6", appVersionCode: 23,
+    dimensions: { form: "tablet", accent: "blue", scale: "large", matrix: "MatriX.146.1" },
+    usage: { date: dayOf(now - DAY), features: { ...features, unifiedSearch: true, prowlarr: true, jacred: false,
+      torrServerSearch: false, torznab: false, exoPlayer: true, libVlc: false, appUpdates: true },
+      counts: { sessions: 1, searches: 4, searchResults: 3, playbackStarts: 1, playbackErrors: 0,
+        updatesSucceeded: 1, updatesFailed: 0 } },
+  });
+  assert.equal((await post(source)).status, 204);
+  assert.equal((await post(source, now + 2000)).status, 204);
+  assert.equal((await post({ ...source, dimensions: { ...source.dimensions, url: "private" } })).status, 400);
+  const stats = await (await admin("/admin/api/stats?days=7")).json();
+  assert.equal(stats.operations.searches, 4);
+  assert.equal(stats.operations.observedInstallationDays, 1);
+  assert.equal(stats.totals.returning, 1);
+  assert.equal(stats.frequency.activeDays, 1);
+  assert.deepEqual(stats.features.find(row => row.id === "prowlarr"), { id:"prowlarr",count:1,sample:1,percent:100 });
+  assert.equal(await count("installations"), 1);
+  assert.ok(!JSON.stringify(stats).includes(installationID));
 });
 test("daily cap is atomic and a previously accepted replay remains successful at capacity", async () => {
   const entry = fixture();

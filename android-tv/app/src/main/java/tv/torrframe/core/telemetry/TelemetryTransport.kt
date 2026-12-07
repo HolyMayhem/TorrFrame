@@ -28,7 +28,7 @@ internal fun telemetryEndpoint(value: String, debug: Boolean): HttpUrl? {
         !it.host.endsWith(".local") && !it.host.endsWith(".localhost") }
 }
 
-internal data class TelemetryReceipt(val day: LocalDate?, val usage: LocalDate? = null, val retryMillis: Long = 0)
+internal data class TelemetryReceipt(val day: LocalDate?, val usage: LocalDate? = null, val retryMillis: Long = 0, val extended: Boolean = false, val tryLegacy: Boolean = false)
 
 internal fun interface TelemetryTransport {
     suspend fun send(payload: TelemetryPayload): TelemetryReceipt
@@ -41,6 +41,11 @@ internal class HttpTelemetryTransport(private val endpoint: HttpUrl) : Telemetry
         .connectTimeout(4, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build() }
 
     override suspend fun send(payload: TelemetryPayload): TelemetryReceipt {
+        val receipt = sendOnce(payload)
+        return if (receipt.tryLegacy && payload.dimensions != null) sendOnce(payload.copy(dimensions = null)) else receipt
+    }
+
+    private suspend fun sendOnce(payload: TelemetryPayload): TelemetryReceipt {
         val bytes = payload.json().toString().toByteArray(Charsets.UTF_8)
         if (payload.installationID == null || bytes.size > 2048) return TelemetryReceipt(null)
         val request = Request.Builder().url(endpoint).post(bytes.toRequestBody("application/json".toMediaType())).build()
@@ -52,9 +57,10 @@ internal class HttpTelemetryTransport(private val endpoint: HttpUrl) : Telemetry
                 override fun onResponse(call: Call, response: Response) {
                     val receipt = response.use {
                         fun date(header: String) = runCatching { LocalDate.parse(it.header(header)) }.getOrNull()
-                        if (it.code == 204) TelemetryReceipt(date("X-Telemetry-Day"), date("X-Telemetry-Usage"))
+                        if (it.code == 204) TelemetryReceipt(date("X-Telemetry-Day"), date("X-Telemetry-Usage"),
+                            extended = it.header("X-Telemetry-Schema") == "2")
                         else TelemetryReceipt(null, retryMillis = if (it.code in listOf(429,503))
-                            (it.header("Retry-After")?.toLongOrNull() ?: 0).coerceIn(0,86_400) * 1000 else 0)
+                            (it.header("Retry-After")?.toLongOrNull() ?: 0).coerceIn(0,86_400) * 1000 else 0, tryLegacy = it.code == 400)
                     }
                     continuation.resume(receipt)
                 }
