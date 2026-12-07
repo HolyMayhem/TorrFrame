@@ -26,7 +26,7 @@ export function AdditionalSettings({
   actions,
   providers,
 }: {
-  category: "appearance" | "playback" | "search" | "performance";
+  category: "appearance" | "playback" | "searchGeneral" | "searchBuiltin" | "performance";
   draft: Settings;
   edit: (key: string, value: unknown) => void;
   actions: Actions;
@@ -319,8 +319,7 @@ export function AdditionalSettings({
           </>;
         })()}
       </Panel>}
-      {category === "search" && <Panel title={t("Источники и фильтры", "Sources and filters")}>
-        <RussianReleasePriority checked={s.preferRussian ?? true} onChange={(value) => search("preferRussian", value)} />
+      {category === "searchBuiltin" && <Panel title={t("Источники", "Sources")}>
         <div className="button-row">
           <Button onClick={() => search("sources", null)}>
             {t("Все источники", "All sources")}
@@ -349,6 +348,22 @@ export function AdditionalSettings({
             </label>
           ))}
         </div>
+          <label className="field">
+            {t("Ожидание источника, сек", "Source timeout, seconds")}
+            <input
+              type="number"
+              min={5}
+              max={60}
+              value={s.timeout / 1000}
+              onChange={(e) => search("timeout", Number(e.target.value) * 1000)}
+            />
+          </label>
+        <Button onClick={() => edit("torrentSearch", { ...s, sources: null, timeout: 18000 })}>
+          {t("Сбросить настройки источников", "Restore source defaults")}
+        </Button>
+      </Panel>}
+      {category === "searchGeneral" && <Panel title={t("Фильтры и порядок раздач", "Filters and result order")}>
+        <RussianReleasePriority checked={s.preferRussian ?? true} onChange={(value) => search("preferRussian", value)} />
         {multi(t("Разрешение", "Resolution"), "resolutions", [
           "480p",
           "720p",
@@ -415,16 +430,6 @@ export function AdditionalSettings({
               onChange={(e) => search("minSeeds", Number(e.target.value))}
             />
           </label>
-          <label className="field">
-            {t("Ожидание источника, сек", "Source timeout, seconds")}
-            <input
-              type="number"
-              min={5}
-              max={60}
-              value={s.timeout / 1000}
-              onChange={(e) => search("timeout", Number(e.target.value) * 1000)}
-            />
-          </label>
           {select(
             t("Название для поиска", "Search title"),
             s.titleMode,
@@ -453,14 +458,14 @@ export function AdditionalSettings({
         <Button
           onClick={() =>
             edit("torrentSearch", {
-              sources: null,
+              sources: s.sources,
               resolutions: [],
               formats: [],
               minBytes: 0,
               maxBytes: 0,
               minSeeds: 0,
               hideZero: false,
-              timeout: 18000,
+              timeout: s.timeout,
               titleMode: "Both",
               preferRussian: true,
               preferredTitleLanguages: [],
@@ -468,8 +473,8 @@ export function AdditionalSettings({
           }
         >
           {t(
-            "Сбросить настройки TorrentSearch",
-            "Reset TorrentSearch settings",
+            "Сбросить общие настройки поиска",
+            "Restore general search defaults",
           )}
         </Button>
       </Panel>}

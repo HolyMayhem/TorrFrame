@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_search">Jackett</string>
+    <string name="settings_search">Search</string>
     <string name="settings_torrserver">TorrServer</string>
     <string name="dialog_done">Done</string>
     <string name="dialog_cancel">Cancel</string>
@@ -487,4 +487,16 @@
     <string name="update_install_warning">Installing the update may interrupt playback.</string>
     <string name="update_fallback_returned">The Android installer closed. Open TorrFrame after the update completes.</string>
     <string name="settings_local_network_access">Allow local network access</string>
+    <string name="settings_app">App</string>
+    <string name="settings_search_general">General search settings</string>
+    <string name="settings_search_builtin">Built-in TorrentSearch</string>
+    <string name="settings_jackett_name">Jackett</string>
+    <string name="settings_prowlarr_name">Prowlarr</string>
+    <string name="settings_jacred_name">JacRed</string>
+    <string name="settings_torrserver_search_name">TorrServer Search</string>
+    <string name="settings_torznab_name">TorrServer Torznab</string>
+    <string name="search_source_on">Enabled</string>
+    <string name="search_source_off">Disabled</string>
+    <string name="search_source_configured">Configured</string>
+    <string name="search_source_not_configured">Not configured</string>
 </resources>

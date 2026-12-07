@@ -36,6 +36,7 @@ export interface LibraryItem {
   files: VideoFile[];
 }
 export interface ExternalSearchSource {
+  configured?: boolean;
   enabled?: boolean;
   url?: string;
   key?: string;

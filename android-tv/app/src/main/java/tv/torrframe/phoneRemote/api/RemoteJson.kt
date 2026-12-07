@@ -18,7 +18,10 @@ object RemoteJson {
     fun settings(value: Settings, revision: Long) = JSONObject().put("revision", revision)
         .put("jackettEnabled", value.jackettEnabled).put("jackettUrl", value.jackettUrl).put("jackettKeyConfigured", value.jackettKey.isNotBlank())
         .put("externalSearch", JSONObject().apply {
-            ExternalSearchSource.entries.forEach { source -> put(source.id, value.searchSource(source).publicJson()) }
+            ExternalSearchSource.entries.forEach { source ->
+                val config = value.searchSource(source)
+                put(source.id, config.publicJson().put("configured", config.configuredFor(source, value.torrServerUrl)))
+            }
         })
         .put("metadataOrder", JSONArray(value.metadataOrder)).put("aniListEnabled", value.aniListEnabled)
         .put("language", value.language).put("resume", value.resume).put("audioLanguage", value.audioLanguage)

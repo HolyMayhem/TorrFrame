@@ -48,14 +48,22 @@ import tv.torrframe.core.server.ServerState
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.*
 import tv.torrframe.BuildConfig
+import tv.torrframe.core.storage.ExternalSearchSource
 import tv.torrframe.core.storage.MetadataPriority
+import tv.torrframe.core.storage.searchSource
 import tv.torrframe.core.storage.UiAccent
 
-enum class SettingsCategory(val title: Int) {
+enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null, val source: ExternalSearchSource? = null) {
     PhoneRemote(R.string.phone_title), TorrServer(R.string.settings_torrserver), Search(R.string.settings_search),
-    TorrentSearch(R.string.settings_torrent_search), Catalog(R.string.catalog_network_title),
-    Metadata(R.string.settings_metadata), Playback(R.string.settings_playback), Updates(R.string.settings_updates),
-    Appearance(R.string.settings_appearance), Performance(R.string.settings_performance), About(R.string.settings_about), Developer(R.string.settings_developer)
+    Catalog(R.string.catalog_network_title), Metadata(R.string.settings_metadata), Playback(R.string.settings_playback),
+    Updates(R.string.settings_updates), App(R.string.settings_app), About(R.string.settings_about), Developer(R.string.settings_developer),
+    SearchGeneral(R.string.settings_search_general, Search), TorrentSearch(R.string.settings_search_builtin, Search),
+    Jackett(R.string.settings_jackett_name, Search, ExternalSearchSource.Jackett),
+    Prowlarr(R.string.settings_prowlarr_name, Search, ExternalSearchSource.Prowlarr),
+    JacRed(R.string.settings_jacred_name, Search, ExternalSearchSource.JacRed),
+    TorrServerSearch(R.string.settings_torrserver_search_name, Search, ExternalSearchSource.TorrServer),
+    Torznab(R.string.settings_torznab_name, Search, ExternalSearchSource.Torznab),
+    Appearance(R.string.settings_appearance, App), Performance(R.string.settings_performance, App)
 }
 
 @Composable fun SettingsScreen(state: SettingsUi, server: ServerState, vm: SettingsViewModel,
@@ -65,9 +73,10 @@ enum class SettingsCategory(val title: Int) {
     phoneRemote: @Composable () -> Unit = {}, localNetworkPermission: (() -> Unit)? = null,
     updates: @Composable () -> Unit) {
     val policy by vm.performance.collectAsState()
+    val sourceStatuses by vm.sourceConnection.collectAsState()
     val developerEnabled by vm.developer.accessible.collectAsState()
     val credentialRecovery by vm.credentialRecovery.collectAsState()
-    val categories = remember(developerEnabled) { SettingsCategory.entries.filter { it != SettingsCategory.Developer || developerEnabled } }
+    val categories = remember(developerEnabled) { SettingsCategory.entries.filter { it.parent == null && (it != SettingsCategory.Developer || developerEnabled) } }
     var category by rememberSaveable { mutableStateOf(initialCategory) }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
     var engineOpen by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +96,7 @@ enum class SettingsCategory(val title: Int) {
     fun close() { visible.targetState = false }
     fun back() {
         if (engineOpen) { engineOpen = false; restoreEngineFocus = true }
-        else if (category != null) { returnCategory = category; category = null }
+        else if (category != null) { returnCategory = category; category = category?.parent }
         else close()
     }
     LaunchedEffect(visible.currentState, visible.isIdle) {
@@ -146,11 +155,14 @@ enum class SettingsCategory(val title: Int) {
                                     }
                                 } else key(category) {
                                     val s = state.draft
-                                    LazyColumn(Modifier.weight(1f).testTag("settings:detail:${category!!.name}"),
+                                    val page = category!!
+                                    val children = SettingsCategory.entries.filter { it.parent == page }
+                                    val pageState = rememberLazyListState()
+                                    LazyColumn(Modifier.weight(1f).testTag("settings:detail:${page.name}"), state = pageState,
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
                                         if (localNetworkPermission != null && category in setOf(
-                                                SettingsCategory.PhoneRemote, SettingsCategory.TorrServer, SettingsCategory.Search)) {
+                                                SettingsCategory.PhoneRemote, SettingsCategory.TorrServer)) {
                                             item("permission:local-network") {
                                                 TvAction(stringResource(R.string.settings_local_network_access),
                                                     action = localNetworkPermission)
@@ -164,23 +176,41 @@ enum class SettingsCategory(val title: Int) {
                                                     TorrServerConnectionPanel(torrState, connection, server, torrVm, engineFocus) { engineOpen = true }
                                                 }
                                             }
-                                            SettingsCategory.Search -> {
-                                                item { SettingsGroup(stringResource(category!!.title)) {
-                                                    if ("jackettKey" in credentialRecovery) Message(stringResource(R.string.settings_jackett_key_recover))
-                                                    TvToggle(stringResource(R.string.settings_use_jackett), s.jackettEnabled, Modifier.testTag("jackett:enabled")) { enabled -> vm.edit { it.copy(jackettEnabled = enabled) } }
-                                                    EditField(stringResource(R.string.settings_jackett_url), s.jackettUrl, keyboardType = KeyboardType.Uri, russian = true) { value -> vm.edit { it.copy(jackettUrl = value) } }
-                                                    EditField(stringResource(R.string.settings_jackett_key), s.jackettKey, secret = true, russian = true) { value -> vm.edit { it.copy(jackettKey = value) } }
-                                                    Text(stringResource(state.connection), color = Muted)
-                                                    TvAction(stringResource(R.string.settings_test_connection), enabled = s.jackettEnabled, action = vm::test)
-                                                } }
-                                                item("external-search") { ExternalSearchSettings(s, vm) }
-                                                item("jackett:prefer-russian") {
-                                                    RussianReleasePriority(s.torrentSearch.preferRussian) { enabled ->
-                                                        vm.torrentSearch { it.copy(preferRussian = enabled) }
+                                            SettingsCategory.Search, SettingsCategory.App -> {
+                                                if (page == SettingsCategory.Search) item("search-settings") {
+                                                    Text(stringResource(R.string.search_sources_title), color = Muted)
+                                                }
+                                                children.forEach { child ->
+                                                    item(child.name) {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            TvAction(stringResource(child.title), modifier = Modifier.fillMaxWidth()
+                                                                .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}")) {
+                                                                returnCategory = null
+                                                                category = child
+                                                            }
+                                                            child.source?.let { source ->
+                                                                val config = s.searchSource(source)
+                                                                val configured = config.configuredFor(source, s.torrServerUrl)
+                                                                val status = listOfNotNull(
+                                                                    stringResource(if (config.enabled) R.string.search_source_on else R.string.search_source_off),
+                                                                    stringResource(if (configured) R.string.search_source_configured else R.string.search_source_not_configured),
+                                                                    sourceStatuses[source]?.let { stringResource(it) },
+                                                                )
+                                                                Text(status.joinToString(" · "), color = Muted, modifier = Modifier.padding(horizontal = 12.dp))
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
-                                            SettingsCategory.TorrentSearch -> torrentSearchSettingsItems(s.torrentSearch, vm.torrentProviders, vm::torrentSearch)
+                                            SettingsCategory.SearchGeneral -> torrentSearchSettingsItems(s.torrentSearch, vm::torrentSearch)
+                                            SettingsCategory.TorrentSearch -> builtInSearchSettingsItems(s.torrentSearch, vm.torrentProviders, vm::torrentSearch)
+                                            SettingsCategory.Jackett, SettingsCategory.Prowlarr, SettingsCategory.JacRed,
+                                            SettingsCategory.TorrServerSearch, SettingsCategory.Torznab -> item {
+                                                if (page == SettingsCategory.Jackett && "jackettKey" in credentialRecovery)
+                                                    Message(stringResource(R.string.settings_jackett_key_recover))
+                                                val source = checkNotNull(page.source)
+                                                ExternalSearchSettings(s, vm, source, sourceStatuses[source])
+                                            }
                                             SettingsCategory.Catalog -> {
                                                 if ("cubToken" in credentialRecovery) item {
                                                     Message(stringResource(R.string.settings_cub_token_recover))
@@ -264,6 +294,14 @@ enum class SettingsCategory(val title: Int) {
                                             null -> Unit
                                         }
                                     }
+                                    LaunchedEffect(returnCategory, page) {
+                                        val target = returnCategory?.takeIf { it.parent == page } ?: return@LaunchedEffect
+                                        val lazyIndex = children.indexOf(target) + if (page == SettingsCategory.Search) 2 else 1
+                                        pageState.scrollToItem(lazyIndex)
+                                        withFrameNanos { }
+                                        categoryFocus.getValue(target).requestFocus()
+                                        returnCategory = null
+                                    }
                                 }
                             }
                         }
@@ -288,7 +326,7 @@ enum class SettingsCategory(val title: Int) {
                             withFrameNanos { }
                             categoryFocus.getValue(target).requestFocus()
                             returnCategory = null
-                        } else backFocus.requestFocus()
+                        } else if (returnCategory?.parent != category) backFocus.requestFocus()
                         kotlinx.coroutines.delay(260)
                         if (!panelHasFocus) {
                             if (layout.television) inputMode.requestInputMode(InputMode.Keyboard)

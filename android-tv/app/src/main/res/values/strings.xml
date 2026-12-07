@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name" translatable="false">TorrFrame</string>
     <string name="settings_title">Настройки</string>
-    <string name="settings_search">Jackett</string>
+    <string name="settings_search">Поиск</string>
     <string name="settings_torrserver">TorrServer</string>
     <string name="dialog_done">Готово</string>
     <string name="dialog_cancel">Отмена</string>
@@ -495,4 +495,16 @@
     <string name="update_install_warning">При установке обновления текущее воспроизведение может прерваться.</string>
     <string name="update_fallback_returned">Установщик Android закрыт. После успешного обновления откройте TorrFrame.</string>
     <string name="settings_local_network_access">Разрешить доступ к локальной сети</string>
+    <string name="settings_app">Приложение</string>
+    <string name="settings_search_general">Общие настройки поиска</string>
+    <string name="settings_search_builtin">Встроенный TorrentSearch</string>
+    <string name="settings_jackett_name">Jackett</string>
+    <string name="settings_prowlarr_name">Prowlarr</string>
+    <string name="settings_jacred_name">JacRed</string>
+    <string name="settings_torrserver_search_name">TorrServer Search</string>
+    <string name="settings_torznab_name">TorrServer Torznab</string>
+    <string name="search_source_on">Включён</string>
+    <string name="search_source_off">Выключен</string>
+    <string name="search_source_configured">Настроен</string>
+    <string name="search_source_not_configured">Не настроен</string>
 </resources>

@@ -6,13 +6,18 @@ import org.json.JSONObject
 
 enum class ExternalSearchSource(val id: String, val title: String, val selectedServer: Boolean = false) {
     Jackett("jackett", "Jackett"), Prowlarr("prowlarr", "Prowlarr"), JacRed("jacred", "JacRed"),
-    TorrServer("torrserver", "TorrServer Search", true), Torznab("torznab", "TorrServer Torznab", true)
+    TorrServer("torrserver", "TorrServer Search", true), Torznab("torznab", "TorrServer Torznab", true);
+
+    fun hasRequiredKey(key: String) = key.isNotBlank() || (this != Jackett && this != Prowlarr)
 }
 
 data class SearchSourceSettings(val enabled: Boolean = false, val url: String = "", val key: String = "",
     val backupUrl: String = "", val backupKey: String = "", val timeoutMs: Long = 18_000) {
     fun publicJson() = JSONObject().put("enabled", enabled).put("url", url).put("backupUrl", backupUrl)
         .put("timeoutMs", timeoutMs).put("keyConfigured", key.isNotBlank()).put("backupKeyConfigured", backupKey.isNotBlank())
+
+    fun configuredFor(source: ExternalSearchSource, selectedServerUrl: String): Boolean =
+        endpoint(if (source.selectedServer) selectedServerUrl else url) != null && source.hasRequiredKey(key)
 
     fun validated(): SearchSourceSettings {
         require(timeoutMs in 5_000..60_000 && key.length <= 4096 && backupKey.length <= 4096)

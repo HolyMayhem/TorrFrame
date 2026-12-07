@@ -1,5 +1,5 @@
-import { ExternalSearchSettings } from "../components/ExternalSearchSettings";
-import { AdditionalSettings, RussianReleasePriority } from "../components/AdditionalSettings";
+import { ExternalSearchSettings, externalSearchNames, searchSourceStatusLabel } from "../components/ExternalSearchSettings";
+import { AdditionalSettings } from "../components/AdditionalSettings";
 import { CatalogNetworkSettings } from "../components/CatalogNetworkSettings";
 import { t, webLanguage, setWebLanguage } from "../i18n";
 import { useEffect, useState, type ReactNode } from "react";
@@ -7,25 +7,40 @@ import { request } from "../api";
 import { useAction, type Actions } from "../actions";
 import type { Engine, Settings, Snapshot } from "../types";
 import { Button, Icon, Panel, CollapsiblePanel, Sheet, Toggle } from "../components/Ui";
-type Category = "phone" | "server" | "jackett" | "search" | "catalog" | "metadata" |
-  "playback" | "updates" | "appearance" | "performance" | "about";
+type Category = "phone" | "server" | "search" | "catalog" | "metadata" |
+  "playback" | "updates" | "app" | "about";
+
+const appSections = ["appearance", "performance"] as const;
+const searchSections = ["searchGeneral", "searchBuiltin", ...Object.keys(externalSearchNames)];
+function sectionTitle(id: string) {
+  switch (id) {
+    case "appearance": return t("Оформление", "Appearance");
+    case "performance": return t("Производительность", "Performance");
+    case "searchGeneral": return t("Общие настройки поиска", "General search settings");
+    case "searchBuiltin": return t("Встроенный TorrentSearch", "Built-in TorrentSearch");
+    default: return externalSearchNames[id];
+  }
+}
 
 export function SettingsPage({ state, actions }: { state: Snapshot; actions: Actions }) {
-  const [category, setCategory] = useState<Category>("appearance");
+  const [category, setCategory] = useState<Category>("app");
   const categories: [Category, string][] = [
     ["phone", "Phone Remote"],
     ["server", "TorrServer"],
-    ["jackett", "Jackett"],
-    ["search", "TorrentSearch"],
+    ["search", t("Поиск", "Search")],
     ["catalog", t("Каталог", "Catalog")],
     ["metadata", t("Метаданные", "Metadata")],
     ["playback", t("Воспроизведение", "Playback")],
     ["updates", t("Обновления", "Updates")],
-    ["appearance", t("Оформление", "Appearance")],
-    ["performance", t("Производительность", "Performance")],
+    ["app", t("Приложение", "App")],
     ["about", t("О приложении", "About")],
   ];
-  const title = categories.find(([id]) => id === category)?.[1];
+  const [section, setSection] = useState<string | null>(null);
+  function openCategory(value: Category) {
+    setSection(null);
+    setCategory(value);
+  }
+  const title = (section && sectionTitle(section)) || categories.find(([id]) => id === category)?.[1];
   return (
     <>
       <div className="page-heading settings-heading">
@@ -35,21 +50,21 @@ export function SettingsPage({ state, actions }: { state: Snapshot; actions: Act
       <div className="settings-layout">
         <label className="field settings-select">
           {t("Категория", "Category")}
-          <select value={category} onChange={(event) => setCategory(event.target.value as Category)}>
+          <select value={category} onChange={(event) => openCategory(event.target.value as Category)}>
             {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
         <nav className="settings-categories" aria-label={t("Категории настроек", "Settings categories")}>
           {categories.map(([id, name]) => (
             <button key={id} type="button" aria-current={id === category ? "true" : undefined}
-              onClick={() => setCategory(id)}>
+              onClick={() => openCategory(id)}>
               <span>{name}</span><Icon name="chevron" size={16} />
             </button>
           ))}
         </nav>
         <section className="settings-content" aria-labelledby="settings-category-title">
           <h2 id="settings-category-title">{title}</h2>
-          <AppSettings state={state} actions={actions} category={category}>
+          <AppSettings state={state} actions={actions} category={category} section={section} setSection={setSection}>
             <div hidden={category !== "server"}>
               <ServerSettings state={state} actions={actions} />
             </div>
@@ -60,18 +75,27 @@ export function SettingsPage({ state, actions }: { state: Snapshot; actions: Act
     </>
   );
 }
-function AppSettings({ state, actions, category, children }: {
+function AppSettings({ state, actions, category, section, setSection, children }: {
   state: Snapshot;
   actions: Actions;
   category: Category;
+  section: string | null;
+  setSection: (value: string | null) => void;
   children: ReactNode;
 }) {
-  const [original, setOriginal] = useState<Settings | null>(null),
-    [edits, setEdits] = useState<Record<string, unknown>>({}),
-    [key, setKey] = useState<string | null>(null);
+  const [original, setOriginal] = useState<Settings | null>(null);
+  const [edits, setEdits] = useState<Record<string, unknown>>({});
+  const [sourceStatuses, setSourceStatuses] = useState<Record<string, string>>({});
+  const sourceEdit = (field: string, value: unknown) => {
+    if (section) setSourceStatuses(previous => ({ ...previous, [section]: "" }));
+    edit(field, value);
+  };
   const { run, busy, disabled } = useAction(actions);
   const base = original ?? state.settings;
-  const draft = { ...base, ...edits } as Settings;
+  const externalEdits = edits.externalSearch as Partial<Settings["externalSearch"]> | undefined;
+  const externalSearch = Object.fromEntries(Object.entries(base.externalSearch ?? {}).map(([id, source]) =>
+    [id, { ...source, ...externalEdits?.[id] }]));
+  const draft = { ...base, ...edits, externalSearch } as Settings;
   const changed = original !== null;
   const conflict = changed && base.revision !== state.settings.revision;
   const markDraft = actions.remote.setDraftDirty;
@@ -83,17 +107,12 @@ function AppSettings({ state, actions, category, children }: {
     setOriginal((previous) => previous ?? state.settings);
     setEdits((previous) => ({ ...previous, [name]: value }));
   }
-  function editKey(value: string) {
-    setOriginal((previous) => previous ?? state.settings);
-    setKey(value);
-  }
   function discard() {
     setEdits({});
-    setKey(null);
     setOriginal(null);
   }
   const save = async () => {
-    const changes: Record<string, unknown> = { ...edits, ...(key !== null ? { jackettKey: key.trim() } : {}) };
+    const changes = { ...edits };
     if (edits.catalogNetwork) {
       const { cubTokenConfigured: _, imageMirrors, ...network } = draft.catalogNetwork;
       changes.catalogNetwork = { ...network, imageMirrors: imageMirrors.filter(Boolean) };
@@ -160,59 +179,29 @@ function AppSettings({ state, actions, category, children }: {
           </Button>
         </Panel>
         </>}
-        {category === "jackett" && <>
-        <Panel title={t("Подключение", "Connection")}>
-          <Toggle label={t("Использовать Jackett", "Use Jackett")} checked={draft.jackettEnabled}
-            disabled={disabled} onChange={value => edit("jackettEnabled", value)} />
-          <label className="field">
-            {t("Адрес Jackett")}{" "}
-            <input
-              type="url"
-              placeholder="http://192.168.1.10:9117"
-              value={draft.jackettUrl}
-              onChange={(e) => edit("jackettUrl", e.target.value)}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </label>
-          <label className="field">
-            {t("API-ключ")}{" "}
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder={
-                key === null && base.jackettKeyConfigured
-                  ? t("Ключ сохранён", "Key saved")
-                  : t("Введите API-ключ")
-              }
-              value={key ?? ""}
-              onChange={(e) => editKey(e.target.value)}
-            />
-          </label>
-          <div className="button-row">
-          {base.jackettKeyConfigured && key !== "" && (
-            <Button onClick={() => editKey("")}>{t("Удалить API-ключ", "Remove API key")}</Button>
-          )}
-          <Button
-            disabled={disabled || changed || !draft.jackettEnabled}
-            onClick={() =>
-              void run("settings.testJackett").then((result) => {
-                if (result)
-                  actions.notify(t("Подключение к Jackett установлено."));
-              })
-            }
-          >
-            {t("Проверить сохранённое подключение")}{" "}
-          </Button>
-          </div>
-        </Panel>
-        <ExternalSearchSettings draft={draft} base={base} actions={actions} changed={changed} disabled={disabled} edit={edit} />
-        <Panel title={t("Порядок раздач", "Result order")}>
-          <RussianReleasePriority checked={draft.torrentSearch.preferRussian ?? true}
-            onChange={(value) => edit("torrentSearch", { ...draft.torrentSearch, preferRussian: value })} />
-        </Panel>
-        </>}
+        {(category === "app" || category === "search") && !section &&
+          <div className="settings-categories settings-subsections">
+            {(category === "app" ? appSections : searchSections).map(id => {
+              const source = state.settings.externalSearch?.[id];
+              const status = source && [
+                source.enabled ? t("Включён", "Enabled") : t("Выключен", "Disabled"),
+                source.configured ? t("Настроен", "Configured") : t("Не настроен", "Not configured"),
+                searchSourceStatusLabel(sourceStatuses[id]),
+              ].filter(Boolean).join(" · ");
+              return <button type="button" key={id} onClick={() => setSection(id)}>
+                <span>{sectionTitle(id)}{status && <small className="muted">{status}</small>}</span>
+                <Icon name="chevron" size={16} />
+              </button>;
+            })}
+          </div>}
+        {section && <div className="button-row">
+          <Button onClick={() => setSection(null)}>{category === "search" ?
+            t("К настройкам поиска", "Back to search settings") : t("К настройкам приложения", "Back to app settings")}</Button>
+        </div>}
+        {category === "search" && section && section in externalSearchNames &&
+          <ExternalSearchSettings draft={draft} base={base} actions={actions} changed={changed} disabled={disabled}
+            edit={sourceEdit} selected={section} status={sourceStatuses[section]}
+            setStatus={status => setSourceStatuses(previous => ({ ...previous, [section]: status }))} />}
         {category === "metadata" && <Panel title={t("Источники метаданных")}>
           <p className="muted">
             {t(
@@ -310,9 +299,11 @@ function AppSettings({ state, actions, category, children }: {
           </div>
         </Panel>}
         {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />}
-        {(category === "appearance" || category === "playback" || category === "search" || category === "performance") && (
+        {(category === "playback" || section === "appearance" || section === "performance" ||
+          section === "searchGeneral" || section === "searchBuiltin") && (
           <AdditionalSettings
-            category={category}
+            category={section === "appearance" || section === "performance" || section === "searchGeneral" ||
+              section === "searchBuiltin" ? section : "playback"}
             draft={draft}
             edit={edit}
             actions={actions}

@@ -27,13 +27,8 @@ import java.util.Locale
     }
 }
 
-internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, providers:List<Pair<String,String>>,
+internal fun LazyListScope.builtInSearchSettingsItems(s:TorrentSearchOptions, providers:List<Pair<String,String>>,
     change:((TorrentSearchOptions)->TorrentSearchOptions)->Unit) {
-    item("ts:hint") { TvText(text("Saved automatically. Applied when starting or repeating a search.",
-        "Сохраняется автоматически. Применяется при запуске или повторе поиска."),color=Muted) }
-    item("ts:prefer-russian") {
-        RussianReleasePriority(s.preferRussian) { enabled -> change { it.copy(preferRussian = enabled) } }
-    }
     item("ts:sources") {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             TvText(text("Sources","Источники"),style=MaterialTheme.typography.titleLarge)
@@ -52,6 +47,24 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
             }
         }
     } }
+    item("ts:timeout") {
+        Counter(text("Source timeout","Ожидание источника"),"${s.sourceTimeoutMs/1000} "+text("s","с"),"timeout",s.sourceTimeoutMs>5_000,s.sourceTimeoutMs<60_000,
+            minus={change { it.copy(sourceTimeoutMs=it.sourceTimeoutMs-1_000) }},plus={change { it.copy(sourceTimeoutMs=it.sourceTimeoutMs+1_000) }})
+    }
+    item("ts:source-reset") {
+        TvAction(text("Restore source defaults", "Сбросить настройки источников")) {
+            change { it.copy(enabledProviders = null, sourceTimeoutMs = TorrentSearchOptions().sourceTimeoutMs) }
+        }
+    }
+}
+
+internal fun LazyListScope.torrentSearchSettingsItems(s: TorrentSearchOptions,
+    change: ((TorrentSearchOptions) -> TorrentSearchOptions) -> Unit) {
+    item("ts:hint") { TvText(text("Saved automatically. Applied when starting or repeating a search.",
+        "Сохраняется автоматически. Применяется при запуске или повторе поиска."),color=Muted) }
+    item("ts:prefer-russian") {
+        RussianReleasePriority(s.preferRussian) { enabled -> change { it.copy(preferRussian = enabled) } }
+    }
     item("ts:policy") {
         TvText(text("These resolution, format, size and seed limits apply to every search. To include excluded results, change the settings and run the search again.",
             "Ограничения по разрешению, формату, размеру и сидам действуют во всех поисках. Чтобы включить исключённые раздачи, измените настройки и повторите поиск."), color = Muted)
@@ -96,10 +109,6 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
                 "При одинаковом приоритете раздачи с неизвестным числом сидов идут в конце. Минимум больше 0 скрывает такие раздачи. При фильтре размера или качества раздачи без этих данных исключаются."),color=Muted)
         }
     }
-    item("ts:timeout") {
-        Counter(text("Source timeout","Ожидание источника"),"${s.sourceTimeoutMs/1000} "+text("s","с"),"timeout",s.sourceTimeoutMs>5_000,s.sourceTimeoutMs<60_000,
-            minus={change { it.copy(sourceTimeoutMs=it.sourceTimeoutMs-1_000) }},plus={change { it.copy(sourceTimeoutMs=it.sourceTimeoutMs+1_000) }})
-    }
     item("ts:title") {
         SettingsGroup(text("Search title","Название для поиска")) {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -127,7 +136,7 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
             }
         }
     }
-    item("ts:reset") { TvAction(text("Restore TorrentSearch defaults","Сбросить настройки TorrentSearch"),modifier=Modifier.testTag("ts:reset")) { change { TorrentSearchOptions() } } }
+    item("ts:reset") { TvAction(text("Restore general search defaults","Сбросить общие настройки поиска"),modifier=Modifier.testTag("ts:reset")) { change { TorrentSearchOptions(enabledProviders = it.enabledProviders, sourceTimeoutMs = it.sourceTimeoutMs) } } }
 }
 
 @Composable private fun MultiChoices(values:List<String>,selected:Set<String>,tag:String,change:(Set<String>)->Unit) {
