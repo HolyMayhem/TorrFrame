@@ -14,6 +14,10 @@ import tv.torrframe.core.device.ProvideDeviceProfile
 import tv.torrframe.core.device.applyTelevisionOrientation
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -175,6 +179,29 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val lib by library.state.collectAsStateWithLifecycle()
     val set by settings.state.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
+    val setup by graph.setup.state.collectAsStateWithLifecycle()
+    val playing by graph.playback.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        graph.updates.permissionResult()
+    }
+    val fallbackInstaller = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        graph.updates.fallbackReturned()
+    }
+    LaunchedEffect(startupCovered) { if (!startupCovered) graph.updates.start() }
+    LaunchedEffect(update.launch, update.busy, startupCovered) {
+        if (update.launch != null && !update.busy && !startupCovered) lifecycle.withResumed {
+            graph.updates.takeLaunch()?.let { request ->
+                runCatching {
+                    when {
+                        request.permission -> permission.launch(request.intent)
+                        request.fallback -> fallbackInstaller.launch(request.intent)
+                        else -> context.startActivity(request.intent)
+                    }
+                }.onFailure { graph.updates.installerFailed() }
+            }
+        }
+    }
     val saved by graph.settings.state.collectAsStateWithLifecycle()
     val server by graph.server.state.collectAsStateWithLifecycle()
     val connection by graph.connection.state.collectAsStateWithLifecycle()
@@ -368,6 +395,18 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }
     }
+    var confirmInstall by rememberSaveable { mutableStateOf(false) }
+    if (!startupCovered && setup.step == null && !playing.active && !settingsOpen && !clearingLibrary &&
+        !phoneDevices && !phoneQr && !confirmInstall && detail == null && section == "Library" &&
+        torrentState.target == null && !update.busy && !update.installing && update.launch == null) {
+        update.offer?.let { asset ->
+            UpdateNotes(asset, onClose = graph.updates::dismissOffer, onUpdate = {
+                graph.updates.dismissOffer()
+                openSettings(SettingsCategory.Updates)
+                if (update.downloaded == null) graph.updates.download() else confirmInstall = true
+            })
+        }
+    }
     var exiting by remember { mutableStateOf(false) }
     if (settingsOpen && !startupCovered) SettingsScreen(set, server, settings, torrSet, connection, torrSettings,
         initialCategory = settingsCategory,
@@ -388,9 +427,14 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
             }
         },
         phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) }) {
-        UpdatesPanel(update, updates) {
-            updates.installer()?.let { intent -> runCatching { context.startActivity(intent) }.onFailure { updates.installerFailed() } }
-        }
+        UpdatesPanel(update, updates) { confirmInstall = true }
+    }
+    if (confirmInstall && !startupCovered) Confirm(
+        stringResource(R.string.settings_install_update), stringResource(R.string.update_install_warning),
+        dismiss = { confirmInstall = false }, confirmLabel = stringResource(R.string.update_now),
+    ) {
+        confirmInstall = false
+        graph.updates.install()
     }
     LaunchedEffect(restoreSettingsFocus) {
         if (restoreSettingsFocus) { withFrameNanos { }; settingsFocus.requestFocus(); restoreSettingsFocus = false }

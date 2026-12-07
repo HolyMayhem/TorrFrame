@@ -25,6 +25,9 @@
         android:icon="@mipmap/app_icon" android:roundIcon="@mipmap/app_icon" android:banner="@drawable/tv_banner"
         android:theme="@style/Theme.TorrFrame" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"
         android:extractNativeLibs="true" android:usesCleartextTraffic="true">
+        <receiver android:name=".features.updates.UpdateInstallReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <service android:name=".phoneRemote.server.PhoneRemoteService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled local authenticated phone remote HTTP and WebSocket server for TorrFrame" />

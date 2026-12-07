@@ -270,12 +270,23 @@ class RemoteCommands(private val graph: AppGraph) {
             }
             "updates.server" -> update(graph.updates.server())
             "updates.check" -> update(graph.updates.check())
-            "updates.download" -> update(graph.updates.download())
+            "updates.download" -> {
+                check(graph.updates.download() != null)
+                RemoteJson.updates(graph)
+            }
+            "updates.cancel" -> {
+                check(graph.updates.cancelDownload())
+                RemoteJson.updates(graph)
+            }
+            "updates.preferences" -> {
+                graph.updates.setPreferences(args.getBoolean("autoCheck"), args.getBoolean("autoDownload"))
+                RemoteJson.updates(graph)
+            }
             "updates.install" -> withContext(Dispatchers.Main.immediate) {
                 confirmed(args)
                 if (!graph.server.foreground) throw ApplicationActionFailure(R.string.phone_open_tv)
-                val intent = requireNotNull(graph.updates.installer())
-                graph.app.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); JSONObject().put("requiresTvConfirmation", true)
+                check(graph.updates.state.value.downloaded != null && graph.updates.install() != null)
+                JSONObject().put("requiresTvConfirmation", true)
             }
             else -> error("Unsupported command")
         }
@@ -336,5 +347,5 @@ class RemoteCommands(private val graph: AppGraph) {
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.testSearchSource", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",
-        "playback.command", "updates.server", "updates.check", "updates.download", "updates.install") }
+        "playback.command", "updates.server", "updates.check", "updates.download", "updates.install", "updates.cancel", "updates.preferences") }
 }

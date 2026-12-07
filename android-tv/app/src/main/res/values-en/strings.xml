@@ -178,7 +178,7 @@
     <string name="update_wrong_app">This APK belongs to another app.</string>
     <string name="update_wrong_signature">This APK is signed with a different certificate.</string>
     <string name="update_old_apk">This APK is already installed or older than the installed version.</string>
-    <string name="update_allow_install">Allow installation from TorrFrame in Android system settings, then return and install the update.</string>
+    <string name="update_allow_install">Allow installs from TorrFrame in Android settings, then return to the app.</string>
     <string name="update_installer_missing">The system APK installer is unavailable on this device.</string>
     <string name="settings_load_failed">Could not read saved settings. Check storage access and restart the app. Saved data has not been deleted.</string>
     <string name="phone_title">Phone Remote</string>
@@ -462,4 +462,28 @@
     <string name="catalog_poster_english">English</string>
     <string name="catalog_poster_original">Original language</string>
     <string name="catalog_poster_unspecified">Prefer untagged</string>
+    <string name="update_cancelled">Download cancelled.</string>
+    <string name="update_no_space">There is not enough free space to download the update.</string>
+    <string name="update_invalid_release">The release metadata is invalid.</string>
+    <string name="update_github_failed">Could not retrieve the GitHub release (code %1$d). Try again later.</string>
+    <string name="update_incompatible">The APK is incompatible with this Android version or processor.</string>
+    <string name="update_installing">Installation handed off to Android.</string>
+    <string name="update_confirm_on_device">Confirm installation on the device running TorrFrame.</string>
+    <string name="update_install_cancelled">Installation cancelled.</string>
+    <string name="update_install_failed">Android could not install the update.</string>
+    <string name="update_installed">The update was installed.</string>
+    <string name="update_auto_check">Automatically check for updates</string>
+    <string name="update_auto_download">Automatically download updates</string>
+    <string name="update_last_check">Last checked: %1$s</string>
+    <string name="update_installed_version">Installed: %1$s</string>
+    <string name="update_embedded_server">Built-in TorrServer: %1$s</string>
+    <string name="update_release_summary">%1$s · %2$s · %3$s</string>
+    <string name="update_changelog">Release notes</string>
+    <string name="update_later">Later</string>
+    <string name="update_now">Update</string>
+    <string name="update_close_notes">Close</string>
+    <string name="update_cancel_download">Cancel download</string>
+    <string name="update_download_progress">%1$s · %2$s / %3$s · %4$s/s</string>
+    <string name="update_install_warning">Installing the update may interrupt playback.</string>
+    <string name="update_fallback_returned">The Android installer closed. Open TorrFrame after the update completes.</string>
 </resources>

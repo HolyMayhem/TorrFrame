@@ -35,3 +35,14 @@ test('updates progress for the matching torrent and file without refetching the 
   assert.equal(result.state.library[0].position, 96);
   assert.equal(item.files[0].position, 0);
 });
+
+test('shares update progress across snapshots and waits for explicit installation state', () => {
+  const update = { availableVersion: '1.9.5', progress: { bytes: 42, total: 100 }, installing: false };
+  const received = applyEvent(state, {v: 1, epoch: 'a', sequence: 11, type: 'updates.updated', data: update});
+  assert.equal(received.state.updates.progress.bytes, 42);
+  const stale = applyEvent(received.state, {v: 1, epoch: 'a', sequence: 10, type: 'updates.updated', data: {}});
+  assert.equal(stale.state.updates, update);
+  const reconnect = applyEvent(received.state, {v: 1, epoch: 'b', sequence: 11, type: 'sync.ready'});
+  assert.equal(reconnect.refresh, true);
+  assert.equal(reconnect.state.updates.installing, false);
+});

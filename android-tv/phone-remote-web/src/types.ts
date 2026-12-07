@@ -131,6 +131,16 @@ export interface Updates {
   message: string;
   serverVersion: string;
   availableVersion: string;
+  releaseTitle: string;
+  releaseDate: string;
+  releaseNotes: string;
+  assetSize: number;
+  lastCheck: number;
+  autoCheck: boolean;
+  autoDownload: boolean;
+  installing: boolean;
+  failed: boolean;
+  progress: { bytes: number; total: number; bytesPerSecond: number } | null;
   downloaded: boolean;
 }
 export interface Operation {
@@ -211,7 +221,9 @@ export type Command =
   | "updates.server"
   | "updates.check"
   | "updates.download"
-  | "updates.install";
+  | "updates.install"
+  | "updates.cancel"
+  | "updates.preferences";
 export interface TorrentResult {
   quality?: string;
   release?: {

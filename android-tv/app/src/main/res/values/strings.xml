@@ -178,7 +178,7 @@
     <string name="update_wrong_app">APK принадлежит другому приложению.</string>
     <string name="update_wrong_signature">APK подписан другим сертификатом.</string>
     <string name="update_old_apk">Этот APK уже установлен или старее установленной версии.</string>
-    <string name="update_allow_install">Разрешите установку из TorrFrame в системных настройках Android, затем вернитесь и выберите установку обновления.</string>
+    <string name="update_allow_install">Разрешите установку из TorrFrame в настройках Android и вернитесь в приложение.</string>
     <string name="update_installer_missing">Системный установщик APK недоступен на этом устройстве.</string>
     <string name="settings_load_failed">Не удалось прочитать сохранённые настройки. Проверьте доступ к хранилищу и перезапустите приложение. Сохранённые данные не удалены.</string>
     <string name="phone_title">Phone Remote</string>
@@ -470,4 +470,28 @@
     <string name="catalog_poster_english">Английский</string>
     <string name="catalog_poster_original">Оригинальный язык</string>
     <string name="catalog_poster_unspecified">Без языковой метки</string>
+    <string name="update_cancelled">Загрузка отменена.</string>
+    <string name="update_no_space">Недостаточно свободного места для загрузки обновления.</string>
+    <string name="update_invalid_release">Некорректные данные релиза.</string>
+    <string name="update_github_failed">Не удалось получить релиз GitHub (код %1$d). Повторите попытку позже.</string>
+    <string name="update_incompatible">APK несовместим с версией Android или процессором устройства.</string>
+    <string name="update_installing">Установка передана Android.</string>
+    <string name="update_confirm_on_device">Подтвердите установку на устройстве с TorrFrame.</string>
+    <string name="update_install_cancelled">Установка отменена.</string>
+    <string name="update_install_failed">Android не смог установить обновление.</string>
+    <string name="update_installed">Обновление успешно установлено.</string>
+    <string name="update_auto_check">Автоматически проверять обновления</string>
+    <string name="update_auto_download">Автоматически скачивать обновления</string>
+    <string name="update_last_check">Последняя проверка: %1$s</string>
+    <string name="update_installed_version">Установлено: %1$s</string>
+    <string name="update_embedded_server">Встроенный TorrServer: %1$s</string>
+    <string name="update_release_summary">%1$s · %2$s · %3$s</string>
+    <string name="update_changelog">Список изменений</string>
+    <string name="update_later">Позже</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_close_notes">Закрыть</string>
+    <string name="update_cancel_download">Отменить загрузку</string>
+    <string name="update_download_progress">%1$s · %2$s / %3$s · %4$s/с</string>
+    <string name="update_install_warning">При установке обновления текущее воспроизведение может прерваться.</string>
+    <string name="update_fallback_returned">Установщик Android закрыт. После успешного обновления откройте TorrFrame.</string>
 </resources>

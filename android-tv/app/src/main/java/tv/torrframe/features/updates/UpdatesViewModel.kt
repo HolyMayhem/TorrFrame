@@ -9,6 +9,6 @@ class UpdatesViewModel(app: Application, private val graph: AppGraph) : ViewMode
     fun server() = graph.updates.server()
     fun check() = graph.updates.check()
     fun download() = graph.updates.download()
-    fun installer() = graph.updates.installer()
-    fun installerFailed() = graph.updates.installerFailed()
+    fun cancel() = graph.updates.cancelDownload()
+    fun preferences(autoCheck: Boolean, autoDownload: Boolean) = graph.updates.setPreferences(autoCheck, autoDownload)
 }

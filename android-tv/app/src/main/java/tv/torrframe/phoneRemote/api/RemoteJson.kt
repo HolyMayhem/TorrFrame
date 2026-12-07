@@ -65,6 +65,12 @@ object RemoteJson {
         val value = graph.updates.state.value
         return JSONObject().put("busy", value.busy).put("message", value.message).put("serverVersion", value.serverVersion)
             .put("availableVersion", value.asset?.version ?: "").put("downloaded", value.downloaded != null)
+            .put("releaseTitle", value.asset?.title.orEmpty()).put("releaseDate", value.asset?.publishedAt.orEmpty())
+            .put("releaseNotes", value.asset?.notes.orEmpty()).put("assetSize", value.asset?.size ?: 0)
+            .put("autoCheck", value.autoCheck).put("autoDownload", value.autoDownload).put("lastCheck", value.lastCheck)
+            .put("installing", value.installing || value.launch != null).put("failed", value.failed)
+            .put("progress", value.progress?.let { JSONObject().put("bytes", it.bytes).put("total", it.total)
+                .put("bytesPerSecond", it.bytesPerSecond) } ?: JSONObject.NULL)
     }
     fun device() = JSONObject().put("name", Build.MODEL ?: "Android TV").put("appVersion", BuildConfig.VERSION_NAME)
         .put("buildDate", BuildConfig.BUILD_DATE)

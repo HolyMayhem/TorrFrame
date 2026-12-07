@@ -321,32 +321,56 @@ function AppSettings({ state, actions, category, children }: {
         )}
         {category === "updates" && <>
         <Panel title={t("Обновления приложения")}>
-          <p className="muted"><a href="https://github.com/HolyMayhem/TorrFrame/releases" target="_blank" rel="noreferrer">HolyMayhem/TorrFrame</a></p>
+          <p>TorrFrame {state.device.appVersion}</p>
+          {state.updates.lastCheck > 0 && <p className="muted">
+            {t("Последняя проверка", "Last checked")} {new Date(state.updates.lastCheck).toLocaleString()}
+          </p>}
+          <label><input type="checkbox" checked={state.updates.autoCheck} onChange={(e) =>
+            void run("updates.preferences", { autoCheck: e.target.checked, autoDownload: state.updates.autoDownload })} />
+            {t("Автоматически проверять обновления", "Automatically check for updates")}
+          </label>
+          <label><input type="checkbox" checked={state.updates.autoDownload} onChange={(e) =>
+            void run("updates.preferences", { autoCheck: state.updates.autoCheck, autoDownload: e.target.checked })} />
+            {t("Автоматически скачивать обновления", "Automatically download updates")}
+          </label>
+          {state.updates.availableVersion && <p>
+            {state.updates.releaseTitle || state.updates.availableVersion}
+            {state.updates.releaseDate && " · " + state.updates.releaseDate.slice(0, 10)}
+            {state.updates.assetSize > 0 && " · " + updateSize(state.updates.assetSize)}
+          </p>}
+          {state.updates.releaseNotes && <details>
+            <summary>{t("Список изменений", "Release notes")}</summary>
+            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{state.updates.releaseNotes}</p>
+          </details>}
           <p className="muted">{t("Установка требует подтверждения на TV.", "Installation requires confirmation on the TV.")}</p>
           <div className="button-row">
             <Button
-              disabled={disabled || state.updates.busy || changed}
+              disabled={disabled || state.updates.installing || state.updates.busy || changed}
               onClick={() => void run("updates.check")}
             >
               {t("Проверить обновления")}{" "}
             </Button>
-            {state.updates.availableVersion && (
+            {state.updates.availableVersion && !state.updates.downloaded && (
               <Button
-                disabled={disabled || state.updates.busy}
+                disabled={disabled || state.updates.installing || state.updates.busy}
                 onClick={() => void run("updates.download")}
               >
                 {t("Скачать")} {state.updates.availableVersion}
               </Button>
             )}
+            {state.updates.progress && <Button disabled={disabled} onClick={() => void run("updates.cancel")}>
+              {t("Отменить загрузку", "Cancel download")}
+            </Button>}
             {state.updates.downloaded && (
               <Button
-                disabled={disabled}
+                disabled={disabled || state.updates.installing || state.updates.busy}
                 onClick={() =>
                   void actions
                     .confirm(
                       t("Открыть установщик на TV?"),
                       t(
-                        "Завершите подтверждение обновления непосредственно на телевизоре.",
+                        "Подтвердите обновление на устройстве с TorrFrame. Воспроизведение может прерваться.",
+                        "Confirm the update on the device running TorrFrame. Playback may be interrupted.",
                       ),
                     )
                     .then((ok) => {
@@ -359,19 +383,22 @@ function AppSettings({ state, actions, category, children }: {
             )}
           </div>
           <p className="muted">
-            {state.updates.busy
-              ? t("Выполняется проверка или загрузка…")
-              : state.updates.message}
+            {state.updates.progress
+              ? updateProgress(state.updates.progress, t("с", "s"))
+              : state.updates.busy
+                ? t("Выполняется проверка или загрузка…", "Checking for or downloading the update…")
+                : state.updates.message}
           </p>
         </Panel>
         <Panel title={t("Обновление TorrServer")}>
+          <p>{t("Встроенный TorrServer", "Built-in TorrServer")} MatriX.146.1</p>
           <p className="muted">
             {t(
               "Встроенный бинарник обновляется вместе с APK. Обновление внешнего сервера выполняет его владелец.",
             )}{" "}
           </p>
           <Button
-            disabled={disabled || state.updates.busy}
+            disabled={disabled || state.updates.installing || state.updates.busy}
             onClick={() => void run("updates.server")}
           >
             {t("Проверить последнюю версию")}{" "}
@@ -855,4 +882,14 @@ function ServerSettings({
       )}
     </>
   );
+}
+
+function updateSize(bytes: number) {
+  return `${(bytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 2 })} MiB`;
+}
+
+function updateProgress({ bytes, total, bytesPerSecond }: { bytes: number; total: number; bytesPerSecond: number }, second: string) {
+  const size = updateSize(bytes);
+  const progress = total > 0 ? `${Math.floor(bytes * 100 / total)}% · ${size} / ${updateSize(total)}` : size;
+  return `${progress} · ${updateSize(bytesPerSecond)}/${second}`;
 }
