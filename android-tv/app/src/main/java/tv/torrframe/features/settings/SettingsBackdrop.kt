@@ -1,57 +1,170 @@
 package tv.torrframe.features.settings
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BlendMode as AndroidBlendMode
+import android.graphics.LinearGradient
 import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+import tv.torrframe.ui.theme.Background
+import tv.torrframe.ui.theme.LocalAnimationsEnabled
 
 @Composable
 internal fun Modifier.settingsBackdrop(panelStart: Float, reveal: Float, blurDp: Float): Modifier {
-    if (Build.VERSION.SDK_INT < 33 || reveal <= 0f || blurDp <= 0f) return this
-    return progressiveSettingsBlur(panelStart, reveal, blurDp)
+    if (reveal <= 0f || blurDp <= 0f) return this
+    val edge = 1f - (1f - panelStart.coerceIn(0f, 1f)) * reveal
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) nativeSettingsBlur(edge, reveal, blurDp)
+    else cachedSettingsBlur(edge, reveal, blurDp)
 }
 
-@RequiresApi(33)
-@Composable
-private fun Modifier.progressiveSettingsBlur(panelStart: Float, reveal: Float, blurDp: Float): Modifier {
-    val shader = remember { RuntimeShader(SettingsBlur) }
-    return graphicsLayer {
-        shader.setFloatUniform("viewport", size.width, size.height)
-        shader.setFloatUniform("panelStart", panelStart.coerceIn(0f, 1f))
-        shader.setFloatUniform("radius", blurDp * density * reveal)
-        renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "background").asComposeRenderEffect()
+// Blend a lightly blurred band into a stronger one before the drawer edge.
+private data class BlurBand(val start: Float, val end: Float)
+
+private fun softBand(edge: Float) = BlurBand(edge - .26f, edge - .08f)
+private fun strongBand(edge: Float) = BlurBand(edge - .15f, edge + .025f)
+private val fadePositions = floatArrayOf(0f, .25f, .50f, .75f, 1f)
+private val fadeOpacity = floatArrayOf(0f, .15625f, .50f, .84375f, 1f)
+private const val SoftRadius = .32f
+
+@RequiresApi(31)
+private fun Modifier.nativeSettingsBlur(edge: Float, reveal: Float, blurDp: Float) = graphicsLayer {
+    val radius = (blurDp * density * reveal).coerceAtLeast(.1f)
+    val width = size.width
+    if (width > 0) {
+        val original = RenderEffect.createOffsetEffect(0f, 0f)
+        val soft = maskedNativeBlur(radius * SoftRadius, softBand(edge), width)
+        val strong = maskedNativeBlur(radius, strongBand(edge), width)
+        val softened = RenderEffect.createBlendModeEffect(original, soft, AndroidBlendMode.SRC_OVER)
+        renderEffect = RenderEffect.createBlendModeEffect(softened, strong, AndroidBlendMode.SRC_OVER).asComposeRenderEffect()
     }
 }
 
-private const val SettingsBlur = """
-uniform shader background;
-uniform float2 viewport;
-uniform float panelStart;
-uniform float radius;
-
-half4 sampleAt(float2 point) {
-    return background.eval(clamp(point, float2(0.5), viewport - float2(0.5)));
+@RequiresApi(31)
+private fun maskedNativeBlur(radius: Float, band: BlurBand, width: Float): RenderEffect {
+    val mask = LinearGradient(
+        band.start * width, 0f, band.end * width, 0f,
+        IntArray(fadeOpacity.size) { (fadeOpacity[it] * 255).roundToInt() shl 24 }, fadePositions, Shader.TileMode.CLAMP,
+    )
+    val gaussian = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+    return RenderEffect.createBlendModeEffect(gaussian, RenderEffect.createShaderEffect(mask), AndroidBlendMode.DST_IN)
 }
 
-half4 main(float2 point) {
-    float x = point.x / max(viewport.x, 1.0);
-    float strength = smoothstep(panelStart - 0.26, panelStart + 0.05, x);
-    half4 center = sampleAt(point);
-    if (strength < 0.01) return center;
-    float r = radius * strength;
-    float2 horizontal = float2(r, 0.0);
-    float2 vertical = float2(0.0, r);
-    half4 axisSamples = sampleAt(point + horizontal) + sampleAt(point - horizontal)
-                + sampleAt(point + vertical) + sampleAt(point - vertical);
-    float2 diagonal = float2(r * 0.70, r * 0.70);
-    float2 other = float2(diagonal.x, -diagonal.y);
-    half4 corners = sampleAt(point + diagonal) + sampleAt(point - diagonal)
-                  + sampleAt(point + other) + sampleAt(point - other);
-    return center * 0.24 + axisSamples * 0.12 + corners * 0.07;
+@Composable
+private fun Modifier.cachedSettingsBlur(edge: Float, reveal: Float, blurDp: Float): Modifier {
+    val context = LocalContext.current.applicationContext
+    val bg = Background
+    val radiusPx = with(LocalDensity.current) { blurDp * density }
+    val contentLayer = rememberGraphicsLayer()
+    val captureLayer = rememberGraphicsLayer()
+    val layerPaint = remember { Paint() }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    val captureReady = remember(viewport, bg, radiusPx) { CompletableDeferred<Unit>() }
+    val scale = if (viewport == IntSize.Zero) 0f else (384f / maxOf(viewport.width, viewport.height)).coerceAtMost(1f)
+    var blurred by remember(captureReady) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+    val readyAlpha by animateFloatAsState(if (blurred == null) 0f else 1f,
+        tween(if (LocalAnimationsEnabled.current) 100 else 0), label = "legacyBlurReady")
+
+    LaunchedEffect(captureReady) {
+        if (scale <= 0f) return@LaunchedEffect
+        captureReady.await()
+        try {
+            val bitmap = captureLayer.toImageBitmap().asAndroidBitmap()
+            blurred = withContext(Dispatchers.Default) { gaussianSnapshots(context, bitmap, radiusPx * scale) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("SettingsBackdrop", "Older Android backdrop capture failed", failure)
+        }
+    }
+
+    return onSizeChanged { viewport = it }.drawWithContent {
+        if (scale > 0f && !captureReady.isCompleted && size.width == viewport.width.toFloat() &&
+            size.height == viewport.height.toFloat()) {
+            contentLayer.record { this@drawWithContent.drawContent() }
+            drawLayer(contentLayer)
+            val sample = IntSize((viewport.width * scale).roundToInt().coerceAtLeast(1),
+                (viewport.height * scale).roundToInt().coerceAtLeast(1))
+            captureLayer.record(size = sample) {
+                scale(sample.width.toFloat() / viewport.width, sample.height.toFloat() / viewport.height, Offset.Zero) {
+                    drawLayer(contentLayer)
+                }
+            }
+            captureReady.complete(Unit)
+        } else drawContent()
+
+        blurred?.let { (soft, strong) ->
+            val opacity = reveal * readyAlpha
+            drawBlurBand(soft, softBand(edge), opacity, layerPaint)
+            drawBlurBand(strong, strongBand(edge), opacity, layerPaint)
+        }
+    }
 }
-"""
+
+private fun DrawScope.drawBlurBand(image: ImageBitmap, band: BlurBand, alpha: Float, paint: Paint) {
+    val start = band.start * size.width
+    val end = band.end * size.width
+    val left = start.coerceAtLeast(0f)
+    if (left >= size.width) return
+    val colors = Array(fadePositions.size) { fadePositions[it] to Color.Black.copy(alpha = fadeOpacity[it] * alpha) }
+    val mask = Brush.horizontalGradient(*colors, startX = start, endX = end)
+    val canvas = drawContext.canvas
+    canvas.saveLayer(Rect(left, 0f, size.width, size.height), paint)
+    try {
+        drawImage(image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+        drawRect(mask, topLeft = Offset(left, 0f), size = size.copy(width = size.width - left), blendMode = BlendMode.DstIn)
+    } finally {
+        canvas.restore()
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun gaussianSnapshots(context: Context, captured: Bitmap, radius: Float): Pair<ImageBitmap, ImageBitmap> {
+    val bitmap = if (captured.config == Bitmap.Config.ARGB_8888) captured else
+        requireNotNull(captured.copy(Bitmap.Config.ARGB_8888, false))
+    // The intrinsic is only used on Android 11 and older, where RenderEffect is unavailable.
+    val rs = android.renderscript.RenderScript.create(context)
+    val resources = ArrayList<android.renderscript.BaseObj>(3)
+    try {
+        val input = android.renderscript.Allocation.createFromBitmap(rs, bitmap).also(resources::add)
+        val output = android.renderscript.Allocation.createTyped(rs, input.type).also(resources::add)
+        val gaussian = android.renderscript.ScriptIntrinsicBlur.create(rs, android.renderscript.Element.U8_4(rs))
+            .also(resources::add)
+        gaussian.setInput(input)
+        fun blur(amount: Float): ImageBitmap {
+            gaussian.setRadius(amount.coerceIn(.1f, 25f))
+            gaussian.forEach(output)
+            return Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                .also(output::copyTo).asImageBitmap()
+        }
+        return blur(radius * SoftRadius) to blur(radius)
+    } finally {
+        try {
+            resources.asReversed().forEach { it.destroy() }
+        } finally {
+            rs.destroy()
+        }
+    }
+}
