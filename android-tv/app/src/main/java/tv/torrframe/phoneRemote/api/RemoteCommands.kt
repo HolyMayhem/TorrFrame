@@ -1,6 +1,5 @@
 package tv.torrframe.phoneRemote.api
 
-import tv.torrframe.core.telemetry.TelemetryFeature
 import tv.torrframe.core.localization.withUiLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +22,7 @@ import tv.torrframe.features.library.episodeSeries
 import tv.torrframe.features.library.episodeSeriesRef
 import tv.torrframe.core.server.*
 import tv.torrframe.features.metadata.MetadataMatch
-import tv.torrframe.features.search.asTorrentResult
+import tv.torrserve.torrentsearch.provider.SearchFailure
 import tv.torrframe.phoneRemote.security.RemoteSession
 import tv.torrframe.ui.components.licenseDocuments
 import java.util.UUID
@@ -62,7 +61,7 @@ class RemoteCommands(private val graph: AppGraph) {
                 val id = value(args, "viewId", 36)
                 val page = get(searches, session, id)
                 val (filters, sort) = releaseFilters(args)
-                searchView(session, id, page, filters, sort)
+                searchView(session, id, page, filters, sort, args.optInt("offset"), args.optInt("version", -1))
             }
             "search" -> {
                 val query = value(args, "query"); require(query.isNotBlank())
@@ -78,18 +77,24 @@ class RemoteCommands(private val graph: AppGraph) {
                 }
                 val source = args.optString("source", "builtin")
                 if (source == "jackett" && filter == "All") {
-                    val response = graph.jackett.search(graph.settings.state.value, query, filter)
+                    val provider = graph.externalSources.first { it.source == ExternalSearchSource.Jackett }
                     val page = SearchPage(false, catalogMetadata, existing.mapNotNull { (hash, row) ->
                         row.metadata?.let { hash to it }
                     }.toMap())
                     val observed = graph.playback.observedReleases.singleVideoTorrents(existing.values.toList())
-                    val rows = response.results.map { it.asTorrentResult().copy(fileMetadata = observed[it.hash]) }
-                    val policy = graph.settings.state.value.torrentSearch
-                    val visible = rows.filter(policy::accepts)
-                    page.snapshot = SearchSnapshot(visible, listOf(SourceState("jackett", "Jackett",
-                        if (response.partial) SourcePhase.Partial else if (rows.isEmpty()) SourcePhase.Empty else SourcePhase.Complete,
-                        rows.size, SourcePhase.InvalidResponse.takeIf { response.partial })),
-                        hiddenByFilters = rows.size - visible.size)
+                    val snapshot = try {
+                        val response = provider.searchJackett(query, filter)
+                        val rows = response.rows.map { it.copy(fileMetadata = observed[it.infoHash]) }
+                        val policy = graph.settings.state.value.torrentSearch
+                        val visible = rows.filter(policy::accepts)
+                        SearchSnapshot(visible, listOf(SourceState(provider.id, provider.name,
+                            if (response.issue != null) SourcePhase.Partial else if (rows.isEmpty()) SourcePhase.Empty else SourcePhase.Complete,
+                            rows.size, response.issue)), hiddenByFilters = rows.size - visible.size)
+                    } catch (failure: SearchFailure) {
+                        SearchSnapshot(sources = listOf(SourceState(provider.id, provider.name, failure.phase)))
+                    }
+                    page.snapshot = snapshot
+                    graph.telemetry.searchCompleted(source, snapshot)
                     searchView(session, register(searches, session, page, limit = 16), page)
                 } else {
                     val config = TorrentSearchConfiguration(graph)
@@ -299,12 +304,14 @@ class RemoteCommands(private val graph: AppGraph) {
         return RemoteJson.updates(graph)
     }
     private fun searchView(session: RemoteSession, id: String, page: SearchPage,
-        filters: ReleaseFilters = ReleaseFilters(), sort: ReleaseSort = ReleaseSort.Recommended): JSONObject {
+        filters: ReleaseFilters = ReleaseFilters(), sort: ReleaseSort = ReleaseSort.Recommended,
+        offset: Int = 0, expectedVersion: Int = -1): JSONObject {
         val (version, snapshot) = page.state
         val filtered = filters.apply(snapshot, page.series, sort)
         val facets = ReleaseFilters.facets(snapshot.results, page.series)
+        val range = remoteSearchRange(filtered.results.size, offset, expectedVersion, version)
         val items = synchronized(page.handles) {
-            filtered.results.take(200).map { result ->
+            filtered.results.subList(range.start, range.end).map { result ->
                 val handle = synchronized(this) {
                     val previous = page.handles[result.key]
                     val stored = torrents[previous]?.takeIf { it.expires > System.currentTimeMillis() }
@@ -327,6 +334,7 @@ class RemoteCommands(private val graph: AppGraph) {
         }
         return JSONObject().put("viewId", id).put("version", version).put("partial", snapshot.sources.any { it.phase.hasProblem })
             .put("searching", snapshot.searching).put("total", filtered.results.size)
+            .put("offset", range.start).put("nextOffset", range.end.takeIf { it < filtered.results.size } ?: JSONObject.NULL)
             .put("hiddenByPolicy", snapshot.hiddenByFilters)
             .put("hiddenByFilters", filtered.hiddenByFilters - snapshot.hiddenByFilters).put("facets", facets.facetsJson())
             .put("sources", JSONArray(snapshot.sources.map {

@@ -28,16 +28,22 @@ internal class ExternalSearchProvider(
 
     override suspend fun search(query: String, type: MediaType) = searchBatch(query, SearchTarget(query, type = type)).rows
 
-    override suspend fun searchBatch(query: String, target: SearchTarget): ProviderBatch =
-        useEndpoints { base, key ->
-            if (source == ExternalSearchSource.Jackett) {
-                val config = settings().copy(jackettEnabled = true, jackettUrl = base.toString(), jackettKey = key)
-                JackettSearchProvider(jackett) { config }.searchBatch(query, target)
-            } else {
-                val request = request(base, query, target)
-                parse(get(request, key), base)
-            }
+    override suspend fun searchBatch(query: String, target: SearchTarget): ProviderBatch {
+        if (source == ExternalSearchSource.Jackett)
+            return searchJackett(query, if (target.type == MediaType.Movie) "Movies" else "TV Shows")
+        return useEndpoints { base, key ->
+            val request = request(base, query, target)
+            parse(get(request, key), base)
         }
+    }
+
+    internal suspend fun searchJackett(query: String, category: String): ProviderBatch {
+        require(source == ExternalSearchSource.Jackett && category in setOf("All", "Movies", "TV Shows"))
+        return useEndpoints { base, key ->
+            val config = settings().copy(jackettEnabled = true, jackettUrl = base.toString(), jackettKey = key)
+            JackettSearchProvider(jackett) { config }.searchCategory(query, category)
+        }
+    }
 
     override suspend fun resolve(result: TorrentResult): TorrentLink {
         val link = super.resolve(result)

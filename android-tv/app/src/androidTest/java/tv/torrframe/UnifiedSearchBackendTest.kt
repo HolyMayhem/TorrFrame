@@ -36,13 +36,26 @@ class UnifiedSearchBackendTest {
             val base = "http://127.0.0.1:${fixture.localPort}"
             val rows = """[{"title":"Open Film 1080p WEB-DL LostFilm","protocol":"torrent","seeders":5,
                 "downloadUrl":"$base/fixture.torrent","infoHash":"$hash","size":12}]""".toByteArray()
+            val large = org.json.JSONArray((1..245).map { index ->
+                JSONObject().put("title", "Open Batch 1080p WEB-DL").put("protocol", "torrent")
+                    .put("seeders", index).put("size", 12)
+                    .put("magnetUrl", "magnet:?xt=urn:btih:" + index.toString(16).padStart(40, '0'))
+            }).toString().toByteArray()
+            val largeRequests = java.util.concurrent.atomic.AtomicInteger()
             val worker = thread(isDaemon = true, name = "search-fixture") {
                 while (!fixture.isClosed) try {
                     fixture.accept().use { socket ->
                         val input = socket.getInputStream().bufferedReader()
                         val line = input.readLine().orEmpty()
                         while (!input.readLine().isNullOrEmpty()) { }
-                        val body = if (line.contains("/fixture.torrent")) raw else rows
+                        val body = when {
+                            line.contains("/fixture.torrent") -> raw
+                            line.contains("Open%20Batch") || line.contains("Open+Batch") -> {
+                                largeRequests.incrementAndGet()
+                                large
+                            }
+                            else -> rows
+                        }
                         socket.getOutputStream().apply {
                             write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                             write(body)
@@ -74,6 +87,22 @@ class UnifiedSearchBackendTest {
                 val hidden = remote.execute(session, "search.view", args)
                 assertEquals(1, hidden.getInt("hiddenByFilters"))
                 assertEquals(0, hidden.getJSONArray("items").length())
+                var accumulated = remote.execute(session, "search", JSONObject().put("source", "all")
+                    .put("query", "Open Batch").put("filter", "Movies"))
+                assertEquals(245, accumulated.getInt("total"))
+                val requestsBeforePaging = largeRequests.get()
+                val uniqueHandles = linkedSetOf<String>()
+                val pagingArgs = JSONObject().put("viewId", accumulated.getString("viewId")).put("version", accumulated.getInt("version"))
+                while (true) {
+                    val items = accumulated.getJSONArray("items")
+                    assertTrue(items.length() <= 60)
+                    for (index in 0 until items.length()) assertTrue(uniqueHandles.add(items.getJSONObject(index).getString("handle")))
+                    if (accumulated.isNull("nextOffset")) break
+                    accumulated = remote.execute(session, "search.view", pagingArgs.put("offset", accumulated.getInt("nextOffset")))
+                }
+                assertEquals(245, uniqueHandles.size)
+                assertEquals(requestsBeforePaging, largeRequests.get())
+
                 val row = page.getJSONArray("items").getJSONObject(0)
                 val added = remote.execute(session, "library.add", JSONObject().put("handle", row.getString("handle")))
                 assertEquals(hash, added.getString("hash"))

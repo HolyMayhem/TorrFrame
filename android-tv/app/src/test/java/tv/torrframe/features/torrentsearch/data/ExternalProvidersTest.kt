@@ -1,5 +1,6 @@
 package tv.torrframe.features.torrentsearch.data
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -121,6 +122,36 @@ class ExternalProvidersTest {
             val actual = server.request()
             assertEquals("/proxy/api/v2.0/indexers/all/results/torznab/api", actual.requestUrl?.encodedPath)
             assertEquals("2000", actual.requestUrl?.queryParameter("cat"))
+        }
+    }
+
+    @Test fun uncategorizedJackettSearchUsesBackupAndRespectsCancellation() = runBlocking {
+        MockWebServer().use { primary ->
+            MockWebServer().use { backup ->
+                val source = ExternalSearchSource.Jackett
+                val initial = primary.settings(source, "primary-fixture")
+                val adapter = provider(source, initial.withSearchSource(source, initial.searchSource(source).copy(
+                    backupUrl = backup.url("/reserve/").toString(), backupKey = "reserve-fixture")))
+                primary.response("{}", 503)
+                backup.response("""<rss><channel><item><title>Open Film</title><link>$magnet</link></item></channel></rss>""")
+                assertEquals(hash, adapter.searchJackett("Open Film", "All").rows.single().infoHash)
+                assertEquals("primary-fixture", primary.request().requestUrl?.queryParameter("apikey"))
+                val secondary = backup.request().requestUrl!!
+                assertEquals("reserve-fixture", secondary.queryParameter("apikey"))
+                assertNull(secondary.queryParameter("cat"))
+                assertEquals("Open Film", secondary.queryParameter("q"))
+
+                primary.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+                kotlinx.coroutines.coroutineScope {
+                    val lookup = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        adapter.searchJackett("Cancelled", "All")
+                    }
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { primary.request() }
+                    lookup.cancel()
+                    lookup.join()
+                }
+                assertEquals(1, backup.requestCount)
+            }
         }
     }
 

@@ -14,6 +14,8 @@ type SearchResponse = {
   viewId?: string;
   version?: number;
   total?: number;
+  offset?: number;
+  nextOffset?: number | null;
   searching?: boolean;
   facets?: Record<string, string[]>;
   hiddenByFilters?: number;
@@ -137,6 +139,7 @@ function TorrentSearch({
     [selection, setSelection] = useState<SearchSelection>(defaultSearchSelection),
     [added, setAdded] = useState<Record<string, string>>({}),
     [sort, setSort] = useState("seeds");
+  const [loadingMore, setLoadingMore] = useState(false);
   const { run, busy, disabled } = useAction(actions);
   const jackettEnabled = actions.remote.state?.settings.jackettEnabled === true;
   const preferRussian = actions.remote.state?.settings.torrentSearch.preferRussian ?? true;
@@ -219,7 +222,27 @@ function TorrentSearch({
     }
   };
   const summary = !isDefault && view?.viewId === snapshot?.viewId ? view ?? snapshot : snapshot;
-  const results = summary?.items ?? null;
+  const [appended, setAppended] = useState<{ base: SearchResponse; page: SearchResponse } | null>(null);
+  const expanded = appended?.base === summary ? appended?.page : undefined;
+  const pagingContext = useRef({ summary, selection });
+  pagingContext.current = { summary, selection };
+  async function loadMore() {
+    const current = expanded ?? summary;
+    if (loadingMore || !summary || !current?.viewId || current.nextOffset == null) return;
+    setLoadingMore(true);
+    try {
+      const next = await remoteCommand<SearchResponse>("search.view", {
+        viewId: current.viewId, ...selection, offset: current.nextOffset, version: current.version,
+      });
+      if (pagingContext.current.summary !== summary || pagingContext.current.selection !== selection) return;
+      const items = next.offset === current.nextOffset && next.version === current.version
+        ? [...current.items, ...next.items] : next.items;
+      setAppended({ base: summary, page: { ...next, items } });
+    } catch (error) {
+      notify.current(error instanceof Error ? error.message : t("Операция не выполнена."));
+    } finally { setLoadingMore(false); }
+  }
+  const results = expanded?.items ?? summary?.items ?? null;
   const sorted = summary?.viewId ? results : results &&
     [...results].sort((a, b) => {
       const priority = preferRussian ? (b.russianRank ?? 0) - (a.russianRank ?? 0) : 0;
@@ -396,6 +419,10 @@ function TorrentSearch({
               </article>
             ))}
           </div>
+          {!snapshot?.searching && (expanded ?? summary)?.nextOffset != null && <div className="button-row">
+            <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore
+              ? t("Загрузка…", "Loading…") : t("Показать ещё", "Show more")}</Button>
+          </div>}
         </>
       )}
     </>

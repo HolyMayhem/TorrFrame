@@ -12,10 +12,13 @@ class JackettSearchProvider(private val client: JackettClient, private val setti
     override val id = ID
     override val name = "Jackett"
     override suspend fun search(query: String, type: MediaType) = searchBatch(query, SearchTarget(query, type = type)).rows
-    override suspend fun searchBatch(query: String, target: SearchTarget): ProviderBatch {
+    override suspend fun searchBatch(query: String, target: SearchTarget): ProviderBatch =
+        searchCategory(query, if (target.type == MediaType.Movie) "Movies" else "TV Shows")
+
+    internal suspend fun searchCategory(query: String, category: String): ProviderBatch {
         val config = settings()
         require(config.jackettEnabled && config.jackettConfigured) { "Configure and enable Jackett first." }
-        val page = try { client.search(config, query, if (target.type == MediaType.Movie) "Movies" else "TV Shows") }
+        val page = try { client.search(config, query, category) }
         catch (e: ServiceFailure) { throw SearchFailure.http(e.status, e) }
         return ProviderBatch(page.results.map(SearchResult::asTorrentResult), SourcePhase.InvalidResponse.takeIf { page.partial })
     }

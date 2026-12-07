@@ -13,6 +13,22 @@ import tv.torrserve.torrentsearch.model.ReleaseFilters
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteSearchFiltersTest {
+    @Test fun resultPagesReachPastTwoHundredAndRestartAfterAnUpdatedSnapshot() {
+        val total = 245
+        val read = mutableListOf<Int>()
+        var offset = 0
+        while (offset < total) {
+            val page = remoteSearchRange(total, offset, expectedVersion = 8, currentVersion = 8)
+            org.junit.Assert.assertTrue(page.end - page.start <= 60)
+            read += page.start until page.end
+            offset = page.end
+        }
+        assertEquals((0 until total).toList(), read)
+        assertEquals(RemoteSearchRange(0, 60), remoteSearchRange(total, 180, 8, 9))
+        assertEquals(RemoteSearchRange(245, 245), remoteSearchRange(total, Int.MAX_VALUE, 8, 8))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { remoteSearchRange(total, -1, 8, 8) }
+    }
+
     @Test fun decodesSharedFacetsAndRejectsOutOfRangeInput() {
         val (filter, sort) = releaseFilters(JSONObject("""{"facets":{"Season":["2"],"Source":["jackett"]},"sort":"SizeSmall","minSeeds":5}"""))
         assertEquals(setOf("2"), filter.values[ReleaseFacet.Season])

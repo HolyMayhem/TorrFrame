@@ -62,6 +62,34 @@ class TelemetryPrivacyDeviceTest {
         screenshot.recycle()
     }
 
+    @Test fun settingsSubsectionsRestoreFocusOnBack() {
+        val device = (tv.activity.application as TorrFrameApplication).graph
+        tv.waitUntil(20_000) { exists("setup:skip") || exists("nav:Settings") }
+        if (exists("setup:skip")) focusAndClick("setup:skip")
+        tv.waitUntil(16_000) { exists("nav:Settings") }
+        org.junit.Assume.assumeTrue(tv.activity.packageManager.hasSystemFeature("android.software.leanback"))
+        focusAndClick("nav:Settings")
+        focusAndClick("settings:category:Search")
+        val provider = "settings:category:Prowlarr"
+        node("settings:detail:Search").performScrollToNode(hasTestTag(provider))
+        capture("settings-search.png")
+        focusAndClick(provider)
+        node("settings:detail:Prowlarr").assertExists()
+        capture("settings-prowlarr.png")
+        press(KeyEvent.KEYCODE_BACK)
+        node(provider).assertIsFocused()
+        press(KeyEvent.KEYCODE_BACK)
+        node("settings:category:Search").assertIsFocused()
+        node("settings:categories").performScrollToNode(hasTestTag("settings:category:App"))
+        focusAndClick("settings:category:App")
+        capture("settings-app.png")
+        focusAndClick("settings:category:Appearance")
+        node("settings:detail:Appearance").assertExists()
+        press(KeyEvent.KEYCODE_BACK)
+        node("settings:category:Appearance").assertIsFocused()
+        assertTrue(device.ready.isCompleted)
+    }
+
     @Test fun aboutShowsPrivacyAndPreviewWithoutChangingConsent() {
         tv.waitUntil(20_000) { exists("setup:skip") || exists("nav:Settings") }
         if (exists("setup:skip")) focusAndClick("setup:skip")
@@ -108,11 +136,12 @@ class TelemetryLocalWorkerDeviceTest {
         val owner = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
         val transport = HttpTelemetryTransport(endpoint)
         val now = System.currentTimeMillis()
-        var clock = TelemetryTime(now - 86_400_000, 1)
+        var clock = TelemetryTime(now - 2 * 86_400_000, 1)
+        val schema = java.util.concurrent.atomic.AtomicInteger()
         val calls = java.util.concurrent.atomic.AtomicInteger()
         val telemetry = TelemetryController(owner, fixture, TelemetryTransport { payload ->
             calls.incrementAndGet()
-            File(target.cacheDir, "telemetry-heartbeat.json").writeText(payload.json().toString(2))
+            schema.set(payload.json().getInt("schemaVersion"))
             transport.send(payload)
         }, { DeviceSnapshot(36,"Google","Android TV Emulator","arm64-v8a","2to3","Android TV") },
             { TelemetryAppearance("ru", "dark", "blue", 100) }, { clock }, 50)
@@ -128,12 +157,29 @@ class TelemetryLocalWorkerDeviceTest {
                     while (fixtureState.get().days[clock.day] != TelemetryFeature.BuiltinPlayer.bit) kotlinx.coroutines.delay(10)
                 }
                 telemetry.foreground(false)
-                clock = TelemetryTime(now, 86_400_001)
+                clock = TelemetryTime(now - 86_400_000, 86_400_001)
                 telemetry.foreground(true)
                 kotlinx.coroutines.withTimeout(8_000) {
-                    while (fixtureState.get().successDay != clock.day) kotlinx.coroutines.delay(20)
+                    while (fixtureState.get().successDeviceDay != clock.day) kotlinx.coroutines.delay(20)
                 }
                 assertEquals(1,calls.get())
+                assertFalse(clock.day.minusDays(1) in fixtureState.get().days)
+                assertEquals(1, schema.get())
+                assertTrue(fixtureState.get().extended)
+                assertTrue(telemetry.reset())
+                telemetry.record(setOf(TelemetryFeature.Prowlarr), setOf(TelemetryCounter.Searches, TelemetryCounter.SearchResults))
+                kotlinx.coroutines.withTimeout(3_000) {
+                    while (fixtureState.get().counts[clock.day]?.get(TelemetryCounter.Searches) == null)
+                        kotlinx.coroutines.delay(10)
+                }
+                telemetry.foreground(false)
+                clock = TelemetryTime(now, 2 * 86_400_000L + 1)
+                telemetry.foreground(true)
+                kotlinx.coroutines.withTimeout(8_000) {
+                    while (fixtureState.get().successDeviceDay != clock.day) kotlinx.coroutines.delay(20)
+                }
+                assertEquals(2, schema.get())
+                assertEquals(2, calls.get())
                 assertFalse(clock.day.minusDays(1) in fixtureState.get().days)
             }
         } finally { owner.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
