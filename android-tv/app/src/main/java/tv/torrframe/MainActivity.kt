@@ -268,7 +268,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         if(restoreTorrentFocus && torrentState.target==null) { withFrameNanos { };withFrameNanos { };restoreTorrentFocus=false }
     }
     fun searchCatalogItem(item: CatalogItem, source: TorrentSearchSource = TorrentSearchSource.Builtin, details: CatalogDetails? = null) {
-        if(source == TorrentSearchSource.Jackett && (!saved.jackettEnabled || !saved.jackettConfigured)) { openSettings(SettingsCategory.Search); return }
+        if(source == TorrentSearchSource.Jackett && (!saved.jackettEnabled || !saved.jackettConfigured)) { openSettings(SettingsCategory.Jackett); return }
         restoreTorrentFocus = false
         torrentSearch.open(SearchTarget(item.title, item.originalTitle, item.year,
             if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id,
@@ -343,7 +343,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                     if(selected.metadata?.kind==tv.torrframe.core.models.MediaKind.Tv)MediaType.Series else MediaType.Movie,
                     selected.metadata?.takeIf { it.provider=="TMDB" }?.id?.toIntOrNull())) },
                 jackettSearch = {
-                    if (!saved.jackettConfigured) openSettings(SettingsCategory.Search) else {
+                    if (!saved.jackettConfigured) openSettings(SettingsCategory.Jackett) else {
                         restoreTorrentFocus=false
                         torrentSearch.open(SearchTarget(selected.title,selected.metadata?.originalTitle.orEmpty(),selected.metadata?.year,
                             if(selected.metadata?.kind==tv.torrframe.core.models.MediaKind.Tv)MediaType.Series else MediaType.Movie,

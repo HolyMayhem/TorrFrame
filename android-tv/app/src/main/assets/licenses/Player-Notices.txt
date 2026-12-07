@@ -17,12 +17,18 @@ Source release: https://ffmpeg.org/releases/ffmpeg-6.0.1.tar.xz
 
 You may modify and rebuild these libraries, relink/repackage them with the application, and reverse engineer the application for debugging such modifications as permitted by the LGPL. No separate player artwork or UI assets from Just Player are used.
 
-The compatibility engine uses the VideoLAN Android LibVLC distribution
-(org.videolan.android:libvlc-all:3.7.8), published under the LGPL 2.1.
-TorrFrame uses its unmodified shared libraries. See FFmpeg-LGPL-2.1.txt
-for the LGPL 2.1 license text and VideoLAN's source and build instructions:
-https://code.videolan.org/videolan/libvlcjni
+The compatibility engine uses the unmodified VideoLAN Android Maven distribution
+org.videolan.android:libvlc-all:3.7.8. The Maven POM lists LGPL 2.1.
+The upstream Android build uses a bundled-contrib profile labelled GPLv3.
+See the pinned build recipe for the exact source and its component license notices.
 https://repo.maven.apache.org/maven2/org/videolan/android/libvlc-all/3.7.8/
+https://github.com/videolan/vlc-android/tree/libvlc-3.7.8
+
+The recipe pins libvlcjni at 0c32e70aff29b01a67f5c734f9f7fd72070bbe7b.
+Its get-vlc.sh selects VLC 84177b2273abc5c4300234e6e18b55a4d2dd5a03 and applies
+the Android patches from libvlcjni.
+https://code.videolan.org/videolan/libvlcjni/-/tree/0c32e70aff29b01a67f5c734f9f7fd72070bbe7b
+https://code.videolan.org/videolan/vlc/-/tree/84177b2273abc5c4300234e6e18b55a4d2dd5a03
 
 The embedded TorrServer is the unmodified YouROK Android release MatriX.146.1
 for ARM64 and ARMv7, distributed under GPL-3.0. See TorrServer-GPL-3.0.txt.

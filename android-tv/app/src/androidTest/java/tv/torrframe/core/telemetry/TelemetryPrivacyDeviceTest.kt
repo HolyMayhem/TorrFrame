@@ -113,7 +113,9 @@ class TelemetryPrivacyDeviceTest {
         capture("telemetry-about.png")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         tv.waitUntil(5000) { exists("telemetry:summary") }
-        node("telemetry:close-preview").assertIsFocused()
+        node("telemetry:first-section").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        node("telemetry:first-section").assertIsNotFocused()
         tv.onAllNodes(hasText("installationID", substring = true)).assertCountEquals(0)
         assertEquals(consent, graph.telemetry.consent.value)
         capture("telemetry-preview.png")

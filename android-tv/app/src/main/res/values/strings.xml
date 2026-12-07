@@ -168,12 +168,12 @@
     <string name="update_current">Установлена актуальная версия приложения.</string>
     <string name="update_missing_apk">В последнем релизе не найден подходящий APK для ARM.</string>
     <string name="update_missing_digest">В релизе отсутствует контрольная сумма SHA-256 для APK.</string>
-    <string name="update_available">Последний релиз: %1$s · Установлено: %2$s. Скачайте APK для проверки совместимости и подписи.</string>
+    <string name="update_available">Доступна версия %1$s · установлена %2$s.</string>
     <string name="update_download_failed">Не удалось скачать APK.</string>
     <string name="update_too_large">Размер APK превышает допустимый предел.</string>
     <string name="update_integrity_failed">Проверка целостности APK не пройдена.</string>
     <string name="update_save_failed">Не удалось сохранить APK.</string>
-    <string name="update_verified">Целостность APK, идентификатор приложения и подпись проверены. Подтвердите обновление в системном установщике Android.</string>
+    <string name="update_verified">Целостность APK, идентификатор приложения и подпись проверены. Android может запросить подтверждение установки.</string>
     <string name="update_invalid_apk">Скачанный файл не является корректным APK.</string>
     <string name="update_wrong_app">APK принадлежит другому приложению.</string>
     <string name="update_wrong_signature">APK подписан другим сертификатом.</string>
@@ -542,4 +542,11 @@
     <string name="telemetry_section_excluded">Какие данные исключены</string>
     <string name="telemetry_excluded_line">Поисковые запросы, названия и история просмотров, файлы, magnet-ссылки, хеши, пароли, API-ключи, адреса серверов и аппаратные идентификаторы. IP подключения не сохраняется в аналитическом хранилище.</string>
     <string name="telemetry_technical">Технические данные</string>
+    <string name="telemetry_ram_below">меньше 1 ГБ</string>
+    <string name="telemetry_ram_above">8 ГБ и больше</string>
+    <string name="telemetry_ram_unknown">не определено</string>
+    <string name="telemetry_ram_range">%1$s ГБ</string>
+    <string name="telemetry_section_region">Регион</string>
+    <string name="telemetry_region_line">Приёмник может определить страну подключения. В статистике сохраняется только код страны.</string>
+    <string name="search_builtin_status">Активные источники · %1$d из %2$d</string>
 </resources>

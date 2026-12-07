@@ -24,6 +24,17 @@ internal fun privacySections(context: Context, language: String, data: Telemetry
         "Tablet" -> R.string.telemetry_platform_tablet
         else -> R.string.telemetry_platform_unknown
     })
+    val memory = when (data.device.ramBucket) {
+        "lt1" -> text(R.string.telemetry_ram_below)
+        "gte8" -> text(R.string.telemetry_ram_above)
+        "Unknown" -> text(R.string.telemetry_ram_unknown)
+        else -> text(R.string.telemetry_ram_range, data.device.ramBucket.replace("to", "–"))
+    }
+    val architecture = when (data.device.architecture) {
+        "arm64-v8a" -> "ARM64"
+        "armeabi-v7a" -> "ARMv7"
+        else -> text(R.string.telemetry_ram_unknown)
+    }
     val theme = text(if (data.theme == "light") R.string.ui_theme_light else R.string.ui_theme_dark)
     val interfaceLanguage = text(if (data.language == "ru") R.string.telemetry_language_ru else R.string.telemetry_language_en)
     val accent = data.dimensions?.accent?.let {
@@ -41,7 +52,7 @@ internal fun privacySections(context: Context, language: String, data: Telemetry
         section(R.string.telemetry_section_app, text(R.string.telemetry_version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             *listOfNotNull(data.dimensions?.let { text(R.string.telemetry_matrix_line, EMBEDDED_MATRIX) }).toTypedArray()),
         section(R.string.telemetry_section_device, text(R.string.telemetry_device_line, platform, data.device.api),
-            text(R.string.telemetry_hardware_line, data.device.architecture, data.device.ramBucket)),
+            text(R.string.telemetry_hardware_line, architecture, memory)),
     )
     sections += PrivacySection(text(R.string.telemetry_section_appearance), listOfNotNull(
         text(R.string.telemetry_appearance_line, theme, interfaceLanguage),
@@ -54,6 +65,7 @@ internal fun privacySections(context: Context, language: String, data: Telemetry
             })
         }))
     sections += section(R.string.telemetry_section_features, text(R.string.telemetry_features_line))
+    sections += section(R.string.telemetry_section_region, text(R.string.telemetry_region_line))
     sections += section(R.string.telemetry_section_activity, text(R.string.telemetry_activity_line),
         *listOfNotNull(data.usage?.counts?.get(TelemetryCounter.Sessions)?.takeIf { data.dimensions != null }
             ?.let { text(R.string.telemetry_sessions_line, it) }).toTypedArray())

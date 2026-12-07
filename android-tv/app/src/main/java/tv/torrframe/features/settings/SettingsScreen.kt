@@ -188,6 +188,12 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                                 returnCategory = null
                                                                 category = child
                                                             }
+                                                            if (child == SettingsCategory.TorrentSearch) {
+                                                                val providers = vm.torrentProviders
+                                                                val active = providers.count { (id, _) -> s.torrentSearch.enabledProviders?.contains(id) != false }
+                                                                Text(stringResource(R.string.search_builtin_status, active, providers.size),
+                                                                    color = Muted, modifier = Modifier.padding(horizontal = 12.dp))
+                                                            }
                                                             child.source?.let { source ->
                                                                 val config = s.searchSource(source)
                                                                 val configured = config.configuredFor(source, s.torrServerUrl)

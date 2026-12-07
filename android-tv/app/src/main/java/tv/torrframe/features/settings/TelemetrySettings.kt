@@ -1,12 +1,17 @@
 package tv.torrframe.features.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,6 +33,7 @@ import tv.torrframe.ui.components.TvAction
 import tv.torrframe.ui.components.TvText
 import tv.torrframe.ui.components.TvToggle
 import tv.torrframe.ui.sound.UiDialog
+import tv.torrframe.ui.theme.FocusBorderColor
 import tv.torrframe.ui.theme.Muted
 
 @Composable internal fun TelemetrySettings(controller: TelemetryController) {
@@ -62,29 +68,35 @@ import tv.torrframe.ui.theme.Muted
     }
     report?.let { data ->
         val dismiss = { report = null }
-        val close = remember { FocusRequester() }
+        val first = remember { FocusRequester() }
         UiDialog(onDismissRequest = dismiss) {
             var technical by remember { mutableStateOf<String?>(null) }
             SettingsGroup(stringResource(R.string.telemetry_privacy_screen)) {
-                Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .57f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .testTag("telemetry:summary"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    data.forEach { section ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .57f).fillMaxWidth()
+                    .testTag("telemetry:summary"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(data, key = { _, section -> section.title }) { index, section ->
+                        var focused by remember { mutableStateOf(false) }
+                        val focus = if (index == 0) Modifier.focusRequester(first).testTag("telemetry:first-section") else Modifier
+                        Column(Modifier.fillMaxWidth().then(focus).onFocusChanged { focused = it.isFocused }
+                            .focusable().border(1.dp, if (focused) FocusBorderColor else Color.Transparent, RoundedCornerShape(8.dp))
+                            .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             TvText(section.title, style = MaterialTheme.typography.titleMedium, translate = false)
                             section.lines.forEach { line -> TvText(line, color = Muted, translate = false) }
                         }
                     }
-                    TvAction(stringResource(R.string.telemetry_technical)) {
-                        if (technical == null) scope.launch { technical = controller.preview() }
-                        else technical = null
+                    item("technical") {
+                        TvAction(stringResource(R.string.telemetry_technical)) {
+                            if (technical == null) scope.launch { technical = controller.preview() }
+                            else technical = null
+                        }
                     }
                     technical?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        item("json") { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) }
                     }
                 }
-                TvBackAction(Modifier.focusRequester(close).testTag("telemetry:close-preview"), dismiss)
+                TvBackAction(Modifier.testTag("telemetry:close-preview"), dismiss)
             }
-            LaunchedEffect(Unit) { withFrameNanos {}; close.requestFocus() }
+            LaunchedEffect(Unit) { withFrameNanos {}; first.requestFocus() }
         }
     }
     if (confirmReset) Confirm(stringResource(R.string.telemetry_reset), stringResource(R.string.telemetry_reset_hint),

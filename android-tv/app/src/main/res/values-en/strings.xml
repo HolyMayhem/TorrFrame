@@ -168,12 +168,12 @@
     <string name="update_current">The app is up to date.</string>
     <string name="update_missing_apk">No compatible ARM APK was found in the latest release.</string>
     <string name="update_missing_digest">The release does not include a SHA-256 checksum for the APK.</string>
-    <string name="update_available">Latest release: %1$s · Installed: %2$s. Download the APK to verify compatibility and signature.</string>
+    <string name="update_available">Version %1$s is available · installed version %2$s.</string>
     <string name="update_download_failed">Could not download the APK.</string>
     <string name="update_too_large">APK exceeds the allowed size limit.</string>
     <string name="update_integrity_failed">APK integrity check failed.</string>
     <string name="update_save_failed">Could not save the APK.</string>
-    <string name="update_verified">APK integrity, application ID and signature verified. Confirm the update in the Android system installer.</string>
+    <string name="update_verified">The APK checksum, package ID and signature are verified. Android may ask you to confirm installation.</string>
     <string name="update_invalid_apk">The downloaded file is not a valid APK.</string>
     <string name="update_wrong_app">This APK belongs to another app.</string>
     <string name="update_wrong_signature">This APK is signed with a different certificate.</string>
@@ -534,4 +534,11 @@
     <string name="telemetry_section_excluded">Data TorrFrame leaves out</string>
     <string name="telemetry_excluded_line">Search queries, titles, viewing history, files, magnet links, hashes, passwords, API keys, server addresses and hardware identifiers. Connection IP addresses are excluded from analytics storage.</string>
     <string name="telemetry_technical">Technical data</string>
+    <string name="telemetry_ram_below">under 1 GB</string>
+    <string name="telemetry_ram_above">8 GB and up</string>
+    <string name="telemetry_ram_unknown">unknown</string>
+    <string name="telemetry_ram_range">%1$s GB</string>
+    <string name="telemetry_section_region">Region</string>
+    <string name="telemetry_region_line">The receiver may determine the connection country. Only the country code is stored in analytics.</string>
+    <string name="search_builtin_status">Enabled sources · %1$d of %2$d</string>
 </resources>

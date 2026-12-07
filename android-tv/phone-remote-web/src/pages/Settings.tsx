@@ -96,6 +96,8 @@ function AppSettings({ state, actions, category, section, setSection, children }
   const externalSearch = Object.fromEntries(Object.entries(base.externalSearch ?? {}).map(([id, source]) =>
     [id, { ...source, ...externalEdits?.[id] }]));
   const draft = { ...base, ...edits, externalSearch } as Settings;
+  const configuredSources = state.settings.torrentSearch.sources;
+  const activeBuiltin = state.searchProviders.filter(provider => configuredSources?.includes(provider.id) ?? true).length;
   const changed = original !== null;
   const conflict = changed && base.revision !== state.settings.revision;
   const markDraft = actions.remote.setDraftDirty;
@@ -183,7 +185,10 @@ function AppSettings({ state, actions, category, section, setSection, children }
           <div className="settings-categories settings-subsections">
             {(category === "app" ? appSections : searchSections).map(id => {
               const source = state.settings.externalSearch?.[id];
-              const status = source && [
+              const builtinStatus = id === "searchBuiltin" && t(
+                `Активные источники · ${activeBuiltin} из ${state.searchProviders.length}`,
+                `Enabled sources · ${activeBuiltin} of ${state.searchProviders.length}`);
+              const status = builtinStatus || source && [
                 source.enabled ? t("Включён", "Enabled") : t("Выключен", "Disabled"),
                 source.configured ? t("Настроен", "Configured") : t("Не настроен", "Not configured"),
                 searchSourceStatusLabel(sourceStatuses[id]),
@@ -333,7 +338,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
             <summary>{t("Список изменений", "Release notes")}</summary>
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{state.updates.releaseNotes}</p>
           </details>}
-          <p className="muted">{t("Установка требует подтверждения на TV.", "Installation requires confirmation on the TV.")}</p>
+          <p className="muted">{t("Android может запросить подтверждение на устройстве с TorrFrame.", "Android may ask for confirmation on the device running TorrFrame.")}</p>
           <div className="button-row">
             <Button
               disabled={disabled || state.updates.installing || state.updates.busy || changed}
@@ -358,10 +363,10 @@ function AppSettings({ state, actions, category, section, setSection, children }
                 onClick={() =>
                   void actions
                     .confirm(
-                      t("Открыть установщик на TV?"),
+                      t("Обновить TorrFrame?", "Update TorrFrame?"),
                       t(
-                        "Подтвердите обновление на устройстве с TorrFrame. Воспроизведение может прерваться.",
-                        "Confirm the update on the device running TorrFrame. Playback may be interrupted.",
+                        "Воспроизведение может прерваться. Если Android запросит подтверждение, ответьте на устройстве с TorrFrame.",
+                        "Playback may be interrupted. If Android asks for confirmation, respond on the device running TorrFrame.",
                       ),
                     )
                     .then((ok) => {
@@ -369,7 +374,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
                     })
                 }
               >
-                {t("Установить на TV")}{" "}
+                {t("Обновить TorrFrame", "Update TorrFrame")}{" "}
               </Button>
             )}
           </div>
