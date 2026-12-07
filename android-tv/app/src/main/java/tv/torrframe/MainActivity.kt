@@ -184,6 +184,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val update by updates.state.collectAsStateWithLifecycle()
     val setup by graph.setup.state.collectAsStateWithLifecycle()
     val playing by graph.playback.state.collectAsStateWithLifecycle()
+    val externalPlayback by graph.server.externalPlayback.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         graph.updates.permissionResult()
@@ -430,7 +431,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         }
     }
     var confirmInstall by rememberSaveable { mutableStateOf(false) }
-    if (!startupCovered && setup.step == null && !playing.active && !settingsOpen && !clearingLibrary &&
+    if (!startupCovered && setup.step == null && !playing.active && !externalPlayback && !settingsOpen && !clearingLibrary &&
         !phoneDevices && !phoneQr && !confirmInstall && detail == null && section == "Library" &&
         torrentState.target == null && !update.busy && !update.installing && update.launch == null) {
         update.offer?.let { asset ->

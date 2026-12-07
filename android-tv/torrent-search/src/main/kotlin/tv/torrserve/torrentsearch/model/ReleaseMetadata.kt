@@ -152,7 +152,7 @@ object ReleaseMetadataParser {
             translations = translations.find(technical), studios = studio,
             subtitleLanguages = subtitleMatches.flatMap { languages.find(it.value) }.toSet(),
             hasSubtitles = when { subtitleMatches.isNotEmpty() -> true; noSubtitleMatch -> false; else -> null },
-            scope = episodes(technical), dualAudio = dualAudio.containsMatchIn(withoutSubs),
+            scope = episodes(title), dualAudio = dualAudio.containsMatchIn(withoutSubs),
         )
     }
 

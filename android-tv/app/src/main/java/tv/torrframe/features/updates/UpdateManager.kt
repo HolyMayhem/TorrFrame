@@ -16,7 +16,6 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipFile
 import tv.torrframe.AppGraph
 import tv.torrframe.BuildConfig
 import tv.torrframe.R
@@ -212,8 +211,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
                         DownloadFailure.Network -> R.string.update_download_failed
                     }))
                 }
-                try { verifyArchive(temporary) }
-                catch (_: java.util.zip.ZipException) { throw UpdateFailure(text(R.string.update_invalid_apk)) }
+                verifyArchive(temporary, asset.version)
                 ensureActive()
                 verify(temporary.renameTo(final), R.string.update_save_failed)
                 final
@@ -231,35 +229,41 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
     }
 
     @Suppress("DEPRECATION")
-    private fun verifyArchive(file: File): Long {
-        val libraries = listOf("libtorrserver.so", "libffmpegJNI.so", "libvlc.so", "libvlcjni.so", "libc++_shared.so")
-        ZipFile(file).use { apk ->
-            verify(listOf("arm64-v8a", "armeabi-v7a").all { abi ->
-                libraries.all { apk.getEntry("lib/$abi/$it")?.size?.let { size -> size > 0 } == true }
-            }, R.string.update_missing_apk)
+    private fun verifyArchive(file: File, releaseVersion: String): Long {
+        try {
+            verify(hasUpdateLibraries(file), R.string.update_missing_apk)
+        } catch (_: java.util.zip.ZipException) {
+            throw UpdateFailure(text(R.string.update_invalid_apk))
         }
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val pm = app.packageManager
         val installed = pm.getPackageInfo(app.packageName, flags)
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: throw UpdateFailure(text(R.string.update_invalid_apk))
-        verify(archive.packageName == app.packageName, R.string.update_wrong_app)
         val info = archive.applicationInfo ?: throw UpdateFailure(text(R.string.update_invalid_apk))
-        verify(info.minSdkVersion <= Build.VERSION.SDK_INT && Build.SUPPORTED_ABIS.any { it in supportedAbis },
-            R.string.update_incompatible)
-        verify(info.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0, R.string.update_invalid_apk)
         fun signers(info: android.content.pm.PackageInfo) =
             (if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures)
-                .orEmpty().map { it.toByteArray().hex() }.toSet()
-        val installedSigners = signers(installed)
-        verify(installedSigners.isNotEmpty() && installedSigners == signers(archive), R.string.update_wrong_signature)
-        val current = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
-        val newer = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
-        verify(newer > current, R.string.update_old_apk)
-        return newer
+                .orEmpty().map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex() }.toSet()
+        fun code(info: android.content.pm.PackageInfo) =
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        val issue = checkUpdateApk(
+            UpdateApk(archive.packageName, archive.versionName.orEmpty(), code(archive), signers(archive),
+                info.minSdkVersion, info.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0),
+            app.packageName, releaseVersion, code(installed), signers(installed),
+            Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toSet(),
+        )
+        if (issue != null) throw UpdateFailure(text(when (issue) {
+            ApkIssue.Package -> R.string.update_wrong_app
+            ApkIssue.Signature -> R.string.update_wrong_signature
+            ApkIssue.OldVersion -> R.string.update_old_apk
+            ApkIssue.Incompatible -> R.string.update_incompatible
+            ApkIssue.Invalid -> R.string.update_invalid_apk
+        }))
+        return code(archive)
     }
 
     fun install() = action {
         val apk = state.value.downloaded ?: return@action
+        val versionOnGitHub = state.value.asset?.version ?: return@action
         if (!app.packageManager.canRequestPackageInstalls()) {
             mutable.update {
                 it.copy(message = text(R.string.update_allow_install), launch = UpdateLaunch(
@@ -269,7 +273,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             return@action
         }
         withContext(Dispatchers.IO) {
-            val version = verifyArchive(apk)
+            val version = verifyArchive(apk, versionOnGitHub)
             verify(directory.usableSpace >= apk.length() + STORAGE_RESERVE, R.string.update_no_space)
             try {
                 commit(apk, version)
@@ -401,6 +405,5 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         private const val RETRY_INTERVAL = 30 * 60 * 1000L
         private const val STORAGE_RESERVE = 32L * 1024 * 1024
         private val downloadHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
-        private val supportedAbis = setOf("arm64-v8a", "armeabi-v7a")
     }
 }

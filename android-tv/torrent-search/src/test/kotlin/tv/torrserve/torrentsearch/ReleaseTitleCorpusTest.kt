@@ -147,6 +147,7 @@ class ReleaseTitleCorpusTest(private val title: String, private val field: Strin
             season§2|3|4§Archive S02-S04
             episode§5|6|7§Archive S03E05–E07
             episode§4|9§Archive S02E04E09
+            episode§2§The White Lotus S03E02 (2025) 1080p WEB-DL
             episode§6§Archive episode 6
             season§§Archive episode 6
             special§true§Archive S00E03
