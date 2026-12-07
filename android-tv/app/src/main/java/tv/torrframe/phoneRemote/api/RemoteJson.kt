@@ -78,6 +78,6 @@ internal fun tv.torrserve.torrentsearch.model.ReleaseMetadata.json() = JSONObjec
     .put("audioLanguages", JSONArray(audioLanguages)).put("audioCodecs", JSONArray(audioCodecs))
     .put("channels", JSONArray(channels)).put("translations", JSONArray(translations)).put("studios", JSONArray(studios))
     .put("subtitleLanguages", JSONArray(subtitleLanguages)).put("hasSubtitles", hasSubtitles ?: JSONObject.NULL)
-    .put("seasons", JSONArray(scope.seasons?.toList().orEmpty())).put("episodes", JSONArray(scope.episodes.sorted()))
+    .put("seasons", JSONArray(scope.seasons?.toList().orEmpty())).put("episodes", JSONArray(scope.episodes.sorted().take(80))).put("episodeCount", scope.episodes.size)
     .put("completeSeason", scope.completeSeason).put("completeSeries", scope.completeSeries).put("special", scope.special)
     .put("details", details)

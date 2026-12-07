@@ -17,6 +17,7 @@ enum class TorrentSearchSource { Builtin, Jackett, All }
 enum class TorrentActionError { Add, Files, Link }
 data class TorrentSearchUi(val target: SearchTarget? = null, val snapshot: SearchSnapshot = SearchSnapshot(),
     val queries: List<String> = emptyList(), val options: TorrentSearchOptions = TorrentSearchOptions(),
+    val filters: ReleaseFilters = ReleaseFilters(), val sort: ReleaseSort = ReleaseSort.Recommended,
     val starting: Boolean = false, val adding: String? = null, val added: Set<String> = emptySet(),
     val actionError: TorrentActionError? = null, val searchError: Boolean = false,
     val files: List<TorrentFile> = emptyList(), val fileHash: String? = null, val play: TorrentPlayback? = null, val source: TorrentSearchSource = TorrentSearchSource.Builtin) {
@@ -84,6 +85,8 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
             catch (e: Exception) { if (e is CancellationException) throw e; if(version==generation) mutable.update { it.copy(starting=false,searchError=true) } }
         }
     }
+    fun filter(filters: ReleaseFilters) { mutable.update { it.copy(filters = filters) } }
+    fun sort(sort: ReleaseSort) { mutable.update { it.copy(sort = sort) } }
     fun source(source: TorrentSearchSource) {
         if (state.value.adding == null && state.value.source != source)
             state.value.target?.let { open(it, source, catalogMetadata) }

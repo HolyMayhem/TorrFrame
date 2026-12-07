@@ -1,3 +1,4 @@
+import { ReleaseSearchControls, defaultSearchSelection, type SearchSelection } from "../components/ReleaseSearchControls";
 import { externalSearchNames } from "../components/ExternalSearchSettings";
 import { t } from "../i18n";
 import { Catalog } from "./Catalog";
@@ -6,10 +7,14 @@ import { useAction, type Actions } from "../actions";
 import type { TorrentResult, SearchPreset } from "../types";
 import { Button, Empty, Icon, Poster, size } from "../components/Ui";
 
-type SearchSourceState = { name: string; phase: string; count: number; issue?: string | null };
+type SearchSourceState = { id?: string; name: string; phase: string; count: number; issue?: string | null };
 type SearchResponse = {
   items: TorrentResult[];
   partial: boolean;
+  viewId?: string;
+  total?: number;
+  searching?: boolean;
+  facets?: Record<string, string[]>;
   hiddenByFilters?: number;
   sources?: SearchSourceState[];
 };
@@ -115,31 +120,40 @@ function TorrentSearch({
 }) {
   const [source, setSource] = useState("all"),
     [filter, setFilter] = useState(preset.filter || "Movies"),
-    [results, setResults] = useState<TorrentResult[] | null>(null),
-    [summary, setSummary] = useState<Omit<SearchResponse, "items"> | null>(null),
+    [snapshot, setSnapshot] = useState<SearchResponse | null>(null),
+    [view, setView] = useState<SearchResponse | null>(null),
+    [selection, setSelection] = useState<SearchSelection>(defaultSearchSelection),
     [added, setAdded] = useState<Record<string, string>>({}),
     [sort, setSort] = useState("seeds");
   const { run, busy, disabled } = useAction(actions);
   const jackettEnabled = actions.remote.state?.settings.jackettEnabled === true;
   const preferRussian = actions.remote.state?.settings.torrentSearch.preferRussian ?? true;
   const searchVersion = useRef(0);
+  const activeSearch = useRef<AbortController | null>(null);
   useEffect(() => {
     searchVersion.current++;
-    setResults(null); setSummary(null);
+    setSnapshot(null);
+    setView(null);
+    setSelection(defaultSearchSelection);
     if (!jackettEnabled && source === "jackett") {
       setSource("builtin");
       setFilter(current => current === "All" ? "Movies" : current);
     }
-    return () => { searchVersion.current++; };
+    return () => { searchVersion.current++; activeSearch.current?.abort(); };
   }, [source, jackettEnabled, filter, preset, query]);
   useEffect(() => {
     setFilter(preset.filter || "Movies");
-    setResults(null);
-    setSummary(null);
+    setSnapshot(null);
+    setView(null);
   }, [preset]);
   const search = async () => {
     if (!query.trim() || (source === "jackett" && !jackettEnabled)) return;
     const version = ++searchVersion.current;
+    const controller = new AbortController();
+    activeSearch.current = controller;
+    setSnapshot(null);
+    setView(null);
+    const accept = (data: SearchResponse) => { if (version === searchVersion.current) setSnapshot(data); };
     const titleMatches = query.trim() === preset.query.trim();
     const response = await run<SearchResponse>(
       "search",
@@ -151,13 +165,32 @@ function TorrentSearch({
         year: titleMatches ? preset.year : undefined,
         tmdbId: titleMatches ? preset.tmdbId : undefined,
       },
+      accept,
+      controller.signal,
     );
-    if (response && version === searchVersion.current) {
-      const { items, ...details } = response;
-      setResults(items);
-      setSummary(details);
-    }
+    if (activeSearch.current === controller) activeSearch.current = null;
+    if (response) accept(response);
   };
+  const cancel = () => {
+    searchVersion.current++;
+    activeSearch.current?.abort();
+    activeSearch.current = null;
+    setSnapshot(current => current ? { ...current, searching: false } : current);
+  };
+  const isDefault = selection.sort === "Recommended" && !selection.minBytes && !selection.maxBytes &&
+    !selection.minSeeds && Object.values(selection.facets).every(values => values.length === 0);
+  const remoteCommand = actions.remote.command;
+  const notify = actions.notify;
+  useEffect(() => {
+    if (!snapshot?.viewId || isDefault) { setView(null); return; }
+    let live = true;
+    const timer = setTimeout(() => {
+      void remoteCommand<SearchResponse>("search.view", { viewId: snapshot.viewId, ...selection })
+        .then(response => { if (live) setView(response); })
+        .catch(error => { if (live) notify(error instanceof Error ? error.message : t("Операция не выполнена.")); });
+    }, 140);
+    return () => { live = false; clearTimeout(timer); };
+  }, [snapshot, selection, isDefault, remoteCommand, notify]);
   const add = async (result: TorrentResult) => {
     const response = await run<{ hash: string }>("library.add", {
       handle: result.handle,
@@ -168,14 +201,16 @@ function TorrentSearch({
       actions.openItem(response.hash);
     }
   };
-  const sorted =
-    results &&
+  const summary = !isDefault && view?.viewId === snapshot?.viewId ? view ?? snapshot : snapshot;
+  const results = summary?.items ?? null;
+  const sorted = summary?.viewId ? results : results &&
     [...results].sort((a, b) => {
       const priority = preferRussian ? (b.russianRank ?? 0) - (a.russianRank ?? 0) : 0;
       return priority || (sort === "size" ? (b.size ?? -1) - (a.size ?? -1) : (b.seeds ?? -1) - (a.seeds ?? -1));
     });
   const hidden = summary?.hiddenByFilters ?? 0;
-  const sources = summary?.sources ?? [];
+  const sources = snapshot?.sources ?? [];
+  const sourceNames = Object.fromEntries(sources.map(item => [item.id ?? item.name, item.name]));
   return (
     <>
       <label className="field">
@@ -220,6 +255,7 @@ function TorrentSearch({
         >
           {busy ? t("Поиск…") : t("Найти")}
         </Button>
+        {busy && activeSearch.current && <Button onClick={cancel} type="button">{t("Отменить", "Cancel")}</Button>}
       </form>
       <div className="chips">
         {[
@@ -238,9 +274,11 @@ function TorrentSearch({
       </div>
       {sources.length > 0 && (
         <div className="chips muted" aria-label={t("Статусы источников", "Source statuses")}>
-          {sources.map((item) => <span key={item.name}>{item.name} · {sourceStatus(item)}</span>)}
+          {sources.map((item) => <span key={item.id ?? item.name}>{item.name} · {sourceStatus(item)}</span>)}
         </div>
       )}
+      {snapshot?.viewId && <ReleaseSearchControls available={snapshot.facets ?? {}} names={sourceNames}
+        selection={selection} total={summary?.total ?? 0} onChange={setSelection} />}
       {hidden > 0 && sorted && sorted.length > 0 && (
         <p className="muted">{t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)}</p>
       )}
@@ -260,6 +298,8 @@ function TorrentSearch({
         <Empty icon="search" title={t("Какой фильм посмотрим?")}>
           {t("Введите название. Раздачи появятся после поиска.")}{" "}
         </Empty>
+      ) : sorted.length === 0 && snapshot?.searching ? (
+        <div className="loading"><span className="spinner" />{t("Ищем на ваших трекерах…")}</div>
       ) : sorted.length === 0 ? (
         <Empty icon="search" title={hidden > 0
           ? t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)
@@ -270,7 +310,7 @@ function TorrentSearch({
         </Empty>
       ) : (
         <>
-          <div className="results-heading">
+          {!snapshot?.viewId && <div className="results-heading">
             <span>
               {sorted.length}
               {t("раздач")}{" "}
@@ -283,7 +323,7 @@ function TorrentSearch({
               <option value="seeds">{t("Больше сидов")} </option>
               <option value="size">{t("По размеру")} </option>
             </select>
-          </div>
+          </div>}
           {summary?.partial && (
             <p className="notice">
               {t("Некоторые индексаторы вернули неполные результаты.")}{" "}

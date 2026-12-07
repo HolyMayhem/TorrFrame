@@ -4,7 +4,7 @@ import tv.torrframe.core.telemetry.TelemetryFeature
 import tv.torrframe.core.localization.withUiLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.collect
 import tv.torrframe.features.torrentsearch.data.*
 import tv.torrserve.torrentsearch.model.*
 import org.json.JSONArray
@@ -31,12 +31,17 @@ class RemoteCommands(private val graph: AppGraph) {
         data class Legacy(val value: SearchResult, val catalogMetadata: Metadata?) : TorrentHandle
         data class Shared(val value: TorrentResult, val catalogMetadata: Metadata?) : TorrentHandle
     }
+    private class SearchPage(val series: Boolean, val metadata: Metadata?, val saved: Map<String, Metadata>) {
+        @Volatile var snapshot = SearchSnapshot()
+        val handles = linkedMapOf<String, String>()
+    }
+    private val searches = LinkedHashMap<String, Handle<SearchPage>>()
     private val torrents = LinkedHashMap<String, Handle<TorrentHandle>>()
     private val catalog = RemoteCatalog(graph)
     private val matches = LinkedHashMap<String, Handle<MetadataMatch>>()
-    @Synchronized private fun <T> register(map: LinkedHashMap<String, Handle<T>>, session: RemoteSession, value: T): String {
+    @Synchronized private fun <T> register(map: LinkedHashMap<String, Handle<T>>, session: RemoteSession, value: T, limit: Int = 400): String {
         map.entries.removeAll { it.value.expires < System.currentTimeMillis() }
-        while (map.size >= 400) map.remove(map.keys.first())
+        while (map.size >= limit) map.remove(map.keys.first())
         val id = UUID.randomUUID().toString(); map[id] = Handle(session.id, value, System.currentTimeMillis() + 600_000); return id
     }
     @Synchronized private fun <T> get(map: LinkedHashMap<String, Handle<T>>, session: RemoteSession, id: String): T {
@@ -45,10 +50,16 @@ class RemoteCommands(private val graph: AppGraph) {
     private fun hash(args: JSONObject) = args.getString("hash").also { require(it.matches(Regex("[a-f0-9]{40}|[a-f0-9]{64}"))) }
     private fun confirmed(args: JSONObject) { require(args.optBoolean("confirmed")) }
     private fun value(args: JSONObject, key: String, limit: Int = 250) = args.getString(key).also { require(it.length <= limit) }
-    suspend fun execute(session: RemoteSession, type: String, args: JSONObject): JSONObject {
+    suspend fun execute(session: RemoteSession, type: String, args: JSONObject, progress: (JSONObject) -> Unit = {}): JSONObject {
         graph.ready.await()
         val context = graph.app.withUiLanguage(args.optString("_language", graph.settings.state.value.uiLanguage))
         return when (type) {
+            "search.view" -> {
+                val id = value(args, "viewId", 36)
+                val page = get(searches, session, id)
+                val (filters, sort) = releaseFilters(args)
+                searchView(session, id, page, filters, sort)
+            }
             "search" -> {
                 val query = value(args, "query"); require(query.isNotBlank())
                 val filter = args.optString("filter", "All"); require(filter in listOf("All", "Movies", "TV Shows"))
@@ -89,23 +100,21 @@ class RemoteCommands(private val graph: AppGraph) {
                     val target = config.prepare(SearchTarget(query, args.optString("originalTitle"),
                         args.optInt("year").takeIf { it in 1800..2200 }, if (filter == "TV Shows") MediaType.Series else MediaType.Movie,
                         args.optInt("tmdbId").takeIf { it > 0 }), options)
-                    val page = engine.search(target, options).last()
-                    if (page.sources.any { it.answered }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
-                    JSONObject().put("partial", page.sources.any { it.phase.hasProblem })
-                        .put("hiddenByFilters", page.hiddenByFilters)
-                        .put("sources", JSONArray(page.sources.map {
-                            JSONObject().put("id", it.id).put("name", it.name).put("phase", it.phase.name).put("count", it.count)
-                                .put("issue", it.issue?.name ?: JSONObject.NULL)
-                        }))
-                        .put("items", JSONArray(page.results.take(200).map { result ->
-                            JSONObject().put("handle", register(torrents, session, TorrentHandle.Shared(result, catalogMetadata))).put("title", result.title)
-                                .put("size", (result.sizeBytes ?: tv.torrserve.torrentsearch.model.TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
-                                .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
-                                .put("russianRank", result.russianPriority).put("sourceIds", JSONArray(result.sourceIds))
-                                .put("sourceNames", JSONArray(result.sourceNames)).put("publishedAt", result.publishedAt ?: JSONObject.NULL)
-                                .put("tracker", result.trackers.joinToString(" · ")).put("quality", result.quality)
-                                .put("release", result.release.json()).put("providerRelease", result.providerMetadata.json()).put("metadata", existing[result.infoHash]?.metadata?.json() ?: JSONObject.NULL)
-                        }))
+                    val page = SearchPage(target.type == MediaType.Series, catalogMetadata,
+                        existing.mapNotNull { (hash, row) -> row.metadata?.let { hash to it } }.toMap())
+                    val viewId = register(searches, session, page, limit = 16)
+                    var lastPublished = -1L
+                    engine.search(target, options).collect { snapshot ->
+                        page.snapshot = snapshot
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (snapshot.searching && (lastPublished < 0 || now - lastPublished >= 350)) {
+                            val partial = searchView(session, viewId, page)
+                            progress(partial)
+                            lastPublished = now
+                        }
+                    }
+                    if (page.snapshot.sources.any { it.answered }) graph.telemetry.record(TelemetryFeature.TorrentSearch)
+                    searchView(session, viewId, page)
                 }
             }
             "library.add" -> {
@@ -249,6 +258,38 @@ class RemoteCommands(private val graph: AppGraph) {
         check(job != null); job.join(); check(!graph.updates.state.value.failed)
         return RemoteJson.updates(graph)
     }
+    private fun searchView(session: RemoteSession, id: String, page: SearchPage,
+        filters: ReleaseFilters = ReleaseFilters(), sort: ReleaseSort = ReleaseSort.Recommended): JSONObject {
+        val snapshot = page.snapshot
+        val filtered = filters.apply(snapshot, page.series, sort)
+        val facets = ReleaseFilters.facets(snapshot.results, page.series)
+        val items = synchronized(page.handles) {
+            filtered.results.take(200).map { result ->
+                val handle = page.handles.getOrPut(result.key) {
+                    register(torrents, session, TorrentHandle.Shared(result, page.metadata), limit = 3200)
+                }
+                // Late duplicate merging can make an already displayed release more complete.
+                synchronized(this) {
+                    torrents[handle]?.let { torrents[handle] = it.copy(value = TorrentHandle.Shared(result, page.metadata)) }
+                }
+                JSONObject().put("handle", handle).put("title", result.title.take(500))
+                    .put("size", (result.sizeBytes ?: TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
+                    .put("seeds", result.seeds ?: JSONObject.NULL).put("peers", result.peers ?: JSONObject.NULL)
+                    .put("russianRank", result.russianPriority).put("sourceIds", JSONArray(result.sourceIds))
+                    .put("sourceNames", JSONArray(result.sourceNames)).put("publishedAt", result.publishedAt ?: JSONObject.NULL)
+                    .put("tracker", result.trackers.joinToString(" · ").take(300)).put("quality", result.quality)
+                    .put("release", result.release.json()).put("providerRelease", result.providerMetadata.json())
+                    .put("metadata", page.saved[result.infoHash]?.json() ?: JSONObject.NULL)
+            }
+        }
+        return JSONObject().put("viewId", id).put("partial", snapshot.sources.any { it.phase.hasProblem })
+            .put("searching", snapshot.searching).put("total", filtered.results.size)
+            .put("hiddenByFilters", filtered.hiddenByFilters).put("facets", facets.facetsJson())
+            .put("sources", JSONArray(snapshot.sources.map {
+                JSONObject().put("id", it.id).put("name", it.name).put("phase", it.phase.name).put("count", it.count)
+                    .put("issue", it.issue?.name ?: JSONObject.NULL)
+            })).put("items", JSONArray(items))
+    }
     private suspend fun updateSettings(args: JSONObject) {
         val expected = args.getLong("revision")
         val edits = args.getJSONObject("edits")
@@ -262,7 +303,7 @@ class RemoteCommands(private val graph: AppGraph) {
             next
         }
     }
-    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
+    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "search.view", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.testSearchSource", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",

@@ -1678,3 +1678,19 @@ a.button { color: inherit; text-decoration: none; }
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 .library-season-heading { margin: 14px 0 2px; font-size: .95rem; }
+
+
+.release-controls {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.release-controls .results-heading { margin: 0; }
+.release-filter-options { display: grid; gap: 12px; padding-block-start: 12px; }
+.release-filter-options fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.release-filter-options legend { margin-block-end: 6px; }
+.release-filter-options .field-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}

@@ -28,6 +28,10 @@ import java.util.Locale
 @Composable internal fun torrentText(en: String, ru: String) = if(LocalUiLanguage.current=="ru") ru else en
 @Composable fun TorrentSearchScreen(state: TorrentSearchUi, vm: TorrentSearchViewModel, entryFocus: FocusRequester,
     back: () -> Unit) {
+    val series = state.target?.type == MediaType.Series
+    val snapshot = remember(state.snapshot, state.filters, state.sort, series) { state.filters.apply(state.snapshot, series, state.sort) }
+    val facets = remember(state.snapshot.results, series) { ReleaseFilters.facets(state.snapshot.results, series) }
+    var resultControl by remember(state.target) { mutableStateOf<ResultControl?>(null) }
     val list = rememberLazyListState()
     val listFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
@@ -40,7 +44,7 @@ import java.util.Locale
     BackHandler(onBack=back)
     Column(Modifier.fillMaxSize().testTag("torrentsearch:screen"),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            TvBackAction(Modifier.focusRequester(entryFocus).focusProperties { if(state.snapshot.results.isNotEmpty()) down=listFocus }
+            TvBackAction(Modifier.focusRequester(entryFocus).focusProperties { if(snapshot.results.isNotEmpty()) down=listFocus }
                 .testTag("torrentsearch:back"),back)
             Column(Modifier.weight(1f)) {
                 TvText(when (state.source) {
@@ -51,51 +55,38 @@ import java.util.Locale
                 TvText(state.target?.title.orEmpty(),color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis,translate=false)
             }
             TvAction(torrentText("Retry","Повторить"),enabled=state.adding==null,
-                modifier=Modifier.focusProperties { if(state.snapshot.results.isNotEmpty()) down=listFocus }.testTag("torrentsearch:retry"),action=vm::retry)
+                modifier=Modifier.focusProperties { if(snapshot.results.isNotEmpty()) down=listFocus }.testTag("torrentsearch:retry"),action=vm::retry)
         }
-        TvAction(if (state.source == TorrentSearchSource.All) "TorrentSearch" else torrentText("All active sources", "Все активные источники"),
-            enabled = state.adding == null, translate = false) {
-            vm.source(if (state.source == TorrentSearchSource.All) TorrentSearchSource.Builtin else TorrentSearchSource.All)
-        }
-        TvText(state.queries.joinToString(" / "),color=Muted,maxLines=2,translate=false,modifier=Modifier.testTag("torrentsearch:query"))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TvText(torrentText("Seeds ↓","Сиды ↓"),color=Accent)
-            Column(horizontalAlignment = Alignment.End) {
-                TvText(if(state.searching) torrentText("Searching…","Поиск…") else torrentText("Results: ","Найдено: ")+state.snapshot.results.size,
-                    color=Muted,modifier=Modifier.testTag("torrentsearch:status"))
-                if (state.snapshot.hiddenByFilters > 0 && (state.searching || state.snapshot.results.isNotEmpty())) {
-                    TvText(hiddenByFilters(state.snapshot.hiddenByFilters), color = Muted)
-                }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TvAction(torrentText("Filters", "Фильтры") + state.filters.activeCount.takeIf { it > 0 }?.let { " ($it)" }.orEmpty(),
+                enabled = state.snapshot.results.isNotEmpty(), translate = false) { resultControl = ResultControl.Filters }
+            TvAction(torrentText("Sort", "Сортировка"), enabled = state.snapshot.results.isNotEmpty(), translate = false) {
+                resultControl = ResultControl.Sort
             }
+            TvAction(torrentText("Sources", "Источники"), translate = false) { resultControl = ResultControl.Sources }
         }
+        TvText(torrentText("Results: ${snapshot.results.size}", "Найдено: ${snapshot.results.size}"), color = Muted,
+            modifier = Modifier.testTag("torrentsearch:status"))
+        if (snapshot.hiddenByFilters > 0 && snapshot.results.isNotEmpty()) TvText(hiddenByFilters(snapshot.hiddenByFilters), color = Muted)
         if(state.searching) {
             val finished=state.snapshot.sources.count { it.phase !in setOf(SourcePhase.Waiting,SourcePhase.Searching) }
             Box(Modifier.fillMaxWidth().height(3.dp).background(Outline).testTag("torrentsearch:loading")) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth((finished.toFloat()/state.snapshot.sources.size.coerceAtLeast(1)).coerceAtLeast(.03f)).background(Accent))
             }
         }
-        val television = LocalTvLayout.current.television
-        val sources: @Composable () -> Unit = {
-            state.snapshot.sources.forEach { source ->
-                TvText("${source.name} · ${sourceStatus(source)}",style=MaterialTheme.typography.labelLarge,color=Muted,translate=false)
-            }
-        }
-        if (television) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) { sources() }
-        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) { sources() }
         val failed=state.snapshot.sources.count { it.phase.hasProblem }
-        if(failed>0 && state.snapshot.results.isNotEmpty()) TvText(torrentText("Some sources returned incomplete results.","Часть источников вернула неполную выдачу."),color=Muted)
+        if(failed>0 && snapshot.results.isNotEmpty()) TvText(torrentText("Some sources returned incomplete results.","Часть источников вернула неполную выдачу."),color=Muted)
         if(state.adding!=null) TvText(torrentText("Adding / loading video files…","Добавление / загрузка списка видео…"),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"))
         if(state.actionError!=null) TvText(actionError(state.actionError),color=Muted,modifier=Modifier.testTag("torrentsearch:action-error"))
-        if(!state.searching && state.snapshot.results.isEmpty()) TvText(
-            if(state.snapshot.hiddenByFilters > 0) hiddenByFilters(state.snapshot.hiddenByFilters)
+        if(!state.searching && snapshot.results.isEmpty()) TvText(
+            if(snapshot.hiddenByFilters > 0) hiddenByFilters(snapshot.hiddenByFilters)
             else if(state.snapshot.sources.isEmpty() && !state.searchError) torrentText("No enabled sources support this title. Choose sources in TorrentSearch settings.","Нет включённых источников для этого типа. Выберите их в настройках TorrentSearch.")
             else if(state.searchError || (failed>0 && failed==state.snapshot.sources.size)) torrentText("Search could not finish. Check the source statuses and retry.","Поиск не завершился. Проверьте статусы источников и повторите поиск.")
             else torrentText("No torrents found.","Раздачи не найдены."),color=Muted,modifier=Modifier.testTag("torrentsearch:empty"))
         LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth().focusRequester(listFocus).onFocusChanged { resultsHaveFocus=it.hasFocus }.focusGroup().testTag("torrentsearch:results"),
             contentPadding=PaddingValues(6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(state.snapshot.results,key={ _,row -> row.key }) { index,row ->
+            itemsIndexed(snapshot.results,key={ _,row -> row.key }) { index,row ->
                 TorrentRow(row,Modifier.fillMaxWidth()
                     .then(if(row.key==focusedKey)Modifier.focusRequester(rowFocus) else Modifier)
                     .focusProperties { if(index==0)up=entryFocus }
@@ -105,15 +96,15 @@ import java.util.Locale
     }
     LaunchedEffect(state.target) { withFrameNanos { }; entryFocus.requestFocus() }
     // Preserve the selected identity when a late source inserts higher-seeded torrents above it.
-    LaunchedEffect(state.snapshot.results.map { it.key }) {
-        val index=state.snapshot.results.indexOfFirst { it.key==focusedKey }
+    LaunchedEffect(snapshot.results.map { it.key }) {
+        val index=snapshot.results.indexOfFirst { it.key==focusedKey }
         if(index>=0 && resultsHaveFocus && windowFocused && selected==null && state.files.isEmpty()) {
             list.scrollToItem(index);withFrameNanos { };runCatching { rowFocus.requestFocus() }
         }
     }
     LaunchedEffect(restoreFocus,windowFocused) {
         if(restoreFocus && windowFocused) {
-            val index=state.snapshot.results.indexOfFirst { it.key==focusedKey }
+            val index=snapshot.results.indexOfFirst { it.key==focusedKey }
             if(index>=0)list.scrollToItem(index)
             withFrameNanos { };withFrameNanos { }
             runCatching { rowFocus.requestFocus() }.onFailure { entryFocus.requestFocus() }
@@ -122,6 +113,9 @@ import java.util.Locale
     }
     LaunchedEffect(state.adding,state.added,state.files,state.play) {
         if(selected!=null && state.adding==null && state.actionError==null && selected!!.key in state.added) dismiss()
+    }
+    resultControl?.let { control ->
+        ResultControls(control, state, facets, vm) { resultControl = null }
     }
     selected?.let { row -> ActionMenu(row,state,vm,::dismiss) }
     if(state.files.isNotEmpty()) VideoFilesMenu(state,vm) { vm.closeFiles();restoreFocus=true }
@@ -136,7 +130,7 @@ import java.util.Locale
 @Composable private fun hiddenByFilters(count: Int) =
     torrentText("Hidden by filters: $count", "Скрыто фильтрами: $count")
 
-@Composable private fun sourceStatus(source: SourceState): String {
+@Composable internal fun sourceStatus(source: SourceState): String {
     val count = source.count
     return when (source.phase) {
         SourcePhase.Waiting -> torrentText("waiting", "ожидание")

@@ -16,8 +16,11 @@ data class RemoteOperation(val id: String, val owner: String, val requestId: Str
     fun json(includeResult: Boolean = false) = JSONObject().put("id", id).put("requestId", requestId).put("type", type)
         .put("status", status).put("error", error).put("conflict", conflict).apply { if (includeResult) put("result", result ?: JSONObject.NULL) }
 }
-class RemoteOperations(private val scope: CoroutineScope, private val execute: suspend (RemoteSession, String, JSONObject) -> JSONObject,
+class RemoteOperations(private val scope: CoroutineScope, private val execute: suspend (RemoteSession, String, JSONObject, (JSONObject) -> Unit) -> JSONObject,
     private val errorMessage: (Exception, String) -> String) {
+    constructor(scope: CoroutineScope, execute: suspend (RemoteSession, String, JSONObject) -> JSONObject,
+        errorMessage: (Exception, String) -> String) : this(scope, { session, type, args, _ -> execute(session, type, args) }, errorMessage)
+
     private val records = LinkedHashMap<String, RemoteOperation>()
     private val jobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
     private val permits = Semaphore(2)
@@ -33,17 +36,31 @@ class RemoteOperations(private val scope: CoroutineScope, private val execute: s
         val language = request.optString("language", "en"); require(language in listOf("ru", "en"))
         val requestId = request.getString("requestId"); require(requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")))
         records.values.firstOrNull { it.owner == session.id && it.requestId == requestId }?.let { return JSONObject().put("operationId", it.id) }
+        val type = request.getString("type")
+        val args = request.optJSONObject("args") ?: JSONObject()
+        if (type == "search.cancel") {
+            val target = records[args.getString("operationId")]
+            if (target?.owner == session.id && target.type == "search") jobs[target.id]?.cancel()
+            return JSONObject().put("operationId", target?.id?.takeIf { target.owner == session.id } ?: "")
+        }
         check(records.values.count { it.status == "running" } < 8)
         if (records.size >= 32) records.entries.firstOrNull { it.value.status != "running" }?.let { records.remove(it.key) }
-        val type = request.getString("type"); require(type in RemoteCommands.supported)
-        val args = request.optJSONObject("args") ?: JSONObject()
+        require(type in RemoteCommands.supported)
         val operation = RemoteOperation(UUID.randomUUID().toString(), session.id, requestId, type)
         records[operation.id] = operation
         mutable.tryEmit(operation.json())
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val result = withTimeout(minOf(if (type == "search") 240_000 else 120_000, (session.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))) { permits.withPermit { execute(session, type, args) } }
-                check(result.toString().toByteArray(Charsets.UTF_8).size <= 512 * 1024) { "Remote response limit" }
+                val result = withTimeout(minOf(if (type == "search") 240_000 else 120_000, (session.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))) {
+                    val publish: (JSONObject) -> Unit = { partial ->
+                        if (partial.toString().toByteArray(Charsets.UTF_8).size <= MAX_RESPONSE_BYTES) {
+                            update(operation.copy(result = partial))
+                        }
+                    }
+                    if (type == "search.view") execute(session, type, args, publish)
+                    else permits.withPermit { execute(session, type, args, publish) }
+                }
+                check(result.toString().toByteArray(Charsets.UTF_8).size <= MAX_RESPONSE_BYTES) { "Remote response limit" }
                 update(operation.copy(status = "completed", result = result))
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) {
@@ -55,4 +72,5 @@ class RemoteOperations(private val scope: CoroutineScope, private val execute: s
         jobs[operation.id] = job; job.start()
         return JSONObject().put("operationId", operation.id)
     }
+    private companion object { const val MAX_RESPONSE_BYTES = 512 * 1024 }
 }

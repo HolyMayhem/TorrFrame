@@ -17,13 +17,15 @@ export function useAction(actions: Actions) {
   const run = async <T = Record<string, unknown>>(
     type: Command,
     args: Record<string, unknown> = {},
+    onProgress?: (result: T) => void,
+    searchSignal?: AbortSignal,
   ): Promise<T | undefined> => {
     if (busy) return;
     setBusy(true);
     try {
-      return await actions.remote.command<T>(type, args);
+      return await actions.remote.command<T>(type, args, onProgress, searchSignal);
     } catch (e) {
-      actions.notify(
+      if (!searchSignal?.aborted) actions.notify(
         e instanceof Error ? e.message : t("Операция не выполнена."),
       );
     } finally {

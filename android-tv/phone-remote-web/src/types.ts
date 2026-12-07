@@ -175,6 +175,8 @@ export type Command =
   | "library.magnet"
   | "server.lan"
   | "search"
+  | "search.view"
+  | "search.cancel"
   | "settings.testSearchSource"
   | "library.add"
   | "library.sync"

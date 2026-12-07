@@ -58,10 +58,10 @@ import tv.torrframe.ui.theme.*
     toggleList: ((CatalogItem, CatalogUserList) -> Unit)? = null,
     openRelated: ((CatalogRef) -> Unit)? = null, retryRelated: () -> Unit = {}, moreRelated: () -> Unit = {},
     relatedHeld: ((CatalogItem, FocusRequester) -> Unit)? = null, jackettEnabled: Boolean = false, jackettSearch: ((CatalogItem) -> Unit)? = null,
-    restoreJackettFocus: Boolean = false, retry: () -> Unit) {
+    restoreJackettFocus: Boolean = false, allSearch: ((CatalogItem) -> Unit)? = null, retry: () -> Unit) {
     val backFocus = remember { FocusRequester() }
-    val actionFocus = remember { listOf("torrent", "jackett", "favorite", "later").associateWith { FocusRequester() } }
-    val torrentFocus = actionFocus.getValue(if(torrentSearch!=null) "torrent" else if(jackettEnabled) "jackett" else "favorite")
+    val actionFocus = remember { listOf("all", "torrent", "jackett", "favorite", "later").associateWith { FocusRequester() } }
+    val torrentFocus = actionFocus.getValue(if(allSearch!=null) "all" else if(torrentSearch!=null) "torrent" else if(jackettEnabled) "jackett" else "favorite")
     var focusedAction by remember(state.selected) { mutableStateOf<String?>(null) }
     var actionsFocused by remember { mutableStateOf(false) }
     var restoreActionAfterFailure by remember { mutableStateOf<String?>(null) }
@@ -71,9 +71,9 @@ import tv.torrframe.ui.theme.*
     }
     val heroFocus = remember { FocusRequester() }
     val details = state.details.data
-    val hasActions = torrentSearch != null || toggleList != null || jackettEnabled
+    val hasActions = allSearch != null || torrentSearch != null || toggleList != null || jackettEnabled
     val actions: (@Composable () -> Unit)? = if (details != null && hasActions) {{
-        DetailActions(details.item, state, actionFocus, backFocus, torrentSearch, toggleList, jackettEnabled, jackettSearch,
+        DetailActions(details.item, state, actionFocus, backFocus, torrentSearch, toggleList, jackettEnabled, jackettSearch, allSearch,
             focused = { focusedAction=it }, groupFocused = { actionsFocused=it })
     }} else null
     val backdrop = details?.item?.backdrop.orEmpty()
@@ -203,7 +203,7 @@ import tv.torrframe.ui.theme.*
     }
     LaunchedEffect(state.selected) {
         withFrameNanos { }
-        if (restoreTorrentFocus && torrentSearch!=null && details!=null) { restoreRelatedRow = false; (if(restoreJackettFocus && jackettEnabled) actionFocus.getValue("jackett") else torrentFocus).requestFocus() }
+        if (restoreTorrentFocus && torrentSearch!=null && details!=null) { restoreRelatedRow = false; (if(restoreJackettFocus && jackettEnabled) actionFocus.getValue("jackett") else actionFocus[focusedAction] ?: torrentFocus).requestFocus() }
         else if (!restoreRelatedRow) backFocus.requestFocus()
     }
     LaunchedEffect(restoreRelatedRow, state.related.loading, state.related.items, details != null) {
@@ -299,7 +299,7 @@ import tv.torrframe.ui.theme.*
 
 @Composable private fun DetailActions(item: CatalogItem, state: CatalogUi, focus: Map<String,FocusRequester>,
     back: FocusRequester, torrentSearch: ((CatalogItem) -> Unit)?, toggleList: ((CatalogItem, CatalogUserList) -> Unit)?,
-    jackettEnabled: Boolean, jackettSearch: ((CatalogItem) -> Unit)?, focused: (String) -> Unit, groupFocused: (Boolean) -> Unit) {
+    jackettEnabled: Boolean, jackettSearch: ((CatalogItem) -> Unit)?, allSearch: ((CatalogItem) -> Unit)?, focused: (String) -> Unit, groupFocused: (Boolean) -> Unit) {
     val entry = state.userEntries.firstOrNull { it.ref == item.ref }
     val favorite = entry?.favorite == true
     val later = entry?.watchLater == true
@@ -311,6 +311,9 @@ import tv.torrframe.ui.theme.*
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically) {
         val searchWidth = if (television) Modifier.weight(1f) else Modifier
+        if (allSearch != null) DetailAction(catalogText("Find torrents", "Поиск раздач"),
+            searchWidth.focusRequester(focus.getValue("all")).onFocusChanged { if (it.isFocused) focused("all") }
+                .focusProperties { up = back }.testTag("catalog:all-search"), icon = R.drawable.ic_search) { allSearch(item) }
         DetailAction("TorrentSearch", searchWidth.focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
             .testTag("catalog:torrentsearch"), enabled=torrentSearch!=null, icon=R.drawable.ic_search) { torrentSearch?.invoke(item) }
         if (jackettEnabled) DetailAction("Jackett", searchWidth.focusRequester(focus.getValue("jackett")).onFocusChanged { if(it.isFocused)focused("jackett") }.focusProperties { up=back }.testTag("catalog:jackett"), icon=R.drawable.ic_search, enabled=jackettSearch!=null) { jackettSearch?.invoke(item) }

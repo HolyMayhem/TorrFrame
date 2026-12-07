@@ -33,7 +33,7 @@ import tv.torrframe.ui.theme.*
     showFavorites: Boolean = true, showWatchLater: Boolean = true,
     initialUserList: CatalogUserList? = null, closeUserList: () -> Unit = {}, jackettEnabled: Boolean = false,
     jackettSearch: ((CatalogItem) -> Unit)? = null, restoreJackettFocus: Boolean = false,
-    homeRequest: Int = 0, homeHandled: () -> Unit = {}) {
+    homeRequest: Int = 0, homeHandled: () -> Unit = {}, allSearch: ((CatalogItem) -> Unit)? = null) {
     val vertical = rememberLazyListState()
     val detailStates = rememberSaveableStateHolder()
     val savedDetailEntries = remember { mutableSetOf<Long>() }
@@ -133,7 +133,7 @@ import tv.torrframe.ui.theme.*
         detailStates.SaveableStateProvider(state.detailEntry) {
             CatalogDetailsScreen(state, vm::close, torrentSearch, restoreTorrentFocus, jackettEnabled = jackettEnabled, jackettSearch = jackettSearch, restoreJackettFocus = restoreJackettFocus,
                 toggleList = { item, list -> vm.toggleList(item, list) {} }, openRelated = vm::openRelated,
-                retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held) { vm.open(state.selected, true) }
+                allSearch = allSearch, retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held) { vm.open(state.selected, true) }
         }
     } else if (expandedGroup != null) {
         val group = expandedGroup!!

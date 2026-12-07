@@ -190,6 +190,8 @@ export function useRemote() {
     async <T = Record<string, unknown>>(
       type: Command,
       args: Record<string, unknown> = {},
+      onProgress?: (result: T) => void,
+      searchSignal?: AbortSignal,
     ): Promise<T> => {
       const current = latest.current;
       if (
@@ -232,6 +234,7 @@ export function useRemote() {
             clearTimeout(poll);
             listeners.current.delete(operationId);
             pendingOperations.current.delete(cancel);
+            searchSignal?.removeEventListener("abort", cancelSearch);
           };
           const finish = (op?: Operation, err?: Error) => {
             if (finished) return;
@@ -240,7 +243,10 @@ export function useRemote() {
               reject(err);
               return;
             }
-            if (!op || op.status === "running") return;
+            if (!op || op.status === "running") {
+              if (op?.result != null) onProgress?.(op.result as T);
+              return;
+            }
             cleanup();
             if (op.status === "completed") resolve(op.result as T);
             else {
@@ -253,15 +259,22 @@ export function useRemote() {
             try {
               const op = await getOperation(operationId, owner.signal);
               finish(op);
-              if (!finished) poll = setTimeout(() => void check(), 2500);
+              if (!finished) poll = setTimeout(() => void check(), onProgress ? 850 : 2500);
             } catch (e) {
               if (e instanceof RemoteError && e.authorization)
                 finish(undefined, e);
-              else if (!finished) poll = setTimeout(() => void check(), 2500);
+              else if (!finished) poll = setTimeout(() => void check(), onProgress ? 850 : 2500);
             }
           };
           const cancel = () =>
             finish(undefined, new RemoteError(t("Операция отменена.")));
+          const cancelSearch = () => {
+            if (type !== "search") return;
+            void submit("search.cancel", { operationId }, current.csrf, owner.signal).catch(() => {});
+            cancel();
+          };
+          if (searchSignal?.aborted) { cancelSearch(); return; }
+          searchSignal?.addEventListener("abort", cancelSearch, { once: true });
           pendingOperations.current.add(cancel);
           listeners.current.set(operationId, (op) => {
             if (op.status !== "running") void check();

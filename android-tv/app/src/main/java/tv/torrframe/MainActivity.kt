@@ -330,6 +330,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                             val catalog: CatalogViewModel = viewModel(key = "library-list:${list.name}", factory = factory)
                             val catalogState by catalog.state.collectAsStateWithLifecycle()
                             CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
+                                allSearch = { searchCatalogItem(it, TorrentSearchSource.All, catalogState.details.data) },
                                 jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
                                 restoreTorrentFocus = restoreTorrentFocus, refreshRevision = catalogReloads,
                                 jackettEnabled = saved.jackettEnabled, initialUserList = list, closeUserList = { libraryReturnList = list; libraryList = null })
@@ -339,6 +340,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
                         val catalog: CatalogViewModel = viewModel(factory = factory)
                         val catalogState by catalog.state.collectAsStateWithLifecycle()
                         CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
+                                allSearch = { searchCatalogItem(it, TorrentSearchSource.All, catalogState.details.data) },
                                 jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
                             restoreTorrentFocus=restoreTorrentFocus,refreshRevision=catalogReloads,
                             homeRequest=catalogHomeRequest, homeHandled={ catalogHomeRequest=0 },
