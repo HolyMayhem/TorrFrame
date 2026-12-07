@@ -17,6 +17,7 @@ type SearchResponse = {
   searching?: boolean;
   facets?: Record<string, string[]>;
   hiddenByFilters?: number;
+  hiddenByPolicy?: number;
   sources?: SearchSourceState[];
 };
 
@@ -225,6 +226,7 @@ function TorrentSearch({
       return priority || (sort === "size" ? (b.size ?? -1) - (a.size ?? -1) : (b.seeds ?? -1) - (a.seeds ?? -1));
     });
   const hidden = summary?.hiddenByFilters ?? 0;
+  const excluded = summary?.hiddenByPolicy ?? 0;
   const sources = snapshot?.sources ?? [];
   const sourceNames = Object.fromEntries(sources.map(item => [item.id ?? item.name, item.name]));
   return (
@@ -295,6 +297,9 @@ function TorrentSearch({
       )}
       {snapshot?.viewId && <ReleaseSearchControls available={snapshot.facets ?? {}} names={sourceNames}
         selection={selection} total={summary?.total ?? 0} onChange={setSelection} />}
+      {excluded > 0 && <p className="muted">{t(
+        `Исключено настройками TorrentSearch: ${excluded}`, `Excluded by TorrentSearch settings: ${excluded}`
+      )}</p>}
       {hidden > 0 && sorted && sorted.length > 0 && (
         <p className="muted">{t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)}</p>
       )}
@@ -320,7 +325,8 @@ function TorrentSearch({
         <Empty icon="search" title={hidden > 0
           ? t(`Скрыто фильтрами: ${hidden}`, `Hidden by filters: ${hidden}`)
           : summary?.partial ? t("Поиск не завершился", "Search was incomplete") : t("Ничего не найдено")}>
-          {hidden > 0 ? t("Проверьте фильтры TorrentSearch.", "Check the TorrentSearch filters.")
+          {hidden > 0 ? t("Сбросьте фильтры текущего поиска.", "Reset the filters for this search.")
+            : excluded > 0 ? t("Измените настройки TorrentSearch и повторите поиск.", "Change the TorrentSearch settings and search again.")
             : summary?.partial ? t("Проверьте статусы источников.", "Check the source statuses.")
             : t("Попробуйте другое название или измените категорию.")}
         </Empty>

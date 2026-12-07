@@ -52,6 +52,10 @@ internal fun LazyListScope.torrentSearchSettingsItems(s:TorrentSearchOptions, pr
             }
         }
     } }
+    item("ts:policy") {
+        TvText(text("These resolution, format, size and seed limits apply to every search. To include excluded results, change the settings and run the search again.",
+            "Ограничения по разрешению, формату, размеру и сидам действуют во всех поисках. Чтобы включить исключённые раздачи, измените настройки и повторите поиск."), color = Muted)
+    }
     item("ts:resolution") {
         SettingsGroup(text("Video resolution","Разрешение видео")) {
             MultiChoices(TorrentSearchOptions.RESOLUTIONS,s.resolutions,"resolution") { values -> change { it.copy(resolutions=values) } }

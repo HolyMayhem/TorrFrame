@@ -29,7 +29,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     private val prepare: suspend (SearchTarget,TorrentSearchOptions) -> SearchTarget = { target, _ -> target },
     private val jackettEngine: TorrentSearchEngine? = null,
     private val unifiedEngine: TorrentSearchEngine = engine,
-    private val onBuiltinSearch: () -> Unit = {},
+    private val onTorrentSearch: () -> Unit = {},
     private val observedReleases: suspend () -> Map<String, ReleaseMetadata> = { emptyMap() }) : ViewModel() {
     private val mutable = MutableStateFlow(TorrentSearchUi())
     val state = mutable.asStateFlow()
@@ -44,7 +44,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 entry.getOrNull(1)?.let {
                     SearchAlias(entry[0], it, entry[0] in saved.get<ArrayList<String>>("torrentTransliterations").orEmpty())
                 }
-            }, saved["torrentEndYear"]),
+            }, saved["torrentEndYear"], imdbId = saved["torrentImdbId"]),
             TorrentSearchSource.entries.firstOrNull { it.name == saved.get<String>("torrentSource") } ?: TorrentSearchSource.Builtin,
             saved.get<String>("torrentCatalogMetadata")?.let { runCatching { Metadata.from(JSONObject(it)) }.getOrNull() }) }
     }
@@ -55,6 +55,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
         saved["torrentSource"] = source.name; saved["torrentTitle"] = target.title; saved["torrentOriginal"] = target.originalTitle; saved["torrentYear"] = target.year; saved["torrentType"] = target.type.name; saved["torrentTmdbId"] = target.tmdbId
         saved["torrentAliases"] = ArrayList(target.aliases.flatMap { listOf(it.title, it.language) })
         saved["torrentEndYear"] = target.seriesEndYear
+        saved["torrentImdbId"] = target.imdbId
         saved["torrentTransliterations"] = ArrayList(target.aliases.filter { it.transliteration }.map { it.title })
         mutable.value = TorrentSearchUi(target=target,queries=target.queries(),starting=true,source=source)
         searchJob = viewModelScope.launch {
@@ -72,15 +73,15 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                         TorrentSearchSource.Builtin -> it
                     }
                 }.normalized()
-                val queryTarget=if(searchEngine.providers.any { target.type in it.types && config.enabledProviders?.contains(it.id)!=false })prepare(target,config)else target
+                val queryTarget=if(searchEngine.providers.any { it.enabled && target.type in it.types && config.enabledProviders?.contains(it.id) != false })prepare(target,config)else target
                 if(version!=generation)return@launch
                 mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian, config.preferredTitleLanguages)) }
                 var used = false
                 searchEngine.search(queryTarget, config, observedReleases()).collect { snapshot ->
                     if (version == generation) {
-                        if (!used && source == TorrentSearchSource.Builtin && snapshot.sources.any { it.answered }) {
+                        if (!used && source != TorrentSearchSource.Jackett && snapshot.sources.any { it.answered }) {
                             used = true
-                            onBuiltinSearch()
+                            onTorrentSearch()
                         }
                         mutable.update { it.copy(snapshot=snapshot,starting=false) }
                     }

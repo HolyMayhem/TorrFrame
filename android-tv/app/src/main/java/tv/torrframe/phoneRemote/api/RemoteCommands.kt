@@ -101,6 +101,7 @@ class RemoteCommands(private val graph: AppGraph) {
                     }
                     val options = when (source) {
                         "builtin" -> global
+                        "jackett" -> global.copy(enabledProviders = setOf("jackett"))
                         "all" -> global.copy(enabledProviders = global.enabledProviders?.plus(graph.externalSources.map { it.id }))
                         else -> {
                             require(graph.externalSources.any { it.id == source })
@@ -324,7 +325,8 @@ class RemoteCommands(private val graph: AppGraph) {
         }
         return JSONObject().put("viewId", id).put("version", version).put("partial", snapshot.sources.any { it.phase.hasProblem })
             .put("searching", snapshot.searching).put("total", filtered.results.size)
-            .put("hiddenByFilters", filtered.hiddenByFilters).put("facets", facets.facetsJson())
+            .put("hiddenByPolicy", snapshot.hiddenByFilters)
+            .put("hiddenByFilters", filtered.hiddenByFilters - snapshot.hiddenByFilters).put("facets", facets.facetsJson())
             .put("sources", JSONArray(snapshot.sources.map {
                 JSONObject().put("id", it.id).put("name", it.name).put("phase", it.phase.name).put("count", it.count)
                     .put("issue", it.issue?.name ?: JSONObject.NULL)

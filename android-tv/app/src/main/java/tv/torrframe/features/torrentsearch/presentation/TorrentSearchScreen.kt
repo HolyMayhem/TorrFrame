@@ -70,7 +70,12 @@ import java.util.Locale
             overflow = TextOverflow.Ellipsis, translate = false, modifier = Modifier.testTag("torrentsearch:query"))
         TvText(torrentText("Results: ${snapshot.results.size}", "Найдено: ${snapshot.results.size}"), color = Muted,
             modifier = Modifier.testTag("torrentsearch:status"))
-        if (snapshot.hiddenByFilters > 0 && snapshot.results.isNotEmpty()) TvText(hiddenByFilters(snapshot.hiddenByFilters), color = Muted)
+        val hiddenByPolicy = state.snapshot.hiddenByFilters
+        val hiddenBySession = snapshot.hiddenByFilters - hiddenByPolicy
+        if (hiddenByPolicy > 0) TvText(torrentText(
+            "Excluded by TorrentSearch settings: $hiddenByPolicy", "Исключено настройками TorrentSearch: $hiddenByPolicy"),
+            color = Muted)
+        if (hiddenBySession > 0) TvText(hiddenByFilters(hiddenBySession), color = Muted)
         if(state.searching) {
             val finished=state.snapshot.sources.count { it.phase !in setOf(SourcePhase.Waiting,SourcePhase.Searching) }
             Box(Modifier.fillMaxWidth().height(3.dp).background(Outline).testTag("torrentsearch:loading")) {
@@ -82,7 +87,8 @@ import java.util.Locale
         if(state.adding!=null) TvText(torrentText("Adding / loading video files…","Добавление / загрузка списка видео…"),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"))
         if(state.actionError!=null) TvText(actionError(state.actionError),color=Muted,modifier=Modifier.testTag("torrentsearch:action-error"))
         if(!state.searching && snapshot.results.isEmpty()) TvText(
-            if(snapshot.hiddenByFilters > 0) hiddenByFilters(snapshot.hiddenByFilters)
+            if (hiddenBySession > 0) torrentText("Reset filters to see hidden results.", "Сбросьте фильтры, чтобы показать скрытые раздачи.")
+            else if (hiddenByPolicy > 0) torrentText("Change TorrentSearch settings and retry.", "Измените настройки TorrentSearch и повторите поиск.")
             else if(state.snapshot.sources.isEmpty() && !state.searchError) torrentText("No enabled sources support this title. Choose sources in TorrentSearch settings.","Нет включённых источников для этого типа. Выберите их в настройках TorrentSearch.")
             else if(state.searchError || (failed>0 && failed==state.snapshot.sources.size)) torrentText("Search could not finish. Check the source statuses and retry.","Поиск не завершился. Проверьте статусы источников и повторите поиск.")
             else torrentText("No torrents found.","Раздачи не найдены."),color=Muted,modifier=Modifier.testTag("torrentsearch:empty"))
@@ -179,6 +185,7 @@ private fun size(row: TorrentResult): String {
 }
 @Composable private fun releaseScope(scope: ReleaseEpisodes): String {
     val season = scope.seasons?.let { if (it.first == it.last) "S${it.first}" else "S${it.first}–${it.last}" }
+        ?: scope.seasonNumbers.sorted().joinToString(", ") { "S$it" }.ifBlank { null }
     val episodes = scope.episodes.sorted().let {
         when {
             it.isEmpty() -> null

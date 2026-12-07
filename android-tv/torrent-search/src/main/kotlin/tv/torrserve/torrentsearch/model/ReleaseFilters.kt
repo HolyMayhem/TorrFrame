@@ -11,7 +11,7 @@ enum class ReleaseFacet {
             Resolution -> listOfNotNull(resolution)
             Audio -> audioLanguages
             Studio -> studios
-            Season -> scope.seasons?.map(Int::toString).orEmpty()
+            Season -> scope.seasonNumbers.sorted().map(Int::toString)
             Source -> row.sourceIds
             Format -> formats
             Color -> color
