@@ -7,7 +7,6 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
@@ -135,7 +134,8 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             val snapshot = state.value
             if (snapshot.autoCheck && autoCheckDue(System.currentTimeMillis(), snapshot.lastCheck,
                     prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))) {
-                check(automatic = true)?.join()
+                val check = check(automatic = true) ?: return@launch
+                check.join()
                 if (state.value.autoDownload && state.value.asset != null && !state.value.failed) download()
             }
         }
@@ -201,7 +201,17 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             verify(directory.usableSpace >= (asset.size.takeIf { it > 0 } ?: MAX_UPDATE_BYTES) + STORAGE_RESERVE,
                 R.string.update_no_space)
             try {
-                transfer(asset, temporary)
+                try {
+                    transferUpdate(downloadClient, asset, temporary, android.os.SystemClock::elapsedRealtime) { progress ->
+                        mutable.update { it.copy(progress = progress) }
+                    }
+                } catch (e: UpdateDownloadFailure) {
+                    throw UpdateFailure(text(when (e.reason) {
+                        DownloadFailure.TooLarge -> R.string.update_too_large
+                        DownloadFailure.Integrity -> R.string.update_integrity_failed
+                        DownloadFailure.Network -> R.string.update_download_failed
+                    }))
+                }
                 try { verifyArchive(temporary) }
                 catch (_: java.util.zip.ZipException) { throw UpdateFailure(text(R.string.update_invalid_apk)) }
                 ensureActive()
@@ -218,53 +228,6 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val job = downloadJob?.takeIf { it.isActive } ?: return false
         job.cancel()
         return true
-    }
-
-    private suspend fun transfer(asset: UpdateAsset, destination: File) = coroutineScope {
-        val call = downloadClient.newCall(Request.Builder().url(asset.url).build())
-        // Keep the request cancellable while doing blocking file and socket I/O off the main thread.
-        val cancel = launch(start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { call.cancel() }
-        }
-        try {
-            call.execute().use { response ->
-                verify(response.isSuccessful, R.string.update_download_failed)
-                val length = response.body.contentLength()
-                verify(length <= MAX_UPDATE_BYTES, R.string.update_too_large)
-                verify(asset.size <= 0 || length < 0 || length == asset.size, R.string.update_integrity_failed)
-                val total = asset.size.takeIf { it > 0 } ?: length
-                val digest = MessageDigest.getInstance("SHA-256")
-                var bytes = 0L
-                var sampledBytes = 0L
-                var sampledAt = SystemClock.elapsedRealtime()
-                response.body.byteStream().use { input ->
-                    destination.outputStream().use { output ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            bytes += count
-                            verify(bytes <= MAX_UPDATE_BYTES, R.string.update_too_large)
-                            verify(total <= 0 || bytes <= total, R.string.update_integrity_failed)
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - sampledAt >= 500) {
-                                val rate = (bytes - sampledBytes) * 1000 / (now - sampledAt)
-                                mutable.update { it.copy(progress = UpdateProgress(bytes, total, rate)) }
-                                sampledBytes = bytes
-                                sampledAt = now
-                            }
-                        }
-                    }
-                }
-                verify(total <= 0 || bytes == total, R.string.update_integrity_failed)
-                verify(digest.digest().hex() == asset.digest, R.string.update_integrity_failed)
-            }
-        } finally {
-            cancel.cancel()
-        }
     }
 
     @Suppress("DEPRECATION")
@@ -307,6 +270,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         }
         withContext(Dispatchers.IO) {
             val version = verifyArchive(apk)
+            verify(directory.usableSpace >= apk.length() + STORAGE_RESERVE, R.string.update_no_space)
             try {
                 commit(apk, version)
             } catch (_: UnsupportedOperationException) {
@@ -332,6 +296,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         val id = packageInstaller.createSession(params)
         try {
+            check(prefs.edit().putInt("sessionId", id).putLong("targetVersion", version).commit())
             packageInstaller.openSession(id).use { session ->
                 session.openWrite("base.apk", 0, apk.length()).use { output ->
                     apk.inputStream().use { it.copyTo(output) }
@@ -341,7 +306,6 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 val pending = PendingIntent.getBroadcast(app, id, callback, flags)
-                check(prefs.edit().putInt("sessionId", id).putLong("targetVersion", version).commit())
                 mutable.update { it.copy(installing = true, message = text(R.string.update_installing)) }
                 try { session.commit(pending.intentSender) }
                 catch (e: Exception) { pending.cancel(); throw e }

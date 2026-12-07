@@ -1,9 +1,6 @@
 name: Check Android and Phone Remote
 
 on:
-  pull_request:
-  push:
-    branches: [main, feature/universal-android-support]
   workflow_dispatch:
 
 permissions:

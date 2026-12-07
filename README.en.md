@@ -58,7 +58,11 @@ Choose a movie or series, find a torrent, and start watching in the built-in pla
 > [!NOTE]
 > If Android asks, allow the file manager to install apps from this source.
 
-To update TorrFrame, install the new APK over the existing app without uninstalling it first. A regular update keeps your settings and library. The built-in TorrServer is updated with the app.
+For a manual update, Android must accept the new APK over the installed app. This requires the same package and a compatible signing certificate. Such updates preserve settings and the library. A debug-signed test APK is incompatible with the published 1.0 release.
+
+On the universal test branch, open **Settings → Updates** to check the official stable GitHub channel, read the release notes, and download the APK. Automatic checks are on by default and automatic downloads are off. Installation starts at the user's request and requires confirmation on the device running TorrFrame. If Android asks for permission to install from this source, grant it and return to TorrFrame. Installation may interrupt playback. The built-in TorrServer is updated with the app.
+
+PhoneRemote shows the available version, release notes, and download progress. You can request installation from the web remote and confirm it on the device running TorrFrame. Android 17 requires local network permission for PhoneRemote, the built-in TorrServer's LAN mode, and connections to local services. Grant it under the relevant TorrFrame settings category.
 
 ### Phone and tablet controls
 
@@ -104,7 +108,7 @@ Playback controls work with TorrFrame’s built-in player. External player featu
 
 Full title details and similar films use TMDB in every mode. Images have separate fallback addresses. Catalog and image availability depend on access to these services from your network.
 
-To use your own [Jackett](https://github.com/Jackett/Jackett), enable it under **Settings → Jackett** and enter its address and API key. Its search button then appears on title pages. Jackett is optional; TorrentSearch works independently.
+On the universal test branch, connect Jackett, Prowlarr, or JacRed in **Settings → Search**. Enter the endpoint and any required API key. TorrServer Search and TorrServer Torznab use the selected server and depend on its version and configured indexers. Search all active sources from the catalog or run TorrentSearch on its own. Temporary filters apply to the current results. The limits in TorrentSearch settings apply to each search.
 
 Torrent availability and playback speed depend on the search sources, your connection, and the peers sharing the file.
 

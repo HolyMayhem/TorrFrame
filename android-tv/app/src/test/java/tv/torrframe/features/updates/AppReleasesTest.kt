@@ -1,0 +1,99 @@
+package tv.torrframe.features.updates
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONException
+import tv.torrframe.core.network.Http
+import tv.torrframe.core.network.ServiceFailure
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class AppReleasesTest {
+    private val digest = "a".repeat(64)
+
+    @Test fun comparesVersionComponentsAsNumbers() {
+        assertTrue(AppReleases.isNewer("v1.9.5", "1.3.4"))
+        assertTrue(AppReleases.isNewer("1.10.0", "1.9.5"))
+        assertFalse(AppReleases.isNewer("1.0", "1.0.0"))
+        assertFalse(AppReleases.isNewer("1.10.0-rc", "1.9.5"))
+        assertFalse(AppReleases.isNewer("1.0", "1.3.4"))
+        assertFalse(AppReleases.isNewer("1.9223372036854775808", "1.3.4"))
+    }
+
+    @Test fun ignoresDraftsAndPrereleasesEvenWhenTheirTagIsNumeric() {
+        assertNull(selectUpdate(release().put("draft", true), "1.3.4"))
+        assertNull(selectUpdate(release().put("prerelease", true), "1.3.4"))
+        assertNull(selectUpdate(release(), "1.9.5"))
+    }
+
+    @Test fun onlySelectsAnUnambiguousProductionAsset() {
+        val universal = asset("TorrFrame-1.9.5-universal.apk")
+        val response = release(asset("TorrFrame-1.9.5-preview.apk"), asset("app-debug.apk"), universal)
+        val chosen = selectUpdate(response, "1.3.4")!!
+        assertEquals(universal.getString("browser_download_url"), chosen.url)
+        assertEquals(digest, chosen.digest)
+        assertEquals(1234L, chosen.size)
+        assertEquals("<script>alert(1)</script>", chosen.notes)
+        invalid(ReleaseIssue.MissingApk, release(asset("TorrFrame-1.9.5-arm64.apk")))
+        invalid(ReleaseIssue.MissingApk, release(universal, asset("TorrFrame-universal-1.9.5.apk")))
+    }
+
+    @Test fun requiresGithubDigestAndOfficialAssetAddress() {
+        invalid(ReleaseIssue.MissingDigest, release(asset().put("digest", "")))
+        invalid(ReleaseIssue.MissingDigest, release(asset().put("digest", digest)))
+        invalid(ReleaseIssue.Invalid, release(asset().put("browser_download_url", "https://example.test/TorrFrame.apk")))
+        invalid(ReleaseIssue.TooLarge, release(asset().put("size", MAX_UPDATE_BYTES + 1)))
+    }
+
+    @Test fun schedulesAutomaticChecksAfterSuccessAndAfterFailure() {
+        val hour = 3_600_000L
+        val attempt = 50 * hour
+        assertTrue(autoCheckDue(attempt, 0, 0, 0))
+        assertFalse(autoCheckDue(attempt + hour, attempt, attempt, 0))
+        assertTrue(autoCheckDue(attempt + 24 * hour, attempt, attempt, 0))
+        assertFalse(autoCheckDue(attempt + 100, attempt, attempt - hour, attempt + hour / 2))
+        assertTrue(autoCheckDue(attempt + hour / 2, attempt, attempt - hour, attempt + hour / 2))
+        assertTrue(autoCheckDue(attempt - 1, attempt, attempt, 0))
+    }
+
+    @Test fun handlesGitHubResponsesThroughTheNetworkClient() = runBlocking {
+        MockWebServer().use { server ->
+            val http = Http(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                assertEquals("api.github.com", request.url.host)
+                chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
+            }.build())
+            server.enqueue(MockResponse().setBody(release(asset()).toString()))
+            val available = fetchLatestRelease(http, AppReleases.REPOSITORY)
+            assertNotNull(selectUpdate(available, "1.3.4"))
+            assertEquals("/repos/HolyMayhem/TorrFrame/releases/latest", server.takeRequest().path)
+            for (status in listOf(403, 404, 429, 503)) {
+                server.enqueue(MockResponse().setResponseCode(status).addHeader("Retry-After", "90"))
+                val error = runCatching { fetchLatestRelease(http, AppReleases.REPOSITORY) }.exceptionOrNull()
+                assertEquals(status, (error as ServiceFailure).status)
+                assertEquals(90_000L, error.retryAfterMillis)
+            }
+            server.enqueue(MockResponse().setBody("not JSON"))
+            assertTrue(runCatching { fetchLatestRelease(http, AppReleases.REPOSITORY) }.exceptionOrNull() is JSONException)
+        }
+    }
+
+    private fun invalid(issue: ReleaseIssue, release: JSONObject) {
+        assertEquals(issue, assertThrows(InvalidRelease::class.java) {
+            selectUpdate(release, "1.3.4")
+        }.issue)
+    }
+
+    private fun asset(name: String = "TorrFrame-1.9.5.apk") = JSONObject()
+        .put("name", name).put("state", "uploaded").put("digest", "sha256:$digest")
+        .put("browser_download_url", "${AppReleases.URL}/download/v1.9.5/$name").put("size", 1234)
+
+    private fun release(vararg assets: JSONObject) = JSONObject()
+        .put("tag_name", "v1.9.5").put("name", "TorrFrame 1.9.5")
+        .put("published_at", "2026-12-07T10:00:00Z").put("body", "<script>alert(1)</script>")
+        .put("assets", JSONArray(assets.toList()))
+}

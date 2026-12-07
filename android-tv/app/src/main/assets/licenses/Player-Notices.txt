@@ -23,3 +23,9 @@ TorrFrame uses its unmodified shared libraries. See FFmpeg-LGPL-2.1.txt
 for the LGPL 2.1 license text and VideoLAN's source and build instructions:
 https://code.videolan.org/videolan/libvlcjni
 https://repo.maven.apache.org/maven2/org/videolan/android/libvlc-all/3.7.8/
+
+The embedded TorrServer is the unmodified YouROK Android release MatriX.146.1
+for ARM64 and ARMv7, distributed under GPL-3.0. See TorrServer-GPL-3.0.txt.
+Official binaries and corresponding source archive:
+https://github.com/YouROK/TorrServer/releases/tag/MatriX.146.1
+https://github.com/YouROK/TorrServer/archive/refs/tags/MatriX.146.1.tar.gz
