@@ -34,11 +34,13 @@ val releaseCertificateSha256 = "09d5296cad05deca979275c9a23cf665ec6846c0f78099ec
 val releaseSigning = listOf("KEYSTORE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").map {
     providers.environmentVariable("TORRFRAME_RELEASE_$it").orNull
 }
+val updateFixture = providers.gradleProperty("updateFixture").orNull == "true"
 val previewSigning = providers.gradleProperty("previewSigning").orNull == "true"
 require(releaseSigning.all { it == null } || releaseSigning.all { !it.isNullOrBlank() }) {
     "Configure all four TORRFRAME_RELEASE_* signing variables."
 }
 val hasReleaseSigning = releaseSigning.all { it != null }
+require(!updateFixture || hasReleaseSigning) { "The update fixture requires the published signing key." }
 require(!hasReleaseSigning || !previewSigning) { "Select only one signing configuration." }
 
 android {
@@ -70,8 +72,9 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 22
-        versionName = "1.9.5"
+        versionCode = 23
+        versionName = "1.9.6"
+        buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
@@ -96,6 +99,12 @@ android {
                 else -> null
             }
             if (previewSigning) versionNameSuffix = "-preview"
+        }
+        if (updateFixture) create("updateFixture") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "UPDATE_FIXTURE", "true")
+            buildConfigField("String", "TELEMETRY_ENDPOINT", "\"\"")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -188,3 +197,12 @@ val buildPhoneRemoteWeb = tasks.register<Exec>("buildPhoneRemoteWeb") {
     outputs.dir(layout.projectDirectory.dir("src/main/assets/phone-remote"))
 }
 tasks.named("preBuild") { dependsOn(buildPhoneRemoteWeb) }
+
+androidComponents {
+    onVariants(selector().withBuildType("updateFixture")) { variant ->
+        variant.outputs.forEach {
+            it.versionCode.set(22)
+            it.versionName.set("1.9.5")
+        }
+    }
+}

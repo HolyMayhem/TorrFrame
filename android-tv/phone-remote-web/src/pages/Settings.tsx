@@ -361,7 +361,7 @@ function AppSettings({ state, actions, category, children }: {
             {state.updates.progress && <Button disabled={disabled} onClick={() => void run("updates.cancel")}>
               {t("Отменить загрузку", "Cancel download")}
             </Button>}
-            {state.updates.downloaded && (
+            {state.updates.availableVersion && (
               <Button
                 disabled={disabled || state.updates.installing || state.updates.busy}
                 onClick={() =>

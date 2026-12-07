@@ -60,6 +60,17 @@ class AppReleasesTest {
         assertTrue(autoCheckDue(attempt - 1, attempt, attempt, 0))
     }
 
+    @Test fun restoresTheSameArchiveAndAppliesProductionValidationAgain() {
+        val selected = selectUpdate(release(asset()), "1.3.4")!!
+        assertEquals(selected, selectUpdate(JSONObject(selected.savedRelease()), "1.3.4"))
+        assertNull(selectUpdate(JSONObject(selected.savedRelease()), "1.9.5"))
+        assertTrue(selected.sameArchive(selected.copy(notes = "Updated notes")))
+        assertFalse(selected.sameArchive(selected.copy(digest = "b".repeat(64))))
+        val fixture = selected.copy(url = selected.url.replace(AppReleases.URL, UPDATE_FIXTURE_ORIGIN))
+        invalid(ReleaseIssue.Invalid, JSONObject(fixture.savedRelease()))
+        assertEquals(fixture, selectUpdate(JSONObject(fixture.savedRelease()), "1.3.4", fixture = true))
+    }
+
     @Test fun handlesGitHubResponsesThroughTheNetworkClient() = runBlocking {
         MockWebServer().use { server ->
             val http = Http(OkHttpClient.Builder().addInterceptor { chain ->

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
+import org.json.JSONArray
 import tv.torrframe.core.network.Http
 
 /** The official update channel is fixed; user settings cannot redirect APK downloads. */
@@ -31,6 +32,7 @@ object AppReleases {
     }
 }
 
+internal const val UPDATE_FIXTURE_ORIGIN = "http://127.0.0.1:8769"
 internal const val MAX_UPDATE_BYTES = 256L * 1024 * 1024
 
 data class UpdateAsset(
@@ -46,7 +48,7 @@ data class UpdateAsset(
 internal enum class ReleaseIssue { MissingApk, MissingDigest, TooLarge, Invalid }
 internal class InvalidRelease(val issue: ReleaseIssue) : IllegalArgumentException()
 
-internal fun selectUpdate(release: JSONObject, installed: String): UpdateAsset? {
+internal fun selectUpdate(release: JSONObject, installed: String, fixture: Boolean = false): UpdateAsset? {
     if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
     val tag = release.getString("tag_name")
     if (!AppReleases.isNewer(tag, installed)) return null
@@ -62,7 +64,8 @@ internal fun selectUpdate(release: JSONObject, installed: String): UpdateAsset? 
     val size = selected.optLong("size")
     if (size > MAX_UPDATE_BYTES) throw InvalidRelease(ReleaseIssue.TooLarge)
     val url = selected.getString("browser_download_url")
-    if (url != "${AppReleases.URL}/download/$tag/${selected.getString("name")}") {
+    val origin = if (fixture) UPDATE_FIXTURE_ORIGIN else AppReleases.URL
+    if (url != "$origin/download/$tag/${selected.getString("name")}") {
         throw InvalidRelease(ReleaseIssue.Invalid)
     }
     return UpdateAsset(url, digest.removePrefix("sha256:").lowercase(), tag,
@@ -70,14 +73,26 @@ internal fun selectUpdate(release: JSONObject, installed: String): UpdateAsset? 
         release.optString("body").take(65_536), size)
 }
 
-internal fun autoCheckDue(now: Long, lastAttempt: Long, lastSuccess: Long, retryAt: Long): Boolean {
-    if (lastAttempt <= 0 || lastAttempt > now) return true
-    if (lastSuccess == lastAttempt) return now - lastSuccess >= 24 * 60 * 60 * 1000L
-    return now >= retryAt
+internal fun nextUpdateCheck(now: Long, lastAttempt: Long, lastSuccess: Long, retryAt: Long): Long {
+    if (lastAttempt <= 0 || lastAttempt > now) return now
+    return if (lastSuccess == lastAttempt) lastSuccess + 24 * 60 * 60 * 1000L else retryAt
 }
 
-internal suspend fun fetchLatestRelease(http: Http, repository: String): JSONObject = withContext(Dispatchers.Default) {
-    val request = Request.Builder().url("https://api.github.com/repos/$repository/releases/latest")
+internal fun autoCheckDue(now: Long, lastAttempt: Long, lastSuccess: Long, retryAt: Long): Boolean =
+    now >= nextUpdateCheck(now, lastAttempt, lastSuccess, retryAt)
+
+internal fun UpdateAsset.savedRelease(): String = JSONObject()
+    .put("tag_name", version).put("name", title).put("published_at", publishedAt).put("body", notes)
+    .put("assets", JSONArray().put(JSONObject().put("name", url.substringAfterLast('/'))
+        .put("state", "uploaded").put("digest", "sha256:$digest").put("size", size).put("browser_download_url", url)))
+    .toString()
+
+internal fun UpdateAsset.sameArchive(other: UpdateAsset?) =
+    other != null && version == other.version && url == other.url && digest == other.digest && size == other.size
+
+internal suspend fun fetchLatestRelease(http: Http, repository: String, fixture: Boolean = false): JSONObject = withContext(Dispatchers.Default) {
+    val base = if (fixture && repository == AppReleases.REPOSITORY) UPDATE_FIXTURE_ORIGIN else "https://api.github.com"
+    val request = Request.Builder().url("$base/repos/$repository/releases/latest")
         .header("Accept", "application/vnd.github+json").header("User-Agent", "TorrFrame").build()
     JSONObject(http.bytes(request, "GitHub", limit = 512 * 1024).toString(Charsets.UTF_8))
 }

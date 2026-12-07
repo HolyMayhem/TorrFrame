@@ -49,7 +49,10 @@ fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
             if (state.downloaded == null) TvAction(stringResource(R.string.settings_download_update, asset.version),
                 enabled, action = vm::download)
         }
-        if (state.downloaded != null) TvAction(stringResource(R.string.settings_install_update), enabled, action = install)
+        if (state.asset != null) {
+            TvText(stringResource(R.string.update_install_warning))
+            TvAction(stringResource(R.string.update_now), enabled, action = install)
+        }
         val progress = state.progress
         if (progress != null) {
             fun size(value: Long) = Formatter.formatShortFileSize(context, value)
@@ -85,6 +88,7 @@ internal fun UpdateNotes(asset: UpdateAsset, onClose: () -> Unit, onUpdate: (() 
                     else Modifier, maxLines = if (expanded) Int.MAX_VALUE else 4)
                 if (!expanded) TvAction(stringResource(R.string.update_changelog)) { expanded = true }
             }
+            if (onUpdate != null) TvText(stringResource(R.string.update_install_warning))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvAction(stringResource(if (onUpdate == null) R.string.update_close_notes else R.string.update_later),
                     modifier = Modifier.focusRequester(focus), action = onClose)

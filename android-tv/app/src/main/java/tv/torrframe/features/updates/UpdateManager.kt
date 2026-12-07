@@ -11,6 +11,9 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 import okhttp3.*
 import java.io.File
 import java.io.IOException
@@ -48,17 +51,20 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         lastCheck = prefs.getLong("lastAttempt", 0),
     ))
     val state = mutable.asStateFlow()
-    private val directory get() = File(app.cacheDir, "updates")
+    private val directory get() = File(app.filesDir, "updates")
     private val packageInstaller get() = app.packageManager.packageInstaller
     private var downloadJob: Job? = null
     private var permissionPending = false
-    private var started = false
+    private val foregroundChecks = Mutex()
+    private val recheck = MutableStateFlow(0)
+    private val restored = graph.scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) { restore() }
 
     private val downloadClient by lazy {
         graph.http.client.newBuilder().callTimeout(0, TimeUnit.SECONDS).followSslRedirects(false)
             .addNetworkInterceptor { chain ->
                 val url = chain.request().url
-                if (!url.isHttps || url.port != 443 || url.host !in downloadHosts) {
+                val fixture = BuildConfig.UPDATE_FIXTURE && url.scheme == "http" && url.host == "127.0.0.1" && url.port == 8769
+                if (!fixture && (!url.isHttps || url.port != 443 || url.host !in downloadHosts)) {
                     throw IOException("Untrusted update redirect")
                 }
                 chain.proceed(chain.request())
@@ -73,6 +79,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val job = graph.scope.launch(start = CoroutineStart.LAZY) {
             try {
                 graph.ready.await()
+                restored.await()
                 block()
             } catch (e: CancellationException) {
                 if (download) mutable.update { it.copy(message = text(R.string.update_cancelled)) }
@@ -122,22 +129,49 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
     fun setPreferences(autoCheck: Boolean, autoDownload: Boolean) {
         prefs.edit().putBoolean("autoCheck", autoCheck).putBoolean("autoDownload", autoDownload).apply()
         mutable.update { it.copy(autoCheck = autoCheck, autoDownload = autoDownload) }
+        recheck.update { it + 1 }
     }
 
-    @Synchronized fun start() {
-        if (started) return
-        started = true
-        graph.scope.launch {
-            withContext(Dispatchers.IO) { cleanup() }
-            delay(3_000)
+    suspend fun watchForeground() = foregroundChecks.withLock {
+        restored.await()
+        delay(3_000)
+        while (currentCoroutineContext().isActive) {
+            val revision = recheck.value
             val snapshot = state.value
-            if (snapshot.autoCheck && autoCheckDue(System.currentTimeMillis(), snapshot.lastCheck,
-                    prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))) {
-                val check = check(automatic = true) ?: return@launch
-                check.join()
-                if (state.value.autoDownload && state.value.asset != null && !state.value.failed) download()
+            val now = System.currentTimeMillis()
+            val next = nextUpdateCheck(now, snapshot.lastCheck, prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))
+            when {
+                !snapshot.autoCheck -> recheck.first { it != revision }
+                next > now -> withTimeoutOrNull(next - now) { recheck.first { it != revision } }
+                else -> {
+                    val checking = check(automatic = true)
+                    if (checking == null) delay(2_500)
+                    else {
+                        checking.join()
+                        val checked = state.value
+                        if (checked.autoCheck && checked.autoDownload && checked.asset != null &&
+                            checked.downloaded == null && !checked.failed) download()?.join()
+                    }
+                }
             }
         }
+    }
+
+    private fun offerFor(asset: UpdateAsset?, now: Long) = asset?.takeIf {
+        prefs.getString("deferredVersion", null) != it.version || prefs.getLong("deferredUntil", 0) <= now
+    }
+
+    private fun restore() {
+        cleanup()
+        val asset = prefs.getString("release", null)?.let { json ->
+            runCatching { selectUpdate(JSONObject(json), BuildConfig.VERSION_NAME, BuildConfig.UPDATE_FIXTURE) }.getOrNull()
+        }
+        val file = File(directory, "verified.apk")
+        val verified = asset != null && file.isFile && runCatching { verifyDownloaded(file, asset) }.isSuccess
+        if (!verified) file.delete()
+        if (asset == null) prefs.edit().remove("release").apply()
+        mutable.update { it.copy(asset = asset, offer = if (it.autoCheck) offerFor(asset, System.currentTimeMillis()) else null,
+            downloaded = file.takeIf { verified }) }
     }
 
     fun check(automatic: Boolean = false) = action {
@@ -145,7 +179,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         prefs.edit().putLong("lastAttempt", now).putLong("retryAt", now + RETRY_INTERVAL).apply()
         mutable.update { it.copy(lastCheck = now) }
         val release = try {
-            fetchLatestRelease(graph.http, AppReleases.REPOSITORY)
+            fetchLatestRelease(graph.http, AppReleases.REPOSITORY, BuildConfig.UPDATE_FIXTURE)
         } catch (e: ServiceFailure) {
             if (e.status != 404) {
                 val retry = (e.retryAfterMillis ?: RETRY_INTERVAL).coerceIn(RETRY_INTERVAL, DAY)
@@ -155,7 +189,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             null
         }
         val asset = try {
-            release?.let { selectUpdate(it, BuildConfig.VERSION_NAME) }
+            release?.let { selectUpdate(it, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_FIXTURE) }
         } catch (e: InvalidRelease) {
             throw UpdateFailure(text(when (e.issue) {
                 ReleaseIssue.MissingApk -> R.string.update_missing_apk
@@ -164,14 +198,16 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
                 ReleaseIssue.Invalid -> R.string.update_invalid_release
             }))
         }
-        prefs.edit().putLong("lastSuccess", now).apply()
-        val previous = state.value
-        val keepDownload = previous.asset == asset
-        if (!keepDownload) withContext(Dispatchers.IO) { previous.downloaded?.delete() }
-        val offer = asset?.takeIf {
-            automatic && (prefs.getString("deferredVersion", null) != it.version ||
-                prefs.getLong("deferredUntil", 0) <= now)
+        withContext(Dispatchers.IO) {
+            val saved = prefs.edit().putLong("lastSuccess", now)
+            if (asset == null) saved.remove("release") else saved.putString("release", asset.savedRelease())
+            check(saved.commit()) { "Could not save update state" }
         }
+        val previous = state.value
+        val keepDownload = asset?.sameArchive(previous.asset) == true
+        if (!keepDownload) withContext(Dispatchers.IO) { previous.downloaded?.delete() }
+        val offer = if (automatic) offerFor(asset, now) else null
+        recheck.update { it + 1 }
         mutable.update {
             it.copy(asset = asset, downloaded = it.downloaded.takeIf { keepDownload },
                 offer = offer ?: it.offer?.takeIf { old -> old == asset },
@@ -190,9 +226,11 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         mutable.update { it.copy(offer = null) }
     }
 
-    fun download(): Job? = action(download = true) {
-        val asset = state.value.asset ?: return@action
-        if (state.value.downloaded?.isFile == true) return@action
+    fun download(): Job? = action(download = true) { downloadSelected() }
+
+    private suspend fun downloadSelected(): File? {
+        val asset = state.value.asset ?: return null
+        state.value.downloaded?.takeIf(File::isFile)?.let { return it }
         val file = withContext(Dispatchers.IO) {
             directory.mkdirs()
             val temporary = File(directory, "pending.apk")
@@ -220,6 +258,23 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             }
         }
         mutable.update { it.copy(downloaded = file, message = text(R.string.update_verified)) }
+        return file
+    }
+
+    private fun verifyDownloaded(file: File, asset: UpdateAsset): Long {
+        verify(file.isFile && file.length() in 1..MAX_UPDATE_BYTES &&
+            (asset.size <= 0 || file.length() == asset.size), R.string.update_integrity_failed)
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val bytes = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(bytes)
+                if (count < 0) break
+                digest.update(bytes, 0, count)
+            }
+        }
+        verify(digest.digest().hex() == asset.digest, R.string.update_integrity_failed)
+        return verifyArchive(file, asset.version)
     }
 
     @Synchronized fun cancelDownload(): Boolean {
@@ -261,9 +316,10 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         return code(archive)
     }
 
-    fun install() = action {
-        val apk = state.value.downloaded ?: return@action
-        val versionOnGitHub = state.value.asset?.version ?: return@action
+    fun install() = action(download = state.value.downloaded == null) {
+        val asset = state.value.asset ?: return@action
+        val apk = downloadSelected() ?: return@action
+        currentCoroutineContext().ensureActive()
         if (!app.packageManager.canRequestPackageInstalls()) {
             mutable.update {
                 it.copy(message = text(R.string.update_allow_install), launch = UpdateLaunch(
@@ -273,7 +329,13 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             return@action
         }
         withContext(Dispatchers.IO) {
-            val version = verifyArchive(apk, versionOnGitHub)
+            val version = try { verifyDownloaded(apk, asset) } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                apk.delete()
+                mutable.update { it.copy(downloaded = null) }
+                throw failure
+            }
             verify(directory.usableSpace >= apk.length() + STORAGE_RESERVE, R.string.update_no_space)
             try {
                 commit(apk, version)
@@ -297,7 +359,12 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(app.packageName)
         params.setSize(apk.length())
-        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val canRequest = app.checkSelfPermission("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION") ==
+                PackageManager.PERMISSION_GRANTED
+            params.setRequireUserAction(if (canRequest) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                else PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+        }
         val id = packageInstaller.createSession(params)
         try {
             check(prefs.edit().putInt("sessionId", id).putLong("targetVersion", version).commit())
@@ -378,12 +445,11 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
     }
 
     @Synchronized private fun cleanup() {
-        if (state.value.busy) return
         val target = prefs.getLong("targetVersion", 0)
         if (target in 1..BuildConfig.VERSION_CODE.toLong()) {
             directory.deleteRecursively()
-            prefs.edit().remove("targetVersion").remove("sessionId").apply()
-            mutable.update { it.copy(downloaded = null, installing = false, launch = null, message = text(R.string.update_installed)) }
+            prefs.edit().remove("targetVersion").remove("sessionId").remove("release").apply()
+            mutable.update { it.copy(asset = null, offer = null, downloaded = null, installing = false, launch = null, message = text(R.string.update_installed)) }
         } else {
             val id = prefs.getInt("sessionId", -1)
             // Startup after process death. The confirmation Intent cannot survive process death.
@@ -392,7 +458,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
                 prefs.edit().remove("sessionId").remove("targetVersion").apply()
             }
             File(directory, "pending.apk").delete()
-            File(directory, "verified.apk").takeIf { it != state.value.downloaded }?.delete()
+
         }
     }
 

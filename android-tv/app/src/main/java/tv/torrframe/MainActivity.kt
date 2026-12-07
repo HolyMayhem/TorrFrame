@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import tv.torrframe.core.network.hasLocalNetworkAccess
 import androidx.lifecycle.withResumed
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -192,7 +193,11 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val fallbackInstaller = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         graph.updates.fallbackReturned()
     }
-    LaunchedEffect(startupCovered) { if (!startupCovered) graph.updates.start() }
+    LaunchedEffect(startupCovered, lifecycle) {
+        if (!startupCovered) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            graph.updates.watchForeground()
+        }
+    }
     LaunchedEffect(update.launch, update.busy, startupCovered) {
         if (update.launch != null && !update.busy && !startupCovered) lifecycle.withResumed {
             graph.updates.takeLaunch()?.let { request ->
@@ -430,15 +435,14 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
             lifecycle.withResumed { requestLocalNetwork() }
         }
     }
-    var confirmInstall by rememberSaveable { mutableStateOf(false) }
     if (!startupCovered && setup.step == null && !playing.active && !externalPlayback && !settingsOpen && !clearingLibrary &&
-        !phoneDevices && !phoneQr && !confirmInstall && detail == null && section == "Library" &&
+        !phoneDevices && !phoneQr && detail == null &&
         torrentState.target == null && !update.busy && !update.installing && update.launch == null) {
         update.offer?.let { asset ->
             UpdateNotes(asset, onClose = graph.updates::dismissOffer, onUpdate = {
                 graph.updates.dismissOffer()
                 openSettings(SettingsCategory.Updates)
-                if (update.downloaded == null) graph.updates.download() else confirmInstall = true
+                graph.updates.install()
             })
         }
     }
@@ -463,14 +467,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         },
         phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) },
         localNetworkPermission = if (localNetworkGranted) null else ::requestLocalNetwork) {
-        UpdatesPanel(update, updates) { confirmInstall = true }
-    }
-    if (confirmInstall && !startupCovered) Confirm(
-        stringResource(R.string.settings_install_update), stringResource(R.string.update_install_warning),
-        dismiss = { confirmInstall = false }, confirmLabel = stringResource(R.string.update_now),
-    ) {
-        confirmInstall = false
-        graph.updates.install()
+        UpdatesPanel(update, updates) { graph.updates.install() }
     }
     LaunchedEffect(restoreSettingsFocus) {
         if (restoreSettingsFocus) { withFrameNanos { }; settingsFocus.requestFocus(); restoreSettingsFocus = false }

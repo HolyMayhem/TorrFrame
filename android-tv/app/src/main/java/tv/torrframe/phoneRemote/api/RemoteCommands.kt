@@ -286,7 +286,7 @@ class RemoteCommands(private val graph: AppGraph) {
             "updates.install" -> withContext(Dispatchers.Main.immediate) {
                 confirmed(args)
                 if (!graph.server.foreground) throw ApplicationActionFailure(R.string.phone_open_tv)
-                check(graph.updates.state.value.downloaded != null && graph.updates.install() != null)
+                check(graph.updates.state.value.asset != null && graph.updates.install() != null)
                 JSONObject().put("requiresTvConfirmation", true)
             }
             else -> error("Unsupported command")
