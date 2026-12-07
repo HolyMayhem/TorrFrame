@@ -61,7 +61,8 @@ export function Catalog({
   const [retry, setRetry] = useState(0);
   const locale = actions.remote.state?.settings.language ?? (language === "ru" ? "ru-RU" : "en-US");
   const preferences = useContext(CatalogNetworkContext);
-  const configuration = JSON.stringify(preferences ? { ...preferences, showFavorites: true, showWatchLater: true } : {});
+  const { posterLanguage, ...network } = preferences ?? {};
+  const configuration = JSON.stringify({ ...network, showFavorites: true, showWatchLater: true });
   useEffect(() => {
     if (!actions.remote.connected) return;
     let active = true;
@@ -118,8 +119,7 @@ export function Catalog({
   useEffect(() => {
     if (!selected || !actions.remote.connected) return;
     let active = true;
-    setDetails(null);
-    setRelated([]);
+    setDetails(previous => previous?.key === selected.key ? previous : null);
     setFailure("");
     void actions.remote
       .command<CatalogItem>("catalog.details", {
@@ -136,7 +136,7 @@ export function Catalog({
     return () => {
       active = false;
     };
-  }, [selected?.key, locale, retry, configuration, actions.remote.connected]);
+  }, [selected?.key, locale, retry, configuration, posterLanguage, actions.remote.connected]);
   useEffect(() => {
     if (!selected || !actions.remote.connected) return;
     let active = true;

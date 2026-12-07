@@ -25,7 +25,7 @@ data class ReleaseMetadata(
     val scope: ReleaseEpisodes = ReleaseEpisodes(),
 ) {
     val quality get() = (listOfNotNull(resolution) + formats + color).joinToString(" · ")
-    val details get() = (videoCodecs + listOfNotNull(bitDepth?.let { "$it-bit" }) + editions + audioCodecs + channels + translations)
+    val details get() = (videoCodecs + listOfNotNull(bitDepth?.let { "$it-bit" }) + editions + audioCodecs + channels)
         .joinToString(" · ")
 
     fun merge(other: ReleaseMetadata) = copy(
@@ -37,6 +37,15 @@ data class ReleaseMetadata(
         studios = studios + other.studios, subtitleLanguages = subtitleLanguages + other.subtitleLanguages,
         hasSubtitles = if (hasSubtitles == true || other.hasSubtitles == true) true else hasSubtitles ?: other.hasSubtitles,
         scope = if (scope == ReleaseEpisodes()) other.scope else scope,
+    )
+
+    fun prefer(observed: ReleaseMetadata) = merge(observed).copy(
+        resolution = observed.resolution ?: resolution, videoCodecs = observed.videoCodecs.ifEmpty { videoCodecs },
+        bitDepth = observed.bitDepth ?: bitDepth, color = observed.color.ifEmpty { color },
+        audioLanguages = observed.audioLanguages.ifEmpty { audioLanguages },
+        audioCodecs = observed.audioCodecs.ifEmpty { audioCodecs }, channels = observed.channels.ifEmpty { channels },
+        subtitleLanguages = observed.subtitleLanguages.ifEmpty { subtitleLanguages },
+        hasSubtitles = observed.hasSubtitles ?: hasSubtitles,
     )
 }
 
@@ -94,6 +103,8 @@ object ReleaseMetadataParser {
     private val specials = token("special[ ._-]+episodes?|specials|спецвыпуск(?:и)?")
     private val digits = Regex("\\d+")
 
+    fun reportedLanguages(value: String): Set<String> = languages.find(value)
+
     fun parse(title: String): ReleaseMetadata {
         val noSubtitleMatch = noSubs.containsMatchIn(title)
         val audioTitle = noSubs.replace(title, " ")
@@ -102,10 +113,11 @@ object ReleaseMetadataParser {
         val studio = voices.find(title)
         val taggedAudio = audioTag.findAll(withoutSubs).flatMap { languages.find(it.groupValues[1]) }.toSet()
         val audioTail = releaseTail.find(withoutSubs)?.range?.last?.let { withoutSubs.drop(it + 1) }.orEmpty()
+        val languageTags = titleLanguages.find(audioTail).takeIf { it.size > 1 || studio.isNotEmpty() }.orEmpty()
         return ReleaseMetadata(
             resolution = resolutions.find(title).firstOrNull(), formats = formats.find(title), videoCodecs = video.find(title),
             bitDepth = bits.find(title)?.groupValues?.get(1)?.toIntOrNull(), color = color.find(title), editions = editions.find(title),
-            audioLanguages = taggedAudio + titleLanguages.find(audioTail) + if (studio.isEmpty()) emptySet() else setOf("ru"),
+            audioLanguages = taggedAudio + languageTags + if (studio.isEmpty()) emptySet() else setOf("ru"),
             audioCodecs = audio.find(title), channels = channels.findAll(title).map { it.value }.toSet(),
             translations = translations.find(title), studios = studio,
             subtitleLanguages = subtitleMatches.flatMap { languages.find(it.value) }.toSet(),

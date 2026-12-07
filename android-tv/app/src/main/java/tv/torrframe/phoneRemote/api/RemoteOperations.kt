@@ -28,7 +28,11 @@ class RemoteOperations(private val scope: CoroutineScope, private val execute: s
     val changes = mutable.asSharedFlow()
     @Synchronized fun summaries(session: RemoteSession) = records.values.filter { it.owner == session.id }.map { it.json() }
     @Synchronized fun find(session: RemoteSession, id: String) = records[id]?.takeIf { it.owner == session.id }?.json(true)
-    @Synchronized private fun update(operation: RemoteOperation) { records[operation.id] = operation; mutable.tryEmit(operation.json()) }
+    @Synchronized private fun update(operation: RemoteOperation) {
+        if (records[operation.id]?.status == "cancelled") return
+        records[operation.id] = operation
+        mutable.tryEmit(operation.json())
+    }
     @Synchronized fun revokeExcept(active: Set<String>) {
         records.values.filter { it.owner !in active && it.status == "running" }.forEach { jobs[it.id]?.cancel() }
     }
@@ -40,7 +44,10 @@ class RemoteOperations(private val scope: CoroutineScope, private val execute: s
         val args = request.optJSONObject("args") ?: JSONObject()
         if (type == "search.cancel") {
             val target = records[args.getString("operationId")]
-            if (target?.owner == session.id && target.type == "search") jobs[target.id]?.cancel()
+            if (target?.owner == session.id && target.type == "search" && target.status == "running") {
+                update(target.copy(status = "cancelled", result = null))
+                jobs[target.id]?.cancel()
+            }
             return JSONObject().put("operationId", target?.id?.takeIf { target.owner == session.id } ?: "")
         }
         check(records.values.count { it.status == "running" } < 8)
@@ -67,9 +74,11 @@ class RemoteOperations(private val scope: CoroutineScope, private val execute: s
                     update(operation.copy(status = "cancelled")); throw e
                 }
                 update(operation.copy(status = "failed", error = errorMessage(e, language), conflict = e is SettingsConflict))
-            } finally { jobs.remove(operation.id) }
+            }
         }
-        jobs[operation.id] = job; job.start()
+        jobs[operation.id] = job
+        job.invokeOnCompletion { jobs.remove(operation.id) }
+        job.start()
         return JSONObject().put("operationId", operation.id)
     }
     private companion object { const val MAX_RESPONSE_BYTES = 512 * 1024 }

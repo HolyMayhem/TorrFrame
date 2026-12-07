@@ -30,10 +30,11 @@ class TorrentSearchNetwork(private val http: Http) : SearchTransport {
     }
 
     /** Download only after selection, with the same bounds/redirect rules as the existing importer. */
-    suspend fun download(urlString: String): TorrentPayload {
+    suspend fun download(urlString: String, headers: Map<String, String> = emptyMap()): TorrentPayload {
         var url = requireNotNull(urlString.toHttpUrlOrNull())
-        repeat(6) {
-            val reply = http.exchange(request(url.toString()).build(),"TorrentSearch",16 * 1024 * 1024,manualRedirects=true)
+        repeat(6) { attempt ->
+            val request = request(url.toString()).apply { if (attempt == 0) headers.forEach { (key, value) -> header(key, value) } }
+            val reply = http.exchange(request.build(),"TorrentSearch",16 * 1024 * 1024,manualRedirects=true)
             if (reply.status in 200..299) {
                 val text = reply.data.take(4096).toByteArray().toString(Charsets.UTF_8).trim()
                 if (TorrentIdentity.hash(text) != null && text.startsWith("magnet:?",true)) return TorrentPayload.Magnet(text)

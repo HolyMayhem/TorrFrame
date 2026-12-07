@@ -60,12 +60,14 @@ import java.util.Locale
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TvAction(torrentText("Filters", "Фильтры") + state.filters.activeCount.takeIf { it > 0 }?.let { " ($it)" }.orEmpty(),
-                enabled = state.snapshot.results.isNotEmpty(), translate = false) { resultControl = ResultControl.Filters }
-            TvAction(torrentText("Sort", "Сортировка"), enabled = state.snapshot.results.isNotEmpty(), translate = false) {
+                enabled = state.snapshot.results.isNotEmpty(), translate = false, modifier = Modifier.testTag("torrentsearch:filters")) { resultControl = ResultControl.Filters }
+            TvAction(torrentText("Sort", "Сортировка"), enabled = state.snapshot.results.isNotEmpty(), translate = false, modifier = Modifier.testTag("torrentsearch:sort")) {
                 resultControl = ResultControl.Sort
             }
-            TvAction(torrentText("Sources", "Источники"), translate = false) { resultControl = ResultControl.Sources }
+            TvAction(torrentText("Sources", "Источники"), translate = false, modifier = Modifier.testTag("torrentsearch:sources")) { resultControl = ResultControl.Sources }
         }
+        if (state.queries.isNotEmpty()) TvText(state.queries.joinToString(" / "), color = Muted, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, translate = false, modifier = Modifier.testTag("torrentsearch:query"))
         TvText(torrentText("Results: ${snapshot.results.size}", "Найдено: ${snapshot.results.size}"), color = Muted,
             modifier = Modifier.testTag("torrentsearch:status"))
         if (snapshot.hiddenByFilters > 0 && snapshot.results.isNotEmpty()) TvText(hiddenByFilters(snapshot.hiddenByFilters), color = Muted)
@@ -199,10 +201,23 @@ private fun size(row: TorrentResult): String {
             .padding(20.dp).testTag("torrentsearch:actions"),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             TvText(row.title,style=MaterialTheme.typography.titleMedium,maxLines=2,translate=false)
             val subtitles = row.release.subtitleLanguages.joinToString(" / ").uppercase(Locale.ROOT)
-            val technical = listOf(row.release.details, subtitles.takeIf { it.isNotBlank() }?.let {
+            val voice = row.release.translations.map { translation ->
+                when (translation) {
+                    "dub" -> torrentText("Dubbed", "Дубляж")
+                    "multi" -> torrentText("Multi-voice", "Многоголосый перевод")
+                    "dual" -> torrentText("Two voices", "Двухголосый перевод")
+                    "single" -> torrentText("Single voice", "Одноголосый перевод")
+                    "author" -> torrentText("Named translator", "Авторский перевод")
+                    else -> translation
+                }
+            }.joinToString(" / ")
+            val technical = listOf(row.release.details, voice, subtitles.takeIf { it.isNotBlank() }?.let {
                 torrentText("Subtitles: $it", "Субтитры: $it")
             }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
             if (technical.isNotBlank()) TvText(technical, style = MaterialTheme.typography.bodyMedium, translate = false)
+            val providers = row.sourceNames.sorted().joinToString(" / ")
+            if (providers.isNotBlank()) TvText(torrentText("Sources: $providers", "Источники: $providers"),
+                style = MaterialTheme.typography.bodyMedium, translate = false)
             if(state.actionError!=null)TvText(actionError(state.actionError),color=Muted)
             if(state.adding!=null)TvText(torrentText("Adding…","Добавление…"),color=Muted)
             TvAction(if(row.key in state.added)torrentText("Added to TorrServer","Добавлено в TorrServer") else torrentText("Add to TorrServer","Добавить в TorrServer"),

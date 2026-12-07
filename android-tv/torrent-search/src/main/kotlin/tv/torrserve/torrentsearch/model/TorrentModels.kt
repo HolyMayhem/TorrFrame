@@ -6,7 +6,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 enum class MediaType { Movie, Series }
-data class SearchAlias(val title: String, val language: String = "")
+data class SearchAlias(val title: String, val language: String = "", val transliteration: Boolean = false)
 
 data class SearchTarget(
     val title: String, val originalTitle: String = "", val year: Int? = null,
@@ -44,7 +44,8 @@ data class SearchTarget(
             SearchTitleMode.Russian -> aliases.filter { it.language == "ru" }.map { it.title }
             SearchTitleMode.Both -> listOf(local) + aliases
                 .filter { languages.isEmpty() || it.language.isBlank() || it.language in languages }
-                .sortedByDescending { preferRussian && it.language == "ru" }.map { it.title }
+                .sortedWith(compareByDescending<SearchAlias> { preferRussian && it.language == "ru" }
+                    .thenByDescending { it.transliteration }).map { it.title }
         }
         val alternate = (alternateNames.map { SearchTitles.bare(it, year) } + primary.map(SearchTitles::withoutLatinAccents))
             .distinctTitles().firstOrNull { name -> primary.none { it.equals(name, ignoreCase = true) } }
@@ -67,17 +68,28 @@ data class TorrentResult(val providerId: String, val providerName: String, val t
     val alternateLinks: List<TorrentResult> = emptyList(),
     val titleMetadata: ReleaseMetadata = ReleaseMetadataParser.parse(title),
     val providerMetadata: ReleaseMetadata = ReleaseMetadata(),
-    val fileMetadata: ReleaseMetadata? = null) {
-    val release = fileMetadata?.merge(providerMetadata)?.merge(titleMetadata) ?: providerMetadata.merge(titleMetadata)
+    val fileMetadata: ReleaseMetadata? = null, val imdbId: String? = null) {
+    private val reported = titleMetadata.prefer(providerMetadata)
+    val release = fileMetadata?.let(reported::prefer) ?: reported
     val infoHash get() = magnet?.let(TorrentIdentity::hash) ?: TorrentIdentity.normalizeHash(reportedHash)
     val key get() = infoHash?.let { "hash:$it" } ?: "$providerId:${TorrentIdentity.web(torrentUrl) ?: TorrentIdentity.web(detailsUrl) ?: title}"
     val quality get() = release.quality
     // Only track metadata can set reportedRussianAudio. A release title supplies a hint.
-    val russianPriority get() = if (reportedRussianAudio) RussianRelease.entries.size else russianRelease.ordinal
+    val russianPriority get() = when {
+        "ru" in fileMetadata?.audioLanguages.orEmpty() || reportedRussianAudio && fileMetadata?.audioLanguages.isNullOrEmpty() -> RussianRelease.entries.size
+        fileMetadata?.audioLanguages.isNullOrEmpty() && release.studios.isNotEmpty() && "ru" in release.audioLanguages ->
+            maxOf(russianRelease, RussianRelease.Audio).ordinal
+        fileMetadata?.audioLanguages?.isNotEmpty() == true && russianRelease == RussianRelease.Audio ->
+            if ("ru" in release.subtitleLanguages) RussianRelease.Subtitles.ordinal else RussianRelease.Unknown.ordinal
+        "ru" in release.subtitleLanguages -> maxOf(russianRelease, RussianRelease.Subtitles).ordinal
+        else -> russianRelease.ordinal
+    }
 }
 sealed interface TorrentLink {
     data class Magnet(val value: String) : TorrentLink
-    data class FileUrl(val value: String) : TorrentLink
+    data class FileUrl(val value: String, val headers: Map<String, String> = emptyMap()) : TorrentLink {
+        override fun toString() = "FileUrl"
+    }
 }
 enum class SourcePhase {
     Waiting, Searching, Complete, Empty, Partial,
@@ -97,32 +109,50 @@ data class SearchSnapshot(val results: List<TorrentResult> = emptyList(), val so
     val searching get() = sources.any { it.phase == SourcePhase.Waiting || it.phase == SourcePhase.Searching }
 }
 object TorrentIdentity {
-    fun hash(magnet: String): String? = runCatching {
-        if(!magnet.startsWith("magnet:?",true))return null
-        val xt = magnet.substringAfter('?', "").split('&').firstNotNullOfOrNull { part ->
-            if (part.substringBefore('=').equals("xt", true)) URLDecoder.decode(part.substringAfter('='), "UTF-8")
-                .takeIf { it.startsWith("urn:btih:", true) }?.substring(9) else null
-        } ?: return null
-        if (Regex("[0-9a-fA-F]{40}").matches(xt)) xt.lowercase(Locale.ROOT)
-        else if (Regex("[A-Za-z2-7]{32}").matches(xt)) {
-            var bits = 0; var value = 0; val bytes = mutableListOf<Int>()
-            xt.uppercase(Locale.ROOT).forEach { c ->
-                value = (value shl 5) or "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c); bits += 5
-                if (bits >= 8) { bits -= 8; bytes += (value shr bits) and 255; value = value and ((1 shl bits) - 1) }
-            }
-            bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
-        } else null
-    }.getOrNull()
-    fun normalizeHash(value: String?): String? = value?.trim()?.takeIf(String::isNotBlank)?.let {
-        hash("magnet:?xt=urn:btih:$it")
-    }
-    fun magnet(hash: String, title: String = ""): String? {
-        val value = "magnet:?xt=urn:btih:$hash"
-        return hash(value)?.let { canonical ->
-            "magnet:?xt=urn:btih:$canonical&dn=${encode(title)}" +
-                listOf("udp://tracker.opentrackr.org:1337/announce","udp://open.demonii.com:1337/announce","udp://tracker.torrent.eu.org:451/announce")
-                    .joinToString("") { "&tr=${encode(it)}" }
+    private val v1Hex = Regex("[0-9a-f]{40}", RegexOption.IGNORE_CASE)
+    private val v1Base32 = Regex("[a-z2-7]{32}", RegexOption.IGNORE_CASE)
+    private val v2Hex = Regex("[0-9a-f]{64}", RegexOption.IGNORE_CASE)
+
+    fun hash(magnet: String): String? {
+        if (!magnet.startsWith("magnet:?", true)) return null
+        val topics = magnet.substringAfter('?').split('&').mapNotNull { part ->
+            if (!part.substringBefore('=').equals("xt", true)) null else runCatching {
+                URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+            }.getOrNull()
         }
+        return topics.firstNotNullOfOrNull { it.takeIf { topic -> topic.startsWith("urn:btih:", true) }?.drop(9)?.let(::v1) }
+            ?: topics.firstNotNullOfOrNull { it.takeIf { topic -> topic.startsWith("urn:btmh:1220", true) }
+                ?.drop(13)?.takeIf(v2Hex::matches)?.lowercase(Locale.ROOT) }
+    }
+
+    private fun v1(value: String): String? {
+        if (v1Hex.matches(value)) return value.lowercase(Locale.ROOT)
+        if (!v1Base32.matches(value)) return null
+        var bits = 0
+        var buffer = 0
+        val bytes = mutableListOf<Int>()
+        value.uppercase(Locale.ROOT).forEach { char ->
+            buffer = (buffer shl 5) or "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(char)
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                bytes += (buffer shr bits) and 255
+                buffer = buffer and ((1 shl bits) - 1)
+            }
+        }
+        return bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    fun normalizeHash(value: String?): String? = value?.trim()?.let { hash ->
+        v1(hash) ?: hash.takeIf(v2Hex::matches)?.lowercase(Locale.ROOT)
+            ?: hash.takeIf { it.startsWith("1220", true) }?.drop(4)?.takeIf(v2Hex::matches)?.lowercase(Locale.ROOT)
+    }
+
+    fun magnet(hash: String, title: String = ""): String? = normalizeHash(hash)?.let { canonical ->
+        val topic = if (canonical.length == 40) "btih:$canonical" else "btmh:1220$canonical"
+        "magnet:?xt=urn:$topic&dn=${encode(title)}" +
+            listOf("udp://tracker.opentrackr.org:1337/announce","udp://open.demonii.com:1337/announce","udp://tracker.torrent.eu.org:451/announce")
+                .joinToString("") { "&tr=${encode(it)}" }
     }
     fun web(value: String?): String? = value?.takeIf { runCatching { val u = URI(it); u.scheme in setOf("http", "https") && !u.host.isNullOrBlank() && u.userInfo == null }.getOrDefault(false) }
     fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")

@@ -136,7 +136,9 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         else if(modelClass == TorrentSearchViewModel::class.java) TorrentSearchViewModel(graph.torrentSearch,AppTorrentSearchActions(graph),extras.createSavedStateHandle(),
             options = { tv.torrframe.features.torrentsearch.data.TorrentSearchConfiguration(graph).options() },
             prepare = { target, options -> tv.torrframe.features.torrentsearch.data.TorrentSearchConfiguration(graph).prepare(target,options) }, jackettEngine = graph.jackettSearch, unifiedEngine = graph.unifiedSearch,
-            onBuiltinSearch = { graph.telemetry.record(TelemetryFeature.TorrentSearch) }) as T
+            onBuiltinSearch = { graph.telemetry.record(TelemetryFeature.TorrentSearch) },
+            observedReleases = { if (graph.playback.observedReleases.isEmpty()) emptyMap()
+                else graph.playback.observedReleases.singleVideoTorrents(graph.store.list()) }) as T
         else create(modelClass)
     @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>): T = when(modelClass) {
         LibraryViewModel::class.java -> LibraryViewModel(graph)
@@ -234,7 +236,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         restoreTorrentFocus = false
         torrentSearch.open(SearchTarget(item.title, item.originalTitle, item.year,
             if (item.ref.type == tv.torrframe.features.catalog.domain.CatalogType.Tv) MediaType.Series else MediaType.Movie, item.ref.id,
-            item.aliases.map { SearchAlias(it.title, it.language) }, item.seriesEndYear, imdbId = item.imdbId), source,
+            item.aliases.map { SearchAlias(it.title, it.language, it.transliteration) }, item.seriesEndYear, imdbId = item.imdbId), source,
             catalogMetadata = item.libraryMetadata(details))
     }
     val selected = lib.items.find { detail in it.torrentHashes }

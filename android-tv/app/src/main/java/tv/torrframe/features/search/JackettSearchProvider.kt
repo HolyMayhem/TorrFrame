@@ -17,18 +17,17 @@ class JackettSearchProvider(private val client: JackettClient, private val setti
         require(config.jackettEnabled && config.jackettConfigured) { "Configure and enable Jackett first." }
         val page = try { client.search(config, query, if (target.type == MediaType.Movie) "Movies" else "TV Shows") }
         catch (e: ServiceFailure) { throw SearchFailure.http(e.status, e) }
-        return ProviderBatch(page.results.map { row ->
-            TorrentResult(ID, name, row.title, seeds = row.seeds.toLong().takeIf { row.knownSeeds },
-                peers = row.peers.toLong().takeIf { row.knownPeers }, sizeBytes = row.size.takeIf { it > 0 },
-                magnet = row.link.takeIf { TorrentIdentity.hash(it) != null },
-                torrentUrl = row.link.takeIf { TorrentIdentity.web(it) != null },
-                trackers = setOf(row.tracker.ifBlank { name }), russianRelease = row.russianRelease,
-                reportedHash = row.hash, publishedAt = row.date.takeIf { it > 0 })
-        }, SourcePhase.InvalidResponse.takeIf { page.partial })
+        return ProviderBatch(page.results.map(SearchResult::asTorrentResult), SourcePhase.InvalidResponse.takeIf { page.partial })
     }
     companion object { const val ID = "jackett" }
 }
 
-internal fun TorrentResult.jackettResult() = SearchResult(key, title, magnet ?: requireNotNull(torrentUrl),
-    infoHash.orEmpty(), sizeBytes ?: 0, (seeds ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-    (peers ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), trackers.joinToString(" · "), 0, emptySet(), russianRelease)
+internal fun SearchResult.asTorrentResult() = TorrentResult(
+    JackettSearchProvider.ID, "Jackett", title, seeds = seeds.toLong().takeIf { knownSeeds },
+    peers = peers.toLong().takeIf { knownPeers }, sizeBytes = size.takeIf { it > 0 },
+    magnet = link.takeIf { TorrentIdentity.hash(it) != null },
+    torrentUrl = link.takeIf { TorrentIdentity.web(it) != null }, trackers = setOf(tracker.ifBlank { "Jackett" }),
+    russianRelease = russianRelease, providerMetadata = metadata, reportedRussianAudio = "ru" in metadata.audioLanguages,
+    reportedHash = hash, publishedAt = date.takeIf { it > 0 },
+    mediaType = when (kind) { "Movies" -> MediaType.Movie; "TV Shows" -> MediaType.Series; else -> null },
+)

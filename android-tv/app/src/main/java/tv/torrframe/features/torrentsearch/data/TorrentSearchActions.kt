@@ -1,6 +1,5 @@
 package tv.torrframe.features.torrentsearch.data
 
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,12 +32,12 @@ class AppTorrentSearchActions(private val graph: AppGraph,
             catalogMetadata = catalogMetadata)
     }
     private suspend fun resolveBuiltin(row: TorrentResult): TorrentPayload = try {
-        withTimeoutOrNull(28_000) {
-            when (val link = engine.resolve(row)) {
+        engine.resolveUsing(row, timeoutMs = 28_000) { link ->
+            when (link) {
                 is TorrentLink.Magnet -> TorrentPayload.Magnet(link.value)
-                is TorrentLink.FileUrl -> graph.torrentSearchNetwork.download(link.value)
+                is TorrentLink.FileUrl -> graph.torrentSearchNetwork.download(link.value, link.headers)
             }
-        } ?: error("Torrent link deadline exceeded")
+        }
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
         if (e is CancellationException && e !is TimeoutCancellationException) throw e

@@ -61,7 +61,7 @@ import tv.torrframe.ui.theme.*
     restoreJackettFocus: Boolean = false, allSearch: ((CatalogItem) -> Unit)? = null, retry: () -> Unit) {
     val backFocus = remember { FocusRequester() }
     val actionFocus = remember { listOf("all", "torrent", "jackett", "favorite", "later").associateWith { FocusRequester() } }
-    val torrentFocus = actionFocus.getValue(if(allSearch!=null) "all" else if(torrentSearch!=null) "torrent" else if(jackettEnabled) "jackett" else "favorite")
+    val torrentFocus = actionFocus.getValue(if(torrentSearch!=null) "torrent" else if(allSearch!=null) "all" else if(jackettEnabled) "jackett" else "favorite")
     var focusedAction by remember(state.selected) { mutableStateOf<String?>(null) }
     var actionsFocused by remember { mutableStateOf(false) }
     var restoreActionAfterFailure by remember { mutableStateOf<String?>(null) }
@@ -311,11 +311,11 @@ import tv.torrframe.ui.theme.*
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically) {
         val searchWidth = if (television) Modifier.weight(1f) else Modifier
+        DetailAction("TorrentSearch", searchWidth.focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
+            .testTag("catalog:torrentsearch"), enabled=torrentSearch!=null, icon=R.drawable.ic_search) { torrentSearch?.invoke(item) }
         if (allSearch != null) DetailAction(catalogText("Find torrents", "Поиск раздач"),
             searchWidth.focusRequester(focus.getValue("all")).onFocusChanged { if (it.isFocused) focused("all") }
                 .focusProperties { up = back }.testTag("catalog:all-search"), icon = R.drawable.ic_search) { allSearch(item) }
-        DetailAction("TorrentSearch", searchWidth.focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
-            .testTag("catalog:torrentsearch"), enabled=torrentSearch!=null, icon=R.drawable.ic_search) { torrentSearch?.invoke(item) }
         if (jackettEnabled) DetailAction("Jackett", searchWidth.focusRequester(focus.getValue("jackett")).onFocusChanged { if(it.isFocused)focused("jackett") }.focusProperties { up=back }.testTag("catalog:jackett"), icon=R.drawable.ic_search, enabled=jackettSearch!=null) { jackettSearch?.invoke(item) }
         if (television) Spacer(Modifier.width(8.dp))
         DetailAction(if(favorite)catalogText("Remove favorite", "Удалить из избранного") else catalogText("Add to favorites", "Добавить в избранное"),

@@ -1,16 +1,20 @@
 import { t } from "../i18n";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useAction, type Actions } from "../actions";
 import type { LibraryItem, MetadataChoice, VideoFile } from "../types";
+import { CatalogImage } from "./CatalogImage";
 import { Button, Icon, Panel, Poster, Sheet, size, time } from "./Ui";
 type Season = {
   number: number | null;
   episodeCount: number;
   watchedCount: number;
   progress: number;
+  poster?: string;
   hasHistory: boolean;
   entries: { hash: string; id: number; episodes: number[] }[];
 };
+type EpisodeArt = { title: string; still: string; runtime: number | null };
+type SeasonArt = { poster: string; episodes: Record<string, EpisodeArt> };
 type FileView = {
   files: VideoFile[];
   preferredId: number | null;
@@ -43,6 +47,7 @@ export function FilmDetails({
   const [fileView, setFileView] = useState<FileView | null>(null),
     [season, setSeason] = useState<Season | null>(null),
     [allEpisodes, setAllEpisodes] = useState(false),
+    [seasonArt, setSeasonArt] = useState<Record<number, SeasonArt>>({}),
     [showFiles, setShowFiles] = useState(false),
     [loadFailed, setLoadFailed] = useState(false),
     [editing, setEditing] = useState(false),
@@ -62,6 +67,27 @@ export function FilmDetails({
   const shouldLoadFiles = item.files.length >= 2;
   const grouped = groupingEnabled && fileView?.seasons != null;
   const { command, connected } = actions.remote;
+  const posterLanguage = actions.remote.state?.settings.catalogNetwork?.posterLanguage;
+  const catalogLanguage = actions.remote.state?.settings.language;
+  const activeSeason = season?.number;
+  const loadedSeasons = useRef(new Set<number>());
+  useEffect(() => {
+    loadedSeasons.current.clear();
+    setSeasonArt({});
+  }, [item.hash, catalogLanguage, posterLanguage]);
+  useEffect(() => {
+    if (!grouped || !connected || item.metadata?.kind !== "Tv" || activeSeason == null || allEpisodes || loadedSeasons.current.has(activeSeason)) return;
+    let active = true;
+    void command<SeasonArt>("library.season", { hash: item.hash, number: activeSeason }).then(
+      (value) => {
+        if (!active) return;
+        loadedSeasons.current.add(activeSeason);
+        setSeasonArt(previous => ({ ...previous, [activeSeason]: value }));
+      },
+      () => {},
+    );
+    return () => { active = false; };
+  }, [grouped, connected, command, item.hash, item.metadata?.kind, activeSeason, allEpisodes, catalogLanguage, posterLanguage]);
   useEffect(() => {
     setLoadFailed(false);
     if (!shouldLoadFiles || !connected) return;
@@ -71,7 +97,7 @@ export function FilmDetails({
       () => { if (active) setLoadFailed(true); },
     );
     return () => { active = false; };
-  }, [groupingEnabled, connected, command, item.hash, shouldLoadFiles, item.files.length]);
+  }, [groupingEnabled, connected, command, item.hash, shouldLoadFiles, item.files.length, catalogLanguage, posterLanguage]);
   const watch = async () => {
     const response = await run<FileView>("library.files", { hash: item.hash });
     if (!response) return;
@@ -170,9 +196,11 @@ export function FilmDetails({
               </div>}
               {grouped && !allEpisodes && (
                 <div className="library-season-grid">
-                  {fileView.seasons?.map((row) => (
-                    <button className="file-row library-season-card" aria-pressed={season?.number === row.number}
+                  {fileView.seasons?.map((row) => {
+                    const poster = (row.number != null ? seasonArt[row.number]?.poster : "") || row.poster;
+                    return <button className="file-row library-season-card" aria-pressed={season?.number === row.number}
                       key={row.number ?? "unknown"} onClick={() => setSeason(row)}>
+                      {poster && <span className="library-season-poster"><CatalogImage src={poster} /></span>}
                       <span className="file-info">
                         <strong>{seasonTitle(row.number)}</strong>
                         <small>{row.episodeCount > 0
@@ -184,8 +212,8 @@ export function FilmDetails({
                             aria-label={t("Прогресс сезона", "Season progress")} />
                         </>}
                       </span>
-                    </button>
-                  ))}
+                    </button>;
+                  })}
                 </div>
               )}
               {(!grouped || allEpisodes || season) && (() => {
@@ -194,14 +222,17 @@ export function FilmDetails({
                 const displayed = allEpisodes ? fileView.seasons ?? [] : fileView.seasons?.filter(row => row.number === season?.number) ?? [];
                 const rows = grouped ? displayed.flatMap(row => row.entries.flatMap((entry, index) => {
                   const file = files.get(fileKey(entry));
-                  return file ? [{ file, label: episodeTitle(entry.episodes), heading: index === 0 ? seasonTitle(row.number) : undefined }] : [];
-                })) : [...files.values()].map((file) => ({ file, label: undefined, heading: undefined }));
-                return rows.map(({ file, label, heading }) => (
+                  const art = row.number != null && entry.episodes.length === 1 ? seasonArt[row.number]?.episodes[entry.episodes[0]] : undefined;
+                  return file ? [{ file, label: episodeTitle(entry.episodes), art, heading: index === 0 ? seasonTitle(row.number) : undefined }] : [];
+                })) : [...files.values()].map((file) => ({ file, label: undefined, heading: undefined, art: undefined }));
+                return rows.map(({ file, label, art, heading }) => (
                   <Fragment key={fileKey(file)}>
                   {heading && <h3 className="library-season-heading">{heading}</h3>}
                   <button className="file-row" disabled={disabled} onClick={() => void play(file)}>
+                    {art?.still && <span className="library-episode-still"><CatalogImage src={art.still} /></span>}
                     <span className="file-info">
-                      {label && <strong>{label}</strong>}
+                      {label && <strong>{[label, art?.title].filter(Boolean).join(" · ")}</strong>}
+                      {art?.runtime && <small>{t(`${art.runtime} мин`, `${art.runtime} min`)}</small>}
                       <span>{file.path}</span>
                       <small className="muted">{file.source === "Jackett" ? "via Jackett" : file.source === "TorrentSearch" ? "via TorrentSearch" : file.source === "Manual" ? t("Вручную", "Manual") : t("Источник не сохранён", "Source not recorded")}</small>
                       {grouped && (file.position ?? 0) > 0 && <small>{file.watchedFraction === 1

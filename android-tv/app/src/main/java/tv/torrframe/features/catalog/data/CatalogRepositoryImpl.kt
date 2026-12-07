@@ -32,13 +32,16 @@ class CatalogRepositoryImpl(
             if (request.users == 0) { requests.remove(key); if (!request.task.isCompleted) request.task.cancel() }
         } } }
     }
-    private fun <T> load(rawKey: String, ttl: Long, retention: Long, force: Boolean, decode: (JSONObject) -> T, fetch: suspend () -> JSONObject) = flow {
+    private fun <T> load(rawKey: String, ttl: Long, retention: Long, force: Boolean, decode: (JSONObject) -> T, fetch: suspend () -> JSONObject, previousKey: String? = null) = flow {
         val key = namespace + rawKey
         var data: T? = null
         val entry = cached(key)
         if (entry != null) {
             data = runCatching { decode(JSONObject(entry.payload)) }.getOrNull()
             if (data == null) try { cache.remove(key) } catch (e: Exception) { if (e is CancellationException) throw e }
+        }
+        if (data == null && previousKey != null) data = cached(namespace + previousKey)?.let {
+            runCatching { decode(JSONObject(it.payload)) }.getOrNull()
         }
         val fresh = entry != null && data != null && entry.expiresAt > now()
         if (data != null) emit(CatalogLoad(data, loading = !fresh || force, stale = !fresh, source = provider))
@@ -78,10 +81,11 @@ class CatalogRepositoryImpl(
                     val original = cachedItem(ref, language)?.originalLanguage.orEmpty()
                     api.imageSeason(ref, number, language, poster, original)
                 }
-            })
+            }, previousKey = poster?.let { seasonKey(ref, number, language, null) })
     }
     override suspend fun cachedSeason(ref: CatalogRef, number: Int, language: String): CatalogSeason? =
-        cached(namespace + seasonKey(ref, number, language, posterLanguage?.invoke()))?.let { entry ->
+        (cached(namespace + seasonKey(ref, number, language, posterLanguage?.invoke()))
+            ?: cached(namespace + seasonKey(ref, number, language, null)))?.let { entry ->
             runCatching { CatalogParser.season(JSONObject(entry.payload), number) }.getOrNull()
         }
     private fun detailsKey(ref: CatalogRef, language: String, poster: PosterLanguage?) =
@@ -95,7 +99,7 @@ class CatalogRepositoryImpl(
         return load(detailsKey(ref, language, poster), 3 * DAY, 7 * DAY, force,
             { CatalogParser.details(it, ref.type) }, {
                 if (poster == null) api.details(ref, language) else api.imageDetails(ref, language, poster)
-            })
+            }, previousKey = poster?.let { detailsKey(ref, language, null) })
     }
     override fun related(ref: CatalogRef, source: CatalogRelatedSource, language: String, page: Int, force: Boolean) = load(
         "related:${source.path}:${ref.key}:$language:$page", DAY, 7 * DAY, force,

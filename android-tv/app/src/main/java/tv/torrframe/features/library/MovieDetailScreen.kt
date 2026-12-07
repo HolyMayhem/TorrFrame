@@ -77,8 +77,7 @@ private sealed interface DetailRow {
     val continuing = grouping?.takeIf { it.hasEpisodes || isSeries }?.continueWatching(isSeries)
     val latest = grouping?.lastPlayed
     val metadata = item.metadata
-    val directRef = metadata?.takeIf { isSeries && it.provider.uppercase(java.util.Locale.ROOT) in setOf("TMDB", "CUB") }
-        ?.id?.toIntOrNull()?.takeIf { it > 0 }?.let { CatalogRef(it, CatalogType.Tv) }
+    val directRef = metadata?.episodeSeriesRef()
     val language by vm.episodeLanguage.collectAsState(initial = vm.currentEpisodeLanguage)
     val posterLanguage by vm.posterLanguage.collectAsState(initial = vm.currentPosterLanguage)
     var resolvedRef by remember(metadata, language) { mutableStateOf<CatalogRef?>(null) }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import tv.torrframe.ui.components.*
@@ -44,7 +45,7 @@ internal enum class ResultControl { Filters, Sort, Sources }
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (control) {
                     ResultControl.Sort -> items(ReleaseSort.entries) { order ->
-                        TvAction(sortLabel(order), selected = state.sort == order, modifier = Modifier.fillMaxWidth()) {
+                        TvAction(sortLabel(order), selected = state.sort == order, modifier = Modifier.fillMaxWidth().testTag("torrentsearch:sort:${order.name}")) {
                             vm.sort(order)
                             dismiss()
                         }
@@ -79,7 +80,8 @@ internal enum class ResultControl { Filters, Sort, Sources }
                     }
                     ResultControl.Filters -> {
                         item {
-                            TvAction(torrentText("Reset filters", "Сбросить фильтры"), enabled = filters.activeCount > 0) {
+                            TvAction(torrentText("Reset filters", "Сбросить фильтры"), enabled = filters.activeCount > 0,
+                                modifier = Modifier.testTag("torrentsearch:reset-filters")) {
                                 vm.filter(ReleaseFilters())
                             }
                         }
@@ -93,7 +95,9 @@ internal enum class ResultControl { Filters, Sort, Sources }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     values.forEach { value ->
                                         TvAction(facetValue(facet, value, sources), selected = value in filters.values[facet].orEmpty(),
-                                            translate = false) { vm.filter(filters.toggle(facet, value)) }
+                                            translate = false, modifier = Modifier.testTag("torrentsearch:facet:${facet.name}:$value")) {
+                                            vm.filter(filters.toggle(facet, value))
+                                        }
                                     }
                                 }
                             }

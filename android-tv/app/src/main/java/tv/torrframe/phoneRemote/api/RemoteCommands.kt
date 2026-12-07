@@ -5,6 +5,7 @@ import tv.torrframe.core.localization.withUiLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import tv.torrframe.features.torrentsearch.data.*
 import tv.torrserve.torrentsearch.model.*
 import org.json.JSONArray
@@ -13,13 +14,16 @@ import tv.torrframe.AppGraph
 import tv.torrframe.R
 import tv.torrframe.core.models.MediaKind
 import tv.torrframe.core.models.Metadata
+import tv.torrframe.core.storage.ExternalSearchSource
 import tv.torrframe.features.catalog.domain.CatalogRef
 import tv.torrframe.features.catalog.domain.CatalogType
 import tv.torrframe.features.catalog.domain.libraryMetadata
 import tv.torrframe.features.metadata.MediaNameParser
+import tv.torrframe.features.library.episodeSeries
+import tv.torrframe.features.library.episodeSeriesRef
 import tv.torrframe.core.server.*
 import tv.torrframe.features.metadata.MetadataMatch
-import tv.torrframe.features.search.SearchResult
+import tv.torrframe.features.search.asTorrentResult
 import tv.torrframe.phoneRemote.security.RemoteSession
 import tv.torrframe.ui.components.licenseDocuments
 import java.util.UUID
@@ -27,12 +31,12 @@ import java.util.UUID
 /** Session-scoped handles refer to actual provider responses, not client-supplied download URLs. */
 class RemoteCommands(private val graph: AppGraph) {
     private data class Handle<T>(val owner: String, val value: T, val expires: Long)
-    private sealed interface TorrentHandle {
-        data class Legacy(val value: SearchResult, val catalogMetadata: Metadata?) : TorrentHandle
-        data class Shared(val value: TorrentResult, val catalogMetadata: Metadata?) : TorrentHandle
-    }
+    private data class TorrentHandle(val value: TorrentResult, val catalogMetadata: Metadata?)
     private class SearchPage(val series: Boolean, val metadata: Metadata?, val saved: Map<String, Metadata>) {
-        @Volatile var snapshot = SearchSnapshot()
+        @Volatile var state = 0 to SearchSnapshot()
+        var snapshot: SearchSnapshot
+            get() = state.second
+            set(value) { state = state.first + 1 to value }
         val handles = linkedMapOf<String, String>()
     }
     private val searches = LinkedHashMap<String, Handle<SearchPage>>()
@@ -74,13 +78,19 @@ class RemoteCommands(private val graph: AppGraph) {
                 }
                 val source = args.optString("source", "builtin")
                 if (source == "jackett" && filter == "All") {
-                    val page = graph.jackett.search(graph.settings.state.value, query, filter)
-                    JSONObject().put("partial", page.partial).put("items", JSONArray(page.results.take(200).map { result ->
-                        JSONObject().put("handle", register(torrents, session, TorrentHandle.Legacy(result, catalogMetadata))).put("title", result.title)
-                            .put("size", result.size).put("seeds", result.seeds).put("peers", result.peers).put("tracker", result.tracker)
-                            .put("russianRank", result.russianRelease.ordinal)
-                            .put("metadata", existing[result.hash]?.metadata?.json() ?: JSONObject.NULL)
-                    }))
+                    val response = graph.jackett.search(graph.settings.state.value, query, filter)
+                    val page = SearchPage(false, catalogMetadata, existing.mapNotNull { (hash, row) ->
+                        row.metadata?.let { hash to it }
+                    }.toMap())
+                    val observed = graph.playback.observedReleases.singleVideoTorrents(existing.values.toList())
+                    val rows = response.results.map { it.asTorrentResult().copy(fileMetadata = observed[it.hash]) }
+                    val policy = graph.settings.state.value.torrentSearch
+                    val visible = rows.filter(policy::accepts)
+                    page.snapshot = SearchSnapshot(visible, listOf(SourceState("jackett", "Jackett",
+                        if (response.partial) SourcePhase.Partial else if (rows.isEmpty()) SourcePhase.Empty else SourcePhase.Complete,
+                        rows.size, SourcePhase.InvalidResponse.takeIf { response.partial })),
+                        hiddenByFilters = rows.size - visible.size)
+                    searchView(session, register(searches, session, page, limit = 16), page)
                 } else {
                     val config = TorrentSearchConfiguration(graph)
                     val global = config.options()
@@ -104,7 +114,7 @@ class RemoteCommands(private val graph: AppGraph) {
                         existing.mapNotNull { (hash, row) -> row.metadata?.let { hash to it } }.toMap())
                     val viewId = register(searches, session, page, limit = 16)
                     var lastPublished = -1L
-                    engine.search(target, options).collect { snapshot ->
+                    engine.search(target, options, graph.playback.observedReleases.singleVideoTorrents(existing.values.toList())).collect { snapshot ->
                         page.snapshot = snapshot
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (snapshot.searching && (lastPublished < 0 || now - lastPublished >= 350)) {
@@ -118,10 +128,9 @@ class RemoteCommands(private val graph: AppGraph) {
                 }
             }
             "library.add" -> {
-                val hash = when (val row = get(torrents, session, value(args, "handle"))) {
-                    is TorrentHandle.Legacy -> { require(graph.settings.state.value.jackettEnabled) { "Jackett is disabled." }; graph.library.add(row.value, row.catalogMetadata) }
-                    is TorrentHandle.Shared -> AppTorrentSearchActions(graph).add(row.value, row.catalogMetadata)
-                }
+                val row = get(torrents, session, value(args, "handle"))
+                if (row.value.providerId == ExternalSearchSource.Jackett.id) require(graph.settings.state.value.jackettEnabled)
+                val hash = AppTorrentSearchActions(graph).add(row.value, row.catalogMetadata)
                 JSONObject().put("hash", hash)
             }
             "settings.testSearchSource" -> {
@@ -157,16 +166,33 @@ class RemoteCommands(private val graph: AppGraph) {
                     .put("preferredId", preferred?.id ?: JSONObject.NULL)
                     .put("preferredHash", preferred?.hash ?: JSONObject.NULL)
                 if (canGroup && graph.settings.state.value.groupSeriesBySeason) {
+                    val posters = item?.metadata?.episodeSeriesRef()?.let { ref ->
+                        graph.catalog.cachedItem(ref, graph.settings.state.value.language)?.seasonPosters
+                    }.orEmpty()
                     result.put("seasons", JSONArray(grouping.groups.map { group ->
                         JSONObject().put("number", group.number ?: JSONObject.NULL).put("episodeCount", group.episodeCount)
                             .put("watchedCount", group.watchedCount).put("progress", group.progress)
-                            .put("hasHistory", group.hasHistory).put("entries", JSONArray(group.entries.map { entry ->
+                            .put("hasHistory", group.hasHistory).put("poster", posters[group.number].orEmpty())
+                            .put("entries", JSONArray(group.entries.map { entry ->
                                 JSONObject().put("hash", entry.file.hash).put("id", entry.file.id)
                                     .put("episodes", JSONArray(entry.label.episodes))
                             }))
                     }))
                 }
                 result
+            }
+            "library.season" -> {
+                val number = args.getInt("number").also { require(it in 0..99) }
+                val item = graph.library.group(hash(args))
+                val language = graph.settings.state.value.language
+                val ref = item?.metadata?.let { graph.catalog.episodeSeries(it, language, allowSearch = true) }
+                val season = ref?.let { graph.catalog.season(it, number, language).first { !it.loading }.data }
+                JSONObject().put("poster", season?.poster.orEmpty()).put("episodes", JSONObject().apply {
+                    season?.episodes?.values?.forEach { episode ->
+                        put(episode.number.toString(), JSONObject().put("title", episode.title).put("still", episode.still)
+                            .put("runtime", episode.runtime ?: JSONObject.NULL))
+                    }
+                })
             }
             "library.play" -> {
                 if (!graph.server.foreground) throw ApplicationActionFailure(R.string.phone_open_tv)
@@ -260,17 +286,19 @@ class RemoteCommands(private val graph: AppGraph) {
     }
     private fun searchView(session: RemoteSession, id: String, page: SearchPage,
         filters: ReleaseFilters = ReleaseFilters(), sort: ReleaseSort = ReleaseSort.Recommended): JSONObject {
-        val snapshot = page.snapshot
+        val (version, snapshot) = page.state
         val filtered = filters.apply(snapshot, page.series, sort)
         val facets = ReleaseFilters.facets(snapshot.results, page.series)
         val items = synchronized(page.handles) {
             filtered.results.take(200).map { result ->
-                val handle = page.handles.getOrPut(result.key) {
-                    register(torrents, session, TorrentHandle.Shared(result, page.metadata), limit = 3200)
-                }
-                // Late duplicate merging can make an already displayed release more complete.
-                synchronized(this) {
-                    torrents[handle]?.let { torrents[handle] = it.copy(value = TorrentHandle.Shared(result, page.metadata)) }
+                val handle = synchronized(this) {
+                    val previous = page.handles[result.key]
+                    val stored = torrents[previous]?.takeIf { it.expires > System.currentTimeMillis() }
+                    if (previous != null && stored != null) {
+                        torrents[previous] = stored.copy(value = TorrentHandle(result, page.metadata))
+                        previous
+                    } else register(torrents, session, TorrentHandle(result, page.metadata), limit = 3200)
+                        .also { page.handles[result.key] = it }
                 }
                 JSONObject().put("handle", handle).put("title", result.title.take(500))
                     .put("size", (result.sizeBytes ?: TorrentSize.bytes(result.sizeText)) ?: JSONObject.NULL)
@@ -279,10 +307,11 @@ class RemoteCommands(private val graph: AppGraph) {
                     .put("sourceNames", JSONArray(result.sourceNames)).put("publishedAt", result.publishedAt ?: JSONObject.NULL)
                     .put("tracker", result.trackers.joinToString(" · ").take(300)).put("quality", result.quality)
                     .put("release", result.release.json()).put("providerRelease", result.providerMetadata.json())
+                    .put("fileRelease", result.fileMetadata?.json() ?: JSONObject.NULL)
                     .put("metadata", page.saved[result.infoHash]?.json() ?: JSONObject.NULL)
             }
         }
-        return JSONObject().put("viewId", id).put("partial", snapshot.sources.any { it.phase.hasProblem })
+        return JSONObject().put("viewId", id).put("version", version).put("partial", snapshot.sources.any { it.phase.hasProblem })
             .put("searching", snapshot.searching).put("total", filtered.results.size)
             .put("hiddenByFilters", filtered.hiddenByFilters).put("facets", facets.facetsJson())
             .put("sources", JSONArray(snapshot.sources.map {
@@ -303,7 +332,7 @@ class RemoteCommands(private val graph: AppGraph) {
             next
         }
     }
-    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "search.view", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.play",
+    companion object { val supported = setOf("catalog.browse", "catalog.details", "catalog.related", "catalog.lists", "catalog.toggle", "settings.players", "library.magnet", "server.lan", "search", "search.view", "library.add", "library.sync", "library.clear", "library.remove", "library.files", "library.season", "library.play",
         "metadata.refresh", "metadata.reset", "metadata.rename", "metadata.search", "metadata.select", "settings.update", "settings.testJackett", "settings.testSearchSource", "settings.clearMetadataCache",
         "settings.licenses", "privacy.choose", "privacy.preview", "privacy.reset",
         "server.connect", "server.boot", "server.start", "server.stop", "server.restart", "server.check", "server.diagnose", "engine.get", "engine.save", "engine.reset",

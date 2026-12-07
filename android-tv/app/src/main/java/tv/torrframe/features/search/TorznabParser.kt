@@ -7,11 +7,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import tv.torrframe.core.network.ServiceFailure
 import tv.torrserve.torrentsearch.model.RussianRelease
+import tv.torrserve.torrentsearch.model.ReleaseMetadata
+import tv.torrserve.torrentsearch.model.ReleaseMetadataParser
 
 data class SearchResult(val id: String, val title: String, val link: String, val hash: String,
     val size: Long, val seeds: Int, val peers: Int, val tracker: String, val date: Long,
     val categories: Set<Int>, val russianRelease: RussianRelease = RussianRelease.fromTitle(title),
-    val knownSeeds: Boolean = true, val knownPeers: Boolean = true) {
+    val knownSeeds: Boolean = true, val knownPeers: Boolean = true,
+    val metadata: ReleaseMetadata = ReleaseMetadata()) {
     val kind get() = when { categories.any { it in 2000..2999 } -> "Movies"; categories.any { it in 5000..5999 } -> "TV Shows"; else -> "Other" }
 }
 data class SearchPage(val results: List<SearchResult>, val partial: Boolean = false)
@@ -87,7 +90,7 @@ object TorznabParser {
                             fields?.let { f ->
                                 val link = f["magneturl"].orEmpty().ifBlank { f["enclosure"].orEmpty().ifBlank { f["link"].orEmpty() } }
                                 if (link.startsWith("magnet:?", true) || link.startsWith("https://", true) || link.startsWith("http://", true)) {
-                                    val hash = magnetHash("magnet:?xt=urn:btih:" + f["infohash"].orEmpty()).ifBlank { magnetHash(link) }
+                                    val hash = tv.torrserve.torrentsearch.model.TorrentIdentity.normalizeHash(f["infohash"]) ?: magnetHash(link)
                                     val id = hash.ifBlank {
                                         val identity = f["guid"].orEmpty().takeIf { it.isNotBlank() }?.let { f["jackettindexer"].orEmpty() + "|" + it } ?: link
                                         java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -98,7 +101,14 @@ object TorznabParser {
                                         f["peers"]?.toIntOrNull() ?: 0, f["jackettindexer"].orEmpty(), parseDate(f["pubDate"].orEmpty()),
                                         f["category"].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet(), russianRelease(title, f),
                                         f["seeders"]?.toIntOrNull()?.let { it >= 0 } == true,
-                                        f["peers"]?.toIntOrNull()?.let { it >= 0 } == true)
+                                        f["peers"]?.toIntOrNull()?.let { it >= 0 } == true,
+                                        ReleaseMetadata(
+                                            audioLanguages = ReleaseMetadataParser.reportedLanguages(audioFields.joinToString(",") { f[it].orEmpty() }),
+                                            subtitleLanguages = ReleaseMetadataParser.reportedLanguages(subtitleFields.joinToString(",") { f[it].orEmpty() }),
+                                            hasSubtitles = true.takeIf { subtitleFields.any { key ->
+                                                ReleaseMetadataParser.reportedLanguages(f[key].orEmpty()).isNotEmpty()
+                                            } },
+                                        ))
                                 }
                             }; fields = null
                         }
@@ -114,21 +124,12 @@ object TorznabParser {
         items.sortedByDescending { it.seeds }.forEach { row ->
             val existing = unique[row.id]
             if (existing == null) unique[row.id] = row
-            else if (row.russianRelease > existing.russianRelease) unique[row.id] = existing.copy(russianRelease = row.russianRelease)
+            else unique[row.id] = existing.copy(russianRelease = maxOf(existing.russianRelease, row.russianRelease),
+                metadata = existing.metadata.merge(row.metadata))
         }
         return SearchPage(unique.values.toList(), partial)
     }
-    fun magnetHash(link: String): String {
-        val raw = Regex("(?:[?&])xt=urn:btih:([a-zA-Z0-9]+)", RegexOption.IGNORE_CASE).find(link)?.groupValues?.get(1) ?: return ""
-        if (raw.matches(Regex("[a-fA-F0-9]{40}"))) return raw.lowercase()
-        if (!raw.matches(Regex("[A-Z2-7]{32}", RegexOption.IGNORE_CASE))) return ""
-        var buffer = 0; var bits = 0; val bytes = mutableListOf<Byte>()
-        raw.uppercase(Locale.ROOT).forEach { c ->
-            buffer = (buffer shl 5) or "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c); bits += 5
-            if (bits >= 8) { bits -= 8; bytes += (buffer shr bits and 255).toByte() }
-        }
-        return bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
-    }
+    fun magnetHash(link: String): String = tv.torrserve.torrentsearch.model.TorrentIdentity.hash(link).orEmpty()
     private fun parseDate(value: String) = runCatching {
         SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).parse(value)?.time ?: 0
     }.getOrDefault(0)

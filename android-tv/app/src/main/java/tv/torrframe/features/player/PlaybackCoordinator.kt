@@ -43,7 +43,13 @@ class PlaybackCoordinator(private val context: Context, private val settings: ()
     fun hostVisibility(owner: Any, visible: Boolean) { if (ownsHost(owner)) hostVisible = visible }
     fun stopHost(owner: Any) { if (ownsHost(owner)) stopInternal() }
     fun pauseInternal() { checkpoint?.invoke(); player?.pause(); refresh() }
-    private val listener = object : Player.Listener { override fun onEvents(player: Player, events: Player.Events) { refresh() } }
+    internal val observedReleases = ObservedReleaseMetadata()
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TRACKS_CHANGED)) observedReleases.observe(player)
+            refresh()
+        }
+    }
     fun attach(player: Player, checkpoint: () -> Unit) {
         this.player?.takeIf { it !== player }?.let { previous ->
             this.checkpoint?.invoke(); previous.removeListener(listener); previous.pause(); previous.stop(); previous.clearMediaItems()

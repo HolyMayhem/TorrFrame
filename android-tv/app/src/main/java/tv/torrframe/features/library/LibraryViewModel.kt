@@ -61,12 +61,8 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
         if (files.isEmpty()) { mutable.update { it.copy(message = "No supported video files were found.") }; return@operation }
         mutable.update { it.copy(files = files, fileHash = hash) }; done(files)
     }
-    internal suspend fun resolveEpisodeSeries(metadata: Metadata, language: String, opened: Boolean): CatalogRef? {
-        if (metadata.kind != MediaKind.Tv || metadata.year == null || (!opened && !graph.performance.current().preload)) return null
-        val title = metadata.originalTitle.ifBlank { metadata.title }
-        val candidates = graph.catalog.search(title, language).first { it.data != null || !it.loading }.data
-        return matchEpisodeSeries(metadata, candidates?.items.orEmpty())
-    }
+    internal suspend fun resolveEpisodeSeries(metadata: Metadata, language: String, opened: Boolean): CatalogRef? =
+        graph.catalog.episodeSeries(metadata, language, opened || graph.performance.current().preload)
 
     internal val currentEpisodeLanguage get() = graph.settings.state.value.language
     internal val currentPosterLanguage get() = graph.settings.state.value.catalogNetwork.posterLanguage
@@ -103,6 +99,18 @@ fun friendly(e: Exception): String = when(e) {
     else -> "Unable to complete the action. Check the server and network connection."
 }
 
+
+internal fun Metadata.episodeSeriesRef(): CatalogRef? = takeIf {
+    kind == MediaKind.Tv && provider.uppercase(java.util.Locale.ROOT) in setOf("TMDB", "CUB")
+}?.id?.toIntOrNull()?.takeIf { it > 0 }?.let { CatalogRef(it, CatalogType.Tv) }
+
+internal suspend fun CatalogRepository.episodeSeries(metadata: Metadata, language: String, allowSearch: Boolean): CatalogRef? {
+    metadata.episodeSeriesRef()?.let { return it }
+    if (!allowSearch || metadata.kind != MediaKind.Tv || metadata.year == null) return null
+    val title = metadata.originalTitle.ifBlank { metadata.title }
+    val candidates = search(title, language).first { it.data != null || !it.loading }.data
+    return matchEpisodeSeries(metadata, candidates?.items.orEmpty())
+}
 
 internal fun matchEpisodeSeries(metadata: Metadata, items: List<CatalogItem>): CatalogRef? {
     val year = metadata.year ?: return null

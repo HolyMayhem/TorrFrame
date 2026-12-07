@@ -12,6 +12,7 @@ type SearchResponse = {
   items: TorrentResult[];
   partial: boolean;
   viewId?: string;
+  version?: number;
   total?: number;
   searching?: boolean;
   facets?: Record<string, string[]>;
@@ -19,6 +20,16 @@ type SearchResponse = {
   sources?: SearchSourceState[];
 };
 
+function translationLabel(code: string) {
+  switch (code) {
+    case "dub": return t("Дубляж", "Dubbed");
+    case "multi": return t("Многоголосый перевод", "Multi-voice");
+    case "dual": return t("Двухголосый перевод", "Two voices");
+    case "single": return t("Одноголосый перевод", "Single voice");
+    case "author": return t("Авторский перевод", "Named translator");
+    default: return code;
+  }
+}
 function sourceStatus({ phase, count, issue }: SearchSourceState) {
   switch (phase) {
     case "Unsupported": return t("Сервер не поддерживает этот поиск", "This server does not support this search");
@@ -153,7 +164,11 @@ function TorrentSearch({
     activeSearch.current = controller;
     setSnapshot(null);
     setView(null);
-    const accept = (data: SearchResponse) => { if (version === searchVersion.current) setSnapshot(data); };
+    const accept = (data: SearchResponse) => {
+      if (version !== searchVersion.current) return;
+      setSnapshot(previous => data.version != null && previous?.viewId === data.viewId &&
+        previous?.version === data.version ? previous : data);
+    };
     const titleMatches = query.trim() === preset.query.trim();
     const response = await run<SearchResponse>(
       "search",
@@ -180,17 +195,18 @@ function TorrentSearch({
   const isDefault = selection.sort === "Recommended" && !selection.minBytes && !selection.maxBytes &&
     !selection.minSeeds && Object.values(selection.facets).every(values => values.length === 0);
   const remoteCommand = actions.remote.command;
-  const notify = actions.notify;
+  const notify = useRef(actions.notify);
+  notify.current = actions.notify;
   useEffect(() => {
     if (!snapshot?.viewId || isDefault) { setView(null); return; }
     let live = true;
     const timer = setTimeout(() => {
       void remoteCommand<SearchResponse>("search.view", { viewId: snapshot.viewId, ...selection })
         .then(response => { if (live) setView(response); })
-        .catch(error => { if (live) notify(error instanceof Error ? error.message : t("Операция не выполнена.")); });
+        .catch(error => { if (live) notify.current(error instanceof Error ? error.message : t("Операция не выполнена.")); });
     }, 140);
     return () => { live = false; clearTimeout(timer); };
-  }, [snapshot, selection, isDefault, remoteCommand, notify]);
+  }, [snapshot, selection, isDefault, remoteCommand]);
   const add = async (result: TorrentResult) => {
     const response = await run<{ hash: string }>("library.add", {
       handle: result.handle,
@@ -342,13 +358,14 @@ function TorrentSearch({
                     <p className="muted">{[result.quality, result.release?.audioLanguages.join(" / ").toUpperCase(),
                       result.release?.studios.join(" / ")].filter(Boolean).join(" · ")}</p>
                   ) : null}
-                  {result.release && (result.release.details || result.release.seasons.length || result.release.subtitleLanguages.length) ? (
+                  {result.release && (result.release.details || result.release.translations?.length || result.release.seasons.length || result.release.subtitleLanguages.length) ? (
                     <details>
                       <summary>{t("Подробнее", "Details")}</summary>
                       <p>{[
                         result.release.seasons.length ? t("Сезоны", "Seasons") + " " + result.release.seasons.join(", ") : "",
                         result.release.episodes.length ? t("Серии", "Episodes") + " " + result.release.episodes.join(", ") : "",
                         result.release.details,
+                        result.release.translations?.map(translationLabel).join(" / "),
                         result.release.subtitleLanguages.length ? t("Субтитры", "Subtitles") + " " + result.release.subtitleLanguages.join(" / ").toUpperCase() : "",
                       ].filter(Boolean).join(" · ")}</p>
                     </details>

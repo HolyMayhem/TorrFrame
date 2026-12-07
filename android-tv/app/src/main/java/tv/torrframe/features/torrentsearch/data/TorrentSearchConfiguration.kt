@@ -27,13 +27,15 @@ class TorrentSearchConfiguration(private val graph: AppGraph) {
         val ruCached = if (language == "ru-RU") current else graph.catalog.cachedItem(ref, "ru-RU")
         val enCached = if (language == "en-US") current else graph.catalog.cachedItem(ref, "en-US")
         fun aliases(vararg items: CatalogItem?) = target.aliases + items.filterNotNull().flatMap { item ->
-            item.aliases.map { SearchAlias(it.title, it.language) }
+            item.aliases.map { SearchAlias(it.title, it.language, it.transliteration) }
         }
         val known = aliases(current, ruCached, enCached)
         val original = target.originalTitle.ifBlank { current?.originalTitle.orEmpty().ifBlank { target.title } }
         val ru = listOf(target.russianTitle, ruCached?.title.orEmpty(), target.title,
+            original.takeIf { current?.originalLanguage == "ru" }.orEmpty(),
             known.firstOrNull { it.language == "ru" }?.title.orEmpty()).firstOrNull(russianScript::containsMatchIn)
-        val en = target.englishTitle.ifBlank { enCached?.title.orEmpty() }.ifBlank {
+        val en = target.englishTitle.ifBlank { enCached?.title.orEmpty() }
+            .ifBlank { original.takeIf { current?.originalLanguage == "en" }.orEmpty() }.ifBlank {
             known.firstOrNull { it.language == "en" }?.title.orEmpty()
         }.takeIf(String::isNotBlank)
         val languages = when (options.titleMode) {

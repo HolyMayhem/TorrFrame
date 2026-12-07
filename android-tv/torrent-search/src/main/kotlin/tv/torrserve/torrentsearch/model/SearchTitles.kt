@@ -77,6 +77,8 @@ internal object SearchTitles {
 
         fun accepts(result: TorrentResult): Boolean {
             if (result.mediaType != null && target.type != result.mediaType) return false
+            if (target.imdbId != null && result.imdbId != null &&
+                target.imdbId.removePrefix("tt").trimStart('0') != result.imdbId.removePrefix("tt").trimStart('0')) return false
             val title = result.title
             val tails = title.split('/', '|').mapNotNull(::tail).ifEmpty { listOfNotNull(tail(title)) }
             if (tails.isEmpty() || tails.any { extras.containsMatchIn(it.text.replace(encodeNote, "")) }) return false

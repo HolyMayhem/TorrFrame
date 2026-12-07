@@ -15,7 +15,8 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
     private val concurrency: Int = 4, private val maxResults: Int = 1500,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default) {
     private data class Event(val source: SourceState, val batch: List<TorrentResult> = emptyList())
-    fun search(target: SearchTarget, options: TorrentSearchOptions? = null): Flow<SearchSnapshot> = flow {
+    fun search(target: SearchTarget, options: TorrentSearchOptions? = null,
+        observedReleases: Map<String, ReleaseMetadata> = emptyMap()): Flow<SearchSnapshot> = flow {
         val config=options?.normalized() ?: TorrentSearchOptions(sourceTimeoutMs=sourceTimeout)
         val resultOrder = if (config.preferRussian) compareByDescending(TorrentResult::russianPriority).then(order) else order
         val active = providers.filter { it.enabled && target.type in it.types && (config.enabledProviders==null || it.id in config.enabledProviders) }
@@ -62,7 +63,10 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
                             if (issue == null) issue = parsed.issue
                             val valid = parsed.rows.filter(::hasValidRelease)
                             if (valid.size < parsed.rows.size && issue == null) issue = SourcePhase.InvalidResponse
-                            val batch = valid.filter(titleMatcher::accepts)
+                            val batch = valid.filter(titleMatcher::accepts).map { row ->
+                                val observed = observedReleases[row.infoHash]
+                                if (observed == null) row else row.copy(fileMetadata = observed)
+                            }
                             batch.forEach { row -> received[row.key] = received[row.key]?.let { merge(it, row) } ?: row }
                             if (batch.isNotEmpty())
                                 send(Event(SourceState(provider.id, provider.name, SourcePhase.Searching, received.size), batch))
@@ -87,17 +91,23 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
     }.flowOn(dispatcher)
     private fun hasValidRelease(row: TorrentResult): Boolean = row.title.isNotBlank() &&
         (row.infoHash != null || TorrentIdentity.web(row.detailsUrl) != null || TorrentIdentity.web(row.torrentUrl) != null)
-    suspend fun resolve(row: TorrentResult): TorrentLink = withContext(dispatcher) {
-        withTimeout(18_000) {
-            for (candidate in listOf(row) + row.alternateLinks) {
-                val provider = providers.firstOrNull { it.id == candidate.providerId } ?: continue
-                try { return@withTimeout provider.resolve(candidate) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { currentCoroutineContext().ensureActive() }
+    suspend fun resolve(row: TorrentResult): TorrentLink = resolveUsing(row) { it }
+
+    suspend fun <T : Any> resolveUsing(row: TorrentResult, timeoutMs: Long = 18_000, consume: suspend (TorrentLink) -> T): T =
+        withContext(dispatcher) {
+            withTimeout(timeoutMs) {
+                val candidates = listOf(row) + row.alternateLinks
+                val attemptMs = if (candidates.size > 1) timeoutMs / 2 else timeoutMs
+                for (candidate in candidates) {
+                    val provider = providers.firstOrNull { it.id == candidate.providerId } ?: continue
+                    try {
+                        withTimeoutOrNull(attemptMs) { consume(provider.resolve(candidate)) }?.let { return@withTimeout it }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { currentCoroutineContext().ensureActive() }
+                }
+                error("No downloadable torrent link")
             }
-            error("No downloadable torrent link")
         }
-    }
     private fun merge(a: TorrentResult, b: TorrentResult): TorrentResult {
         val preferred = when {
             a.magnet==null && b.magnet!=null -> b
@@ -116,6 +126,7 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
             titleMetadata = preferred.titleMetadata.merge(if (preferred === a) b.titleMetadata else a.titleMetadata),
             providerMetadata = a.providerMetadata.merge(b.providerMetadata),
             fileMetadata = a.fileMetadata ?: b.fileMetadata,
+            imdbId = preferred.imdbId ?: a.imdbId ?: b.imdbId,
             publishedAt = preferred.publishedAt ?: a.publishedAt ?: b.publishedAt,
             sourceIds = a.sourceIds + b.sourceIds, sourceNames = a.sourceNames + b.sourceNames,
             alternateLinks = (listOf(a, b) + a.alternateLinks + b.alternateLinks)

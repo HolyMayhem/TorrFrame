@@ -17,7 +17,7 @@ data class CatalogEpisode(val number: Int, val title: String, val overview: Stri
     val runtime: Int?, val airDate: String = "")
 data class CatalogSeason(val number: Int, val poster: String, val episodes: Map<Int, CatalogEpisode>)
 
-data class CatalogTitleAlias(val title: String, val language: String = "")
+data class CatalogTitleAlias(val title: String, val language: String = "", val transliteration: Boolean = false)
 data class CatalogItem(
     val ref: CatalogRef, val title: String, val originalTitle: String = "",
     val poster: String = "", val backdrop: String = "", val date: String = "",
@@ -118,7 +118,11 @@ object CatalogParser {
         }
         val regional = alternateRows.mapNotNull { row ->
             val alias = row.text("title").ifBlank { row.text("name") }.trim()
-            alias.takeIf(String::isNotBlank)?.let { CatalogTitleAlias(it, if (row.text("iso_3166_1") == "RU") "ru" else "") }
+            val type = row.text("type").lowercase(java.util.Locale.ROOT)
+            val romanized = type.contains("transliterat") || type.contains("romani") || type.contains("rōmaji")
+            alias.takeIf(String::isNotBlank)?.let {
+                CatalogTitleAlias(it, if (row.text("iso_3166_1") == "RU" && !romanized) "ru" else "", romanized)
+            }
         }
         return (localized + regional).asSequence()
             .filter { it.title.length in 2..160 && !it.title.equals(title, true) && !it.title.equals(original, true) }

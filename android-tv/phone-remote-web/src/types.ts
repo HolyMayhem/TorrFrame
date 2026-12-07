@@ -183,6 +183,7 @@ export type Command =
   | "library.clear"
   | "library.remove"
   | "library.files"
+  | "library.season"
   | "library.play"
   | "metadata.refresh"
   | "metadata.reset"
@@ -220,6 +221,7 @@ export interface TorrentResult {
     seasons: number[];
     episodes: number[];
     details: string;
+    translations?: string[];
   };
   sourceIds?: string[];
   sourceNames?: string[];
