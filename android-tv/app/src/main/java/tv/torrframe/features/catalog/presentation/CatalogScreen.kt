@@ -129,11 +129,13 @@ import tv.torrframe.ui.theme.*
         restoreMore = true
     }
     BackHandler(state.selected == null && expandedGroup != null && !editing, onBack = ::collapseCollection)
+    val pageEntrance = contentEntrance(state.selected?.let { "detail:${state.detailEntry}" } ?: expandedGroup.orEmpty())
     if (state.selected != null) {
         detailStates.SaveableStateProvider(state.detailEntry) {
             CatalogDetailsScreen(state, vm::close, torrentSearch, restoreTorrentFocus, jackettEnabled = jackettEnabled, jackettSearch = jackettSearch, restoreJackettFocus = restoreJackettFocus,
                 toggleList = { item, list -> vm.toggleList(item, list) {} }, openRelated = vm::openRelated,
-                allSearch = allSearch, retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held) { vm.open(state.selected, true) }
+                allSearch = allSearch, retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held,
+                modifier = pageEntrance) { vm.open(state.selected, true) }
         }
     } else if (expandedGroup != null) {
         val group = expandedGroup!!
@@ -149,8 +151,9 @@ import tv.torrframe.ui.theme.*
             retry = { if (list != null) vm.retryUserLists() else if (type != null) vm.retryGenre(type) else vm.retrySection(section!!) },
             more = { if (list == null) { if (type != null) vm.loadGenre(type, more = true) else vm.loadSection(section!!, more = true) } },
             open = vm::open, focused = { focusedKey = it.ref.key; focusedSection = group }, held = held,
-            visible = { if (list != null) vm.localizeListItem(it.ref) }, locale = state.language)
-    } else Column(Modifier.fillMaxSize().testTag("catalog:screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            visible = { if (list != null) vm.localizeListItem(it.ref) }, locale = state.language,
+            modifier = pageEntrance)
+    } else Column(pageEntrance.fillMaxSize().testTag("catalog:screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CatalogSearchField(state.query, Modifier.weight(1f).focusRequester(entryFocus)
                 .focusProperties { down = activeFilterFocus }.testTag("catalog:search")) { editing = true }

@@ -21,9 +21,9 @@ import tv.torrframe.ui.theme.Muted
     width: Dp, backFocus: FocusRequester, restoreKey: String?, restore: FocusRequester, requestInitialFocus: Boolean,
     back: () -> Unit, retry: () -> Unit, more: () -> Unit, open: (CatalogRef) -> Unit,
     focused: (CatalogItem) -> Unit, held: (CatalogItem, FocusRequester) -> Unit,
-    visible: (CatalogItem) -> Unit = {}, locale: String = "") {
+    visible: (CatalogItem) -> Unit = {}, locale: String = "", modifier: Modifier = Modifier) {
     val gridFocus = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize().testTag("catalog:collection"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().testTag("catalog:collection"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TvBackAction(modifier = Modifier.focusRequester(backFocus)
                 .focusProperties { if (feed.items.isNotEmpty()) down = gridFocus }

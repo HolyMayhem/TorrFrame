@@ -121,11 +121,11 @@ import tv.torrframe.ui.theme.*
 }
 
 @Composable internal fun EngineSettingsScreen(state: TorrServerSettingsUi, vm: TorrServerSettingsViewModel,
-    entryFocus: FocusRequester? = null, back: () -> Unit) {
+    entryFocus: FocusRequester? = null, modifier: Modifier = Modifier, back: () -> Unit) {
     val backFocus = remember { FocusRequester() }
     var confirm by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = back)
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TvBackAction(modifier = Modifier.focusRequester(backFocus)
                 .then(if (entryFocus != null) Modifier.focusRequester(entryFocus) else Modifier).testTag("engine:back"), action = back)

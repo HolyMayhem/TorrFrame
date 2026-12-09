@@ -136,13 +136,14 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                         enter = slideInHorizontally(tween(motionDuration)) { it + slideEdge },
                         exit = slideOutHorizontally(tween(motionDuration)) { it + slideEdge }) {
                         val shape = TorrFrameShapes.panel
+                        val pageEntrance = contentEntrance(category to engineOpen)
                         Column(Modifier.heightIn(max = drawerHeight).width(drawerWidth).testTag("settings:drawer")
                             .onFocusChanged { panelHasFocus = it.hasFocus }.focusGroup()
                             .shadow(8.dp, shape, clip = false).clip(shape).background(Surface)
                             .padding(TorrFrameSpacing.medium),
                             verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
                             if (engineOpen) {
-                                EngineSettingsScreen(torrState, torrVm) { engineOpen = false; restoreEngineFocus = true }
+                                EngineSettingsScreen(torrState, torrVm, modifier = pageEntrance) { engineOpen = false; restoreEngineFocus = true }
                             } else {
                                 val showBack = category != null || !layout.television
                                 Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
@@ -154,7 +155,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                         style = MaterialTheme.typography.titleLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                                 }
                                 if (category == null) {
-                                    LazyColumn(Modifier.weight(1f, fill = false).testTag("settings:categories"), state = categoriesState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance).testTag("settings:categories"), state = categoriesState,
                                         verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.segmentGap),
                                         contentPadding = PaddingValues(TorrFrameSpacing.xs)) {
                                         itemsIndexed(categories, key = { _, value -> value.name }) { index, value ->
@@ -176,7 +177,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                     val page = category!!
                                     val children = SettingsCategory.entries.filter { it.parent == page }
                                     val pageState = rememberLazyListState()
-                                    LazyColumn(Modifier.weight(1f, fill = false).testTag("settings:detail:${page.name}"), state = pageState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance).testTag("settings:detail:${page.name}"), state = pageState,
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
                                         if (localNetworkPermission != null && page in setOf(

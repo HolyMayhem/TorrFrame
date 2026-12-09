@@ -57,7 +57,7 @@ import tv.torrframe.ui.theme.*
     toggleList: ((CatalogItem, CatalogUserList) -> Unit)? = null,
     openRelated: ((CatalogRef) -> Unit)? = null, retryRelated: () -> Unit = {}, moreRelated: () -> Unit = {},
     relatedHeld: ((CatalogItem, FocusRequester) -> Unit)? = null, jackettEnabled: Boolean = false, jackettSearch: ((CatalogItem) -> Unit)? = null,
-    restoreJackettFocus: Boolean = false, allSearch: ((CatalogItem) -> Unit)? = null, retry: () -> Unit) {
+    restoreJackettFocus: Boolean = false, allSearch: ((CatalogItem) -> Unit)? = null, modifier: Modifier = Modifier, retry: () -> Unit) {
     val backFocus = remember { FocusRequester() }
     val actionFocus = remember { listOf("all", "torrent", "jackett", "favorite", "later").associateWith { FocusRequester() } }
     val torrentFocus = actionFocus.getValue(if(torrentSearch!=null) "torrent" else if(allSearch!=null) "all" else if(jackettEnabled) "jackett" else "favorite")
@@ -147,7 +147,7 @@ import tv.torrframe.ui.theme.*
         }
         return
     }
-    BoxWithConstraints(Modifier.fillMaxSize().headerEdgeFade(enabled = scroll.canScrollBackward).testTag("catalog:details")) {
+    BoxWithConstraints(modifier.fillMaxSize().headerEdgeFade(enabled = scroll.canScrollBackward).testTag("catalog:details")) {
         // Observe the current theme density even if physical constraints did not change.
         val density = LocalDensity.current
         val viewportWidth = with(density) { constraints.maxWidth.toDp() }

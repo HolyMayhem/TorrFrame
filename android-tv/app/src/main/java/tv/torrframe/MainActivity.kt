@@ -289,6 +289,19 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         else -> 8.dp
     }
     val screenGap = if (wideTablet) TvDimensions.sectionGap else 10.dp
+    val contentKey = when {
+        torrentState.target != null -> "releases"
+        selected != null -> "detail:$detail"
+        section == "Library" -> libraryList?.let { "list:${it.name}" } ?: "library"
+        else -> "catalog"
+    }
+    val screenEntrance = contentEntrance(section to contentKey, enabled = !startupCovered && !settingsOpen) { previous, current ->
+        when {
+            previous.first == current.first -> 0
+            current.first == "Library" -> 1
+            else -> -1
+        }
+    }
     val navigation: @Composable RowScope.() -> Unit = {
         listOf("Search", "Library").forEach { tab ->
             val fill = if (bottomTabs) Modifier.weight(1f) else Modifier
@@ -346,7 +359,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         if(developer.active)Text(stringResource(R.string.developer_active),color=Muted,
             style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("developer:active"))
         // Enter the mounted screen, including whichever detail page or lazy item is visible.
-        Box(Modifier.weight(1f).testTag("app:content").focusRequester(screenFocus).focusGroup()) {
+        Box(Modifier.weight(1f).testTag("app:content").focusRequester(screenFocus).focusGroup().then(screenEntrance)) {
             if(torrentState.target!=null)TorrentSearchScreen(torrentState,torrentSearch,contentFocus,::closeTorrentSearch)
             else if(selected != null) MovieDetailScreen(selected, lib, library, { detail = null },
                 torrentSearch = { restoreTorrentFocus=false;torrentSearch.open(SearchTarget(selected.title,selected.metadata?.originalTitle.orEmpty(),selected.metadata?.year,
