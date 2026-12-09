@@ -276,14 +276,12 @@ function AppSettings({ state, actions, category, section, setSection, children }
           {state.updates.lastCheck > 0 && <p className="muted">
             {t("Последняя проверка", "Last checked")} {new Date(state.updates.lastCheck).toLocaleString()}
           </p>}
-          <label><input type="checkbox" checked={state.updates.autoCheck} onChange={(e) =>
-            void run("updates.preferences", { autoCheck: e.target.checked, autoDownload: state.updates.autoDownload })} />
-            {t("Автоматически проверять обновления", "Automatically check for updates")}
-          </label>
-          <label><input type="checkbox" checked={state.updates.autoDownload} onChange={(e) =>
-            void run("updates.preferences", { autoCheck: state.updates.autoCheck, autoDownload: e.target.checked })} />
-            {t("Автоматически скачивать обновления", "Automatically download updates")}
-          </label>
+          <Toggle label={t("Автоматически проверять обновления", "Automatically check for updates")}
+            checked={state.updates.autoCheck}
+            onChange={(autoCheck) => void run("updates.preferences", { autoCheck, autoDownload: state.updates.autoDownload })} />
+          <Toggle label={t("Автоматически скачивать обновления", "Automatically download updates")}
+            checked={state.updates.autoDownload}
+            onChange={(autoDownload) => void run("updates.preferences", { autoCheck: state.updates.autoCheck, autoDownload })} />
           {state.updates.availableVersion && <p>
             {state.updates.releaseTitle || state.updates.availableVersion}
             {state.updates.releaseDate && " · " + state.updates.releaseDate.slice(0, 10)}

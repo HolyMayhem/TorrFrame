@@ -3,6 +3,7 @@
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   color: var(--text);
   background: var(--background);
+  accent-color: var(--accent);
   font-synthesis: none;
   --background: #131316;
   --surface: #1c1c20;
