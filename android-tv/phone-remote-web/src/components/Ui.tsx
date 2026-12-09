@@ -216,6 +216,7 @@ export function Toggle({
       <span>{label}</span>
       <input
         type="checkbox"
+        role="switch"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}

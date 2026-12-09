@@ -70,6 +70,12 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+  const uiTheme = remote.state?.settings.uiTheme;
+  const uiAccent = remote.state?.settings.uiAccent;
+  useEffect(() => {
+    document.documentElement.dataset.theme = uiTheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.accent = uiAccent ?? "green";
+  }, [uiTheme, uiAccent]);
   if (!remote.state)
     return (
       <div className="pair-page">
