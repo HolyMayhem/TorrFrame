@@ -72,8 +72,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        versionName = "1.9.8"
+        versionCode = 26
+        versionName = "1.9.9"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
@@ -125,6 +125,7 @@ dependencies {
     implementation(project(":torrent-search"))
     implementation(project(":player-ffmpeg"))
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.tv:tv-material:1.1.0")

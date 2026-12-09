@@ -1,15 +1,11 @@
 package tv.torrframe.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,13 +24,11 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import tv.torrframe.ui.sound.UiDialog as Dialog
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -52,32 +46,59 @@ import androidx.compose.ui.layout.ContentScale
 import tv.torrframe.ui.theme.*
 import tv.torrframe.core.models.LibraryItem
 
+enum class TorrFrameActionStyle { Tonal, Outlined, Text }
+
 @Composable fun TvAction(label: String, enabled: Boolean = true, modifier: Modifier = Modifier,
     primary: Boolean = false, selected: Boolean = false, translate: Boolean = true, destructive: Boolean = false,
-    @androidx.annotation.DrawableRes icon: Int? = null, singleLine: Boolean = false, action: () -> Unit) {
-    val shape = CircleShape
-    val motion = rememberTvButtonMotion(enabled,
-        container = if(destructive) Color(0xffa32232) else if(primary) Accent else if(selected) SurfaceSecondary else Surface,
-        content = if(destructive) Color.White else if(primary) OnAccent else TextPrimary,
-        outline = if(destructive) Color(0xffdc4657) else if(primary || selected) Accent.copy(alpha = .6f) else Outline, shape = shape,
-        focusedContainer = if(destructive) Color(0xffd93246) else Accent, focusedContent = if(destructive) Color.White else OnAccent)
+    @androidx.annotation.DrawableRes icon: Int? = null, singleLine: Boolean = false,
+    style: TorrFrameActionStyle = TorrFrameActionStyle.Tonal, segmentShape: androidx.compose.ui.graphics.Shape? = null,
+    action: () -> Unit) {
+    val filled = primary || destructive
+    val shape = segmentShape ?: when {
+        filled -> TorrFrameShapes.primaryAction
+        style == TorrFrameActionStyle.Outlined -> TorrFrameShapes.outlinedAction
+        else -> TorrFrameShapes.tonalAction
+    }
+    val container = when {
+        destructive -> ErrorContainer
+        primary -> Accent
+        selected -> PrimaryContainer
+        style == TorrFrameActionStyle.Tonal -> SurfaceSecondary
+        else -> Color.Transparent
+    }
+    val foreground = when {
+        destructive -> OnErrorContainer
+        primary -> OnAccent
+        selected -> TextPrimary
+        style == TorrFrameActionStyle.Text -> AccentText
+        else -> TextPrimary
+    }
+    val motion = rememberTvButtonMotion(enabled, container = container, content = foreground,
+        outline = if (style == TorrFrameActionStyle.Outlined && !filled) Outline else Color.Transparent, shape = shape,
+        focusedContainer = if (filled || selected) container else SurfaceSecondary,
+        focusedContent = if (filled || selected) foreground else TextPrimary,
+        focusedOutline = if (filled) foreground else FocusBorderColor,
+        restingRadius = if (!filled && segmentShape == null) {
+            if (style == TorrFrameActionStyle.Outlined) 12.dp else 16.dp
+        } else null)
     motion.LabeledButton(onClick = { motion.activate(); action() }, enabled = enabled,
         modifier = modifier.heightIn(min = TvDimensions.actionHeight).then(motion.modifier)
-            .then(motion.pointerClick(enabled, action = action)),
-        shape = shape, padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(modifier = motion.contentModifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            .then(motion.pointerClick(enabled, action = action))
+            .then(if (selected || segmentShape != null) Modifier.semantics { this.selected = selected } else Modifier),
+        shape = shape, padding = PaddingValues(horizontal = TorrFrameSpacing.large, vertical = TorrFrameSpacing.small)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.small), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Image(painterResource(it), contentDescription = null,
-                colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(18.dp).testTag("action:icon")) }
+                colorFilter = ColorFilter.tint(LocalContentColor.current), modifier = Modifier.size(TorrFrameSpacing.labelIcon).testTag("action:icon")) }
             TvText(label, style = MaterialTheme.typography.labelLarge.centerHandheldAction(), translate = translate,
                 maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-                overflow = if (singleLine) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
+                overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip)
         }
     }
 }
 @Composable fun TvIconAction(@androidx.annotation.DrawableRes icon: Int, label: String, modifier: Modifier = Modifier,
     enabled: Boolean = true, primary: Boolean = false, onHold: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null,
-    iconSize: Dp = 20.dp, action: () -> Unit) {
-    val shape = CircleShape
+    iconSize: Dp = TorrFrameSpacing.icon, action: () -> Unit) {
+    val shape = TorrFrameShapes.iconAction
     val motion = rememberTvButtonMotion(enabled,
         container = if (primary) Accent else Surface, content = if (primary) OnAccent else TextPrimary,
         outline = Color.Transparent, shape = shape, focusedContainer = SurfaceSecondary,
@@ -97,10 +118,11 @@ import tv.torrframe.core.models.LibraryItem
 }
 @Composable fun TvNavItem(label: String, isSelected: Boolean, modifier: Modifier = Modifier, displayLabel: String = label,
     onLongClick: (() -> Unit)? = null, centered: Boolean = false, action: () -> Unit) {
-    val shape = CircleShape
-    val motion = rememberTvButtonMotion(shape = shape, container = Surface,
-        content = if (isSelected) AccentText else Muted, outline = if (isSelected) AccentText else Outline,
-        focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = TextPrimary.copy(alpha = .8f))
+    val shape = TorrFrameShapes.tonalAction
+    val selectedSurface = if (isSelected) PrimaryContainer else Color.Transparent
+    val motion = rememberTvButtonMotion(shape = shape, container = selectedSurface,
+        content = if (isSelected) TextPrimary else Muted,
+        focusedContainer = if (isSelected) selectedSurface else SurfaceSecondary, focusedContent = TextPrimary)
     motion.LabeledButton(onClick = { motion.activate(); action() },
         onLongClick = onLongClick?.let { { motion.activate(); it() } },
         modifier = modifier.height(TvDimensions.actionHeight)
@@ -114,7 +136,7 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun TvBackAction(modifier: Modifier = Modifier, action: () -> Unit) {
-    val shape = CircleShape
+    val shape = TorrFrameShapes.iconAction
     val motion = rememberTvButtonMotion(shape = shape, sound = tv.torrframe.ui.sound.UiSound.Back)
     Button(onClick = { motion.activate(); action() }, modifier = modifier.size(TvDimensions.actionHeight)
         .then(motion.modifier).then(motion.pointerClick(action = action)),
@@ -142,7 +164,7 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun InfoPanel(title: String, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
-    Column(modifier.background(Surface, RoundedCornerShape(16.dp)).border(1.dp, Outline, RoundedCornerShape(16.dp)).padding(LocalTvLayout.current.panelPadding),
+    Column(modifier.background(SurfaceContainer, TorrFrameShapes.card).padding(LocalTvLayout.current.panelPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TvText(title, style = MaterialTheme.typography.headlineSmall)
         TvText(text, color = Muted)
@@ -153,9 +175,10 @@ import tv.torrframe.core.models.LibraryItem
     keyboardType: KeyboardType = KeyboardType.Text, russian: Boolean = false, onValue: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     Column(modifier.testTag("field-group:$label"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TvText(label, color = Muted, fontSize = 14.sp)
+        TvText(label, color = Muted, style = MaterialTheme.typography.labelLarge)
         TvAction(if (value.isBlank()) { stringResource(R.string.field_enter, localize(label)) } else if(secret) "••••••••" else value,
-            modifier = Modifier.fillMaxWidth().testTag("field:$label"), translate = value.isBlank()) { editing = true }
+            modifier = Modifier.fillMaxWidth().testTag("field:$label"), translate = value.isBlank(),
+            style = TorrFrameActionStyle.Outlined) { editing = true }
     }
     if (editing) TextEditor(label, value, secret, keyboardType, { editing = false }, russian) { onValue(it); editing = false }
 }
@@ -170,13 +193,17 @@ import tv.torrframe.core.models.LibraryItem
     val currentOnEdit by rememberUpdatedState(onEdit)
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { currentOnEdit?.invoke(it) } }
     val television = LocalTvLayout.current.television
+    var fieldFocused by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = dismiss) {
         val keyboard = LocalSoftwareKeyboardController.current
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(if (television) .8f else 1f).background(Surface, RoundedCornerShape(20.dp)).border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(20.dp),
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(if (television) .8f else 1f).background(SurfaceContainer, TorrFrameShapes.dialog).padding(TorrFrameSpacing.panel),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(title, style = MaterialTheme.typography.headlineSmall)
-            val fieldModifier = Modifier.fillMaxWidth().border(1.dp, Muted, RoundedCornerShape(12.dp)).padding(12.dp)
-                .focusRequester(focus).testTag("dialog:editor").onPreviewKeyEvent { event ->
+            val fieldModifier = Modifier.fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused }
+                .background(Surface, TorrFrameShapes.field)
+                .border(if (fieldFocused) TorrFrameSpacing.focusOutline else TorrFrameSpacing.outline,
+                    if (fieldFocused) FocusBorderColor else OutlineVariant, TorrFrameShapes.field)
+                .padding(TorrFrameSpacing.medium).focusRequester(focus).testTag("dialog:editor").onPreviewKeyEvent { event ->
                     if(television && event.key == Key.DirectionDown) {
                         if(event.type == KeyEventType.KeyDown) { keyboard?.hide(); doneFocus.requestFocus() }
                         true
@@ -192,11 +219,11 @@ import tv.torrframe.core.models.LibraryItem
                 inputTransformation = InputTransformation.maxLength(4096),
                 keyboardOptions = options, onKeyboardAction = finishEditing,
                 textObfuscationMode = TextObfuscationMode.Hidden,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(FocusBorderColor))
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary), cursorBrush = SolidColor(FocusBorderColor))
             else BasicTextField(state = field, modifier = fieldModifier,
                 inputTransformation = InputTransformation.maxLength(4096), lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = options, onKeyboardAction = finishEditing,
-                textStyle = TextStyle(color = TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(FocusBorderColor))
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary), cursorBrush = SolidColor(FocusBorderColor))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 TvBackAction(Modifier.testTag("dialog:cancel")) { keyboard?.hide(); dismiss() }
@@ -207,47 +234,44 @@ import tv.torrframe.core.models.LibraryItem
     }
 }
 @Composable fun TvToggle(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
-    val motion = rememberTvButtonMotion(container = SurfaceSecondary, outline = Color.Transparent, shape = CircleShape,
+    val shape = TorrFrameShapes.settingRow
+    val motion = rememberTvButtonMotion(container = Color.Transparent, shape = shape, scaleOnPress = false,
         sound = if (checked) tv.torrframe.ui.sound.UiSound.ToggleOff else tv.torrframe.ui.sound.UiSound.ToggleOn)
-    var focused by remember { mutableStateOf(false) }
-    val thumbOffset by animateDpAsState(if (checked) 18.dp else 0.dp, tween(if (LocalAnimationsEnabled.current) 180 else 0), label = "switchThumb")
-    val trackColor by animateColorAsState(if (checked) Accent else Muted, tween(if (LocalAnimationsEnabled.current) 180 else 0), label = "switchTrack")
-    // White is also the focused row background; separate both the track and thumb from it.
-    val whiteChecked = Accent == Color.White && checked
-    val thumbColor by animateColorAsState(if (whiteChecked) OnAccent else Color.White,
-        tween(if (LocalAnimationsEnabled.current) 180 else 0), label = "switchThumbColor")
-    val trackOutline by animateColorAsState(when {
-        whiteChecked -> OnAccent.copy(alpha = .55f)
-        checked && focused -> OnAccent.copy(alpha = .85f)
-        else -> Color.Transparent
-    },
-        tween(if (LocalAnimationsEnabled.current) 180 else 0), label = "switchOutline")
-    Button(onClick = { motion.activate(); onChange(!checked) }, modifier = modifier.onFocusChanged { focused = it.isFocused }
-        .then(motion.modifier).then(motion.pointerClick { onChange(!checked) }).fillMaxWidth().heightIn(min = TvDimensions.actionHeight)
-        .semantics { role = Role.Switch; toggleableState = if (checked) ToggleableState.On else ToggleableState.Off },
-        shape = ButtonDefaults.shape(CircleShape),
-        interactionSource = motion.interactions, colors = motion.colors, border = motion.border,
-        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TvText(label, Modifier.weight(1f).wrapContentWidth(Alignment.Start).then(motion.contentModifier), style = MaterialTheme.typography.titleMedium)
-            TvText(stringResource(if (checked) R.string.toggle_on else R.string.toggle_off))
-            Box(Modifier.width(42.dp).height(24.dp).background(trackColor, RoundedCornerShape(12.dp))
-                .border(1.dp, trackOutline, RoundedCornerShape(12.dp)).testTag("toggle:track").padding(3.dp),
-                contentAlignment = Alignment.CenterStart) {
-                Box(Modifier.offset(x = thumbOffset).size(18.dp).background(thumbColor, RoundedCornerShape(9.dp)))
+    motion.LabeledButton(onClick = { motion.activate(); onChange(!checked) },
+        modifier = modifier.then(motion.modifier).then(motion.pointerClick { onChange(!checked) })
+            .fillMaxWidth().heightIn(min = TvDimensions.actionHeight)
+            .semantics { role = Role.Switch; toggleableState = if (checked) ToggleableState.On else ToggleableState.Off },
+        shape = shape, padding = PaddingValues(horizontal = TorrFrameSpacing.medium, vertical = TorrFrameSpacing.xs)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.large)) {
+            TvText(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            // The whole row owns the toggle semantics, touch and D-pad focus.
+            key(if (LocalAnimationsEnabled.current && LocalPerformance.current.motion == tv.torrframe.core.performance.MotionLevel.Full) null else checked) {
+                androidx.compose.material3.Switch(checked = checked, onCheckedChange = null,
+                    modifier = Modifier.testTag("toggle:track"),
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = OnAccent, checkedTrackColor = Accent,
+                        uncheckedThumbColor = Muted, uncheckedTrackColor = SurfaceSecondary,
+                        uncheckedBorderColor = Outline))
             }
         }
     }
 }
 @Composable fun ChoiceRow(values: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        values.forEach { value -> TvAction(value, selected = value == selected) { onSelect(value) } }
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.segmentGap),
+        verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.small)) {
+        values.forEachIndexed { index, value ->
+            TvAction(value, modifier = Modifier.semantics { role = Role.RadioButton },
+                selected = value == selected, segmentShape = TorrFrameShapes.segment(index, values.size)) {
+                onSelect(value)
+            }
+        }
     }
 }
 @Composable fun Poster(item: LibraryItem, modifier: Modifier = Modifier, focused: () -> Unit = {}, onLongClick: (() -> Unit)? = null, open: () -> Unit) {
     val sounds = tv.torrframe.ui.sound.rememberUiSounds()
     var imageFailed by remember(item.metadata?.poster) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimensions.cardRadius)
+    val shape = TorrFrameShapes.card
     val touch = if (LocalTvLayout.current.television) Modifier
         else rememberTvButtonMotion(shape = shape).pointerClick(onLongClick = onLongClick, action = open)
     val showFocus = tv.torrframe.core.device.showDirectionalFocus
@@ -261,14 +285,14 @@ import tv.torrframe.core.models.LibraryItem
         scale = CardDefaults.scale(focusedScale = if (LocalAnimationsEnabled.current && showFocus) 1.03f else 1f, pressedScale = 1f)) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(SurfaceSecondary, shape).clip(shape)
-                .border(2.dp, if (hasFocus && showFocus) Accent else Color.Transparent, shape), contentAlignment = Alignment.Center) {
+                .border(2.dp, if (hasFocus && showFocus) FocusBorderColor else Color.Transparent, shape), contentAlignment = Alignment.Center) {
                 if (item.metadata?.poster?.isNotBlank() == true && !imageFailed) AsyncImage(item.metadata.poster,
                     contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { imageFailed = true })
-                else Text(item.title.take(1).uppercase(), fontSize = 56.sp, color = Muted)
+                else Text(item.title.take(1).uppercase(), style = MaterialTheme.typography.displaySmall, color = Muted)
             }
             Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                Text(listOfNotNull(item.metadata?.year?.toString(), item.metadata?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }).joinToString(" · "), color = Muted, fontSize = 13.sp)
+                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(item.metadata?.year?.toString(), item.metadata?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
                 if (item.inProgress && item.duration > 0) Box(Modifier.fillMaxWidth().height(3.dp).background(Muted.copy(alpha = .25f))) {
                     Box(Modifier.fillMaxWidth((item.position.toFloat() / item.duration).coerceIn(0f,1f)).height(3.dp).background(Color.White))
                 }
@@ -276,20 +300,32 @@ import tv.torrframe.core.models.LibraryItem
         }
     }
 }
+@Composable fun TvProgress(value: Float, modifier: Modifier = Modifier) {
+    androidx.compose.material3.LinearProgressIndicator(
+        progress = { value.coerceIn(0f, 1f) },
+        modifier = modifier.fillMaxWidth().height(TorrFrameSpacing.xs),
+        color = Accent,
+        trackColor = SurfaceSecondary,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
+
 @Composable fun Message(value: String) { if(value.isNotBlank()) TvText(value, color = Muted, modifier = Modifier.padding(vertical = 8.dp)) }
 @Composable fun Confirm(title: String, text: String, dismiss: () -> Unit, confirmLabel: String = "Remove", destructive: Boolean = false, confirm: () -> Unit) {
     val focus = remember { FocusRequester() }
     val television = LocalTvLayout.current.television
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.width(480.dp).background(Surface, RoundedCornerShape(24.dp)).padding(if (television) 28.dp else 16.dp),
+        Column(Modifier.width(480.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(if (television) 28.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            TvText(title, style = MaterialTheme.typography.headlineSmall); TvText(text, color = Muted)
+            TvText(title, style = MaterialTheme.typography.headlineSmall)
+            TvText(text, color = Muted)
             Row(Modifier.fillMaxWidth().testTag("dialog:confirm:actions"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 TvBackAction(Modifier.focusRequester(focus).testTag("dialog:confirm:back"), dismiss)
                 TvAction(confirmLabel, modifier = Modifier.height(TvDimensions.actionHeight).testTag("dialog:confirm:delete"),
-                    singleLine = true, destructive = destructive, action = confirm)
+                    singleLine = true, primary = !destructive, destructive = destructive, action = confirm)
             }
         }; LaunchedEffect(Unit) { focus.requestFocus() }
     }

@@ -7,7 +7,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.remember
+import androidx.compose.material3.MaterialTheme as HandheldMaterialTheme
+import androidx.compose.material3.Shapes as HandheldShapes
+import androidx.compose.material3.Typography as HandheldTypography
+import androidx.compose.material3.darkColorScheme as handheldDarkColors
+import androidx.compose.material3.lightColorScheme as handheldLightColors
+import androidx.tv.material3.Shapes
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Density
@@ -23,12 +30,12 @@ import androidx.tv.material3.darkColorScheme
 import androidx.tv.material3.lightColorScheme
 
 object TvDimensions {
-    val screenInset = 24.dp
-    val sectionGap = 16.dp
+    val screenInset = TorrFrameSpacing.section
+    val sectionGap = TorrFrameSpacing.large
     val actionHeight @Composable get() = if (LocalDeviceProfile.current.television) 36.dp else 48.dp
-    val gap = 12.dp
-    val cardRadius = 6.dp
-    val buttonRadius = 10.dp
+    val gap = TorrFrameSpacing.medium
+    val cardRadius = 16.dp
+    val buttonRadius = 12.dp
     val posterWidth = 128.dp
 }
 data class TvLayout(val narrow: Boolean, val short: Boolean, val libraryColumns: Int,
@@ -54,26 +61,39 @@ internal fun handheldLayoutFor(widthDp: Int, heightDp: Int): TvLayout {
 
 val LocalTvLayout = staticCompositionLocalOf { tvLayoutFor(960, 540) }
 data class TvPalette(val background: Color, val surface: Color, val muted: Color,
-    val text: Color, val secondary: Color, val outline: Color)
-val DarkPalette = TvPalette(Color(0xFF151516), Color(0xFF222224), Color(0xFFA8A7AC),
-    Color(0xFFF3F1EC), Color(0xFF2D2D30), Color(0xFF3A3A3E))
-val LightPalette = TvPalette(Color(0xFFF5F7F5), Color.White, Color(0xFF586358),
-    Color(0xFF172117), Color(0xFFEAF0EA), Color(0xFFCCD5CC))
+    val text: Color, val secondary: Color, val outline: Color, val container: Color,
+    val outlineVariant: Color, val error: Color, val onError: Color)
+val DarkPalette = TvPalette(Color(0xFF131316), Color(0xFF1C1C20), Color(0xFFBEBCC5),
+    Color(0xFFF2F0F5), Color(0xFF303038), Color(0xFF898692), Color(0xFF26262C),
+    Color(0xFF45434D), Color(0xFFAD3044), Color.White)
+val LightPalette = TvPalette(Color(0xFFF7F6FA), Color(0xFFFFFBFF), Color(0xFF54525C),
+    Color(0xFF1C1B21), Color(0xFFE7E5ED), Color(0xFF777481), Color(0xFFF0EEF5),
+    Color(0xFFCECAD5), Color(0xFF9D2438), Color.White)
 val LocalTvPalette = staticCompositionLocalOf { DarkPalette }
 val Background: Color @Composable get() = LocalTvPalette.current.background
 val Surface: Color @Composable get() = LocalTvPalette.current.surface
 val Muted: Color @Composable get() = LocalTvPalette.current.muted
 val TextPrimary: Color @Composable get() = LocalTvPalette.current.text
 val SurfaceSecondary: Color @Composable get() = LocalTvPalette.current.secondary
+val SurfaceContainer: Color @Composable get() = LocalTvPalette.current.container
 val Outline: Color @Composable get() = LocalTvPalette.current.outline
-val LocalAccent = staticCompositionLocalOf { Color(0xFF008800) }
-val Accent: Color @Composable get() = LocalAccent.current
-val OnAccent: Color @Composable get() = if (Accent.luminance() > .179f) Color(0xFF101114) else Color.White
-val FocusBorderColor: Color @Composable get() = if (Accent.luminance() > .9f && Surface.luminance() > .5f) TextPrimary else Accent
-val AccentText: Color @Composable get() {
-    val a = Accent.luminance(); val b = Surface.luminance()
-    return if ((maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= 3f) Accent else TextPrimary
+val OutlineVariant: Color @Composable get() = LocalTvPalette.current.outlineVariant
+val ErrorContainer: Color @Composable get() = LocalTvPalette.current.error
+val OnErrorContainer: Color @Composable get() = LocalTvPalette.current.onError
+private data class AccentRoles(val primary: Color, val onPrimary: Color, val text: Color,
+    val focus: Color, val container: Color)
+private fun accentRoles(seed: Color, palette: TvPalette): AccentRoles {
+    val primary = contrastingTone(seed, palette.container, 3f)
+    val focus = contrastingTone(seed, palette.secondary, 3f)
+    return AccentRoles(primary, onColor(primary), contrastingTone(seed, palette.secondary, 4.5f),
+        focus, lerp(palette.secondary, seed, .16f))
 }
+private val LocalAccentRoles = staticCompositionLocalOf { accentRoles(Color(0xFF008800), DarkPalette) }
+val Accent: Color @Composable get() = LocalAccentRoles.current.primary
+val OnAccent: Color @Composable get() = LocalAccentRoles.current.onPrimary
+val AccentText: Color @Composable get() = LocalAccentRoles.current.text
+val FocusBorderColor: Color @Composable get() = LocalAccentRoles.current.focus
+val PrimaryContainer: Color @Composable get() = LocalAccentRoles.current.container
 val LocalAnimationsEnabled = staticCompositionLocalOf { true }
 internal val LocalPerformance = staticCompositionLocalOf { tv.torrframe.core.performance.PerformancePolicy() }
 @Composable internal fun motionDuration(ms: Int): Int = when (LocalPerformance.current.motion) {
@@ -94,33 +114,62 @@ val Positive = Color(0xFF90B78E)
     val heightDp = if(window.height > 0) with(density) { window.height.toDp().value.toInt() } else 540
     val television = LocalDeviceProfile.current.television
     val layout = if (television) tvLayoutFor(widthDp, heightDp) else handheldLayoutFor(widthDp, heightDp)
-    val headingScale = if(layout.short) .92f else 1f
-    // Changing density causes an actual reflow: smaller controls expose more content.
+    val headingScale = if (layout.short) .92f else 1f
+    val palette = if (light) LightPalette else DarkPalette
+    val roles = remember(accent, palette) {
+        accentRoles(Color(UiAccent.colors.getValue(UiAccent.normalized(accent))), palette)
+    }
+    val typography = remember(headingScale, television) {
+        Typography(
+            displaySmall = TextStyle(fontSize = (34 * headingScale).sp, lineHeight = (40 * headingScale).sp, fontWeight = FontWeight.SemiBold),
+            headlineMedium = TextStyle(fontSize = (27 * headingScale).sp, lineHeight = (34 * headingScale).sp, fontWeight = FontWeight.SemiBold),
+            headlineSmall = TextStyle(fontSize = (22 * headingScale).sp, lineHeight = (28 * headingScale).sp, fontWeight = FontWeight.SemiBold),
+            titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+            titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+            bodyLarge = TextStyle(fontSize = (if (television) 16 else 15).sp, lineHeight = 23.sp),
+            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+            bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+            labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+            labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+        )
+    }
+    val shapes = Shapes(extraSmall = TorrFrameShapes.small, small = TorrFrameShapes.field,
+        medium = TorrFrameShapes.card, large = TorrFrameShapes.panel, extraLarge = TorrFrameShapes.dialog)
+    val colors = (if (light) lightColorScheme() else darkColorScheme()).copy(
+        primary = roles.primary, onPrimary = roles.onPrimary, primaryContainer = roles.container,
+        onPrimaryContainer = palette.text, secondaryContainer = palette.secondary, onSecondaryContainer = palette.text,
+        background = palette.background, surface = palette.surface, onBackground = palette.text,
+        onSurface = palette.text, surfaceVariant = palette.secondary, onSurfaceVariant = palette.muted,
+        error = palette.error, onError = palette.onError, surfaceTint = roles.primary,
+    )
+    val mobileColors = (if (light) handheldLightColors() else handheldDarkColors()).copy(
+        primary = roles.primary, onPrimary = roles.onPrimary, primaryContainer = roles.container,
+        onPrimaryContainer = palette.text, secondary = palette.muted, onSecondary = palette.surface,
+        secondaryContainer = palette.secondary, onSecondaryContainer = palette.text,
+        background = palette.background, surface = palette.surface, onBackground = palette.text,
+        onSurface = palette.text, surfaceVariant = palette.secondary, onSurfaceVariant = palette.muted,
+        surfaceContainer = palette.container, surfaceContainerHigh = palette.secondary,
+        outline = palette.outline, outlineVariant = palette.outlineVariant, error = palette.error, onError = palette.onError,
+        surfaceTint = roles.primary,
+    )
+    val mobileShapes = HandheldShapes(shapes.extraSmall, shapes.small, shapes.medium, shapes.large, shapes.extraLarge)
+    val mobileTypography = HandheldTypography(displaySmall = typography.displaySmall,
+        headlineMedium = typography.headlineMedium, headlineSmall = typography.headlineSmall,
+        titleLarge = typography.titleLarge, titleMedium = typography.titleMedium, bodyLarge = typography.bodyLarge,
+        bodyMedium = typography.bodyMedium, bodySmall = typography.bodySmall, labelLarge = typography.labelLarge,
+        labelMedium = typography.labelMedium)
+
     CompositionLocalProvider(LocalDensity provides density, LocalTvLayout provides layout,
-        LocalPerformance provides performance,
-        LocalAnimationsEnabled provides (animationsEnabled && performance.motion != tv.torrframe.core.performance.MotionLevel.Off),
-        LocalTvPalette provides if (light) LightPalette else DarkPalette,
-        LocalAccent provides Color(UiAccent.colors.getValue(UiAccent.normalized(accent)))) {
-    val colors = if (light) lightColorScheme() else darkColorScheme()
-    MaterialTheme(colorScheme = colors.copy(
-        primary = Accent, onPrimary = OnAccent,
-        background = Background, surface = Surface,
-        onBackground = TextPrimary, onSurface = TextPrimary,
-        surfaceVariant = SurfaceSecondary, onSurfaceVariant = Muted
-    ), typography = Typography(
-        displaySmall = TextStyle(fontSize = (28 * headingScale).sp, lineHeight = (34 * headingScale).sp, fontWeight = FontWeight.SemiBold),
-        headlineMedium = TextStyle(fontSize = (24 * headingScale).sp, lineHeight = (30 * headingScale).sp, fontWeight = FontWeight.SemiBold),
-        headlineSmall = TextStyle(fontSize = (20 * headingScale).sp, lineHeight = (26 * headingScale).sp, fontWeight = FontWeight.Medium),
-        titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-        bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-        labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
-    )) {
-        // MaterialTheme supplies a palette; plain Text also needs an inherited content color.
-        CompositionLocalProvider(LocalContentColor provides TextPrimary) {
-            tv.torrframe.ui.sound.UiSoundFeedback {
-                ProvideTextStyle(MaterialTheme.typography.bodyLarge, content)
+        LocalPerformance provides performance, LocalTvPalette provides palette, LocalAccentRoles provides roles,
+        LocalAnimationsEnabled provides (animationsEnabled && performance.motion != tv.torrframe.core.performance.MotionLevel.Off)) {
+        HandheldMaterialTheme(colorScheme = mobileColors, typography = mobileTypography, shapes = mobileShapes) {
+            MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes) {
+                CompositionLocalProvider(LocalContentColor provides TextPrimary) {
+                    tv.torrframe.ui.sound.UiSoundFeedback {
+                        ProvideTextStyle(MaterialTheme.typography.bodyLarge, content)
+                    }
+                }
             }
         }
-    }
     }
 }

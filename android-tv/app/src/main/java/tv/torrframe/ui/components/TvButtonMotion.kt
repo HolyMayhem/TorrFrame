@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.PressInteraction
@@ -47,6 +48,7 @@ internal data class TvButtonMotion(
     private val background: Color,
     private val foreground: Color,
     private val outline: Border,
+    val shape: Shape,
     val modifier: Modifier,
     val contentModifier: Modifier,
     val activate: () -> Unit,
@@ -64,16 +66,17 @@ internal data class TvButtonMotion(
     @Composable
     fun LabeledButton(onClick: () -> Unit, modifier: Modifier, shape: Shape, padding: PaddingValues,
         enabled: Boolean = true, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+        val buttonShape = if (this.shape == shape) shape else this.shape
         if (LocalTvLayout.current.television) {
             Button(onClick = onClick, modifier = modifier, onLongClick = onLongClick, enabled = enabled,
-                shape = ButtonDefaults.shape(shape), contentPadding = padding,
+                shape = ButtonDefaults.shape(buttonShape), contentPadding = padding,
                 interactionSource = interactions, colors = colors, border = border,
                 scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)) { content() }
         } else {
             Surface(onClick = onClick, onLongClick = onLongClick, enabled = enabled, interactionSource = interactions,
                 modifier = modifier.defaultMinSize(minWidth = 58.dp, minHeight = TvDimensions.actionHeight)
                     .semantics { role = Role.Button },
-                shape = ClickableSurfaceDefaults.shape(shape),
+                shape = ClickableSurfaceDefaults.shape(buttonShape),
                 colors = ClickableSurfaceDefaults.colors(containerColor = background, contentColor = foreground,
                     focusedContainerColor = background, focusedContentColor = foreground,
                     pressedContainerColor = background, pressedContentColor = foreground,
@@ -92,12 +95,14 @@ internal data class TvButtonMotion(
     enabled: Boolean = true,
     container: Color = Surface,
     content: Color = TextPrimary,
-    outline: Color = Outline,
-    shape: Shape = RoundedCornerShape(TvDimensions.buttonRadius),
-    focusedContainer: Color = Accent,
-    focusedContent: Color = OnAccent,
+    outline: Color = Color.Transparent,
+    shape: Shape = TorrFrameShapes.tonalAction,
+    focusedContainer: Color = SurfaceSecondary,
+    focusedContent: Color = TextPrimary,
     focusedOutline: Color = FocusBorderColor,
     sound: tv.torrframe.ui.sound.UiSound = tv.torrframe.ui.sound.UiSound.Select,
+    restingRadius: androidx.compose.ui.unit.Dp? = null,
+    scaleOnPress: Boolean = true,
 ): TvButtonMotion {
     val sounds = tv.torrframe.ui.sound.rememberUiSounds()
     val interactions = remember { MutableInteractionSource() }
@@ -118,24 +123,27 @@ internal data class TvButtonMotion(
     val targetContent = if (!enabled) Muted.copy(alpha = .55f) else if (active) focusedContent else content
     val duration = if (animations) motionDuration(200) else 0
     val pressActive = enabled && fullMotion && (pressed || clickPulse)
-    val pressScale by animateFloatAsState(if (pressActive) .94f else 1f,
-        tween(if (!animations) 0 else if (pressActive) 70 else 170), label = "buttonPress")
-    val contentScale by animateFloatAsState(if (fullMotion && active) 1.06f else 1f,
-        tween(duration), label = "buttonFocusContent")
-    val base = if (!enabled) Surface else if (active) focusedContainer else container
+    val pressScale by animateFloatAsState(if (pressActive && scaleOnPress) .97f else 1f,
+        if (fullMotion) spring(dampingRatio = .8f, stiffness = 650f) else tween(0), label = "buttonPress")
+    val radius = if (restingRadius != null && fullMotion) {
+        val corner by animateDpAsState(if (pressActive) 8.dp else restingRadius,
+            spring(dampingRatio = .8f, stiffness = 650f), label = "buttonShape")
+        RoundedCornerShape(corner)
+    } else shape
+    val base = if (!enabled) container.copy(alpha = container.alpha * .45f) else if (active) focusedContainer else container
     val background by animateColorAsState(
-        if (pressActive) lerp(base, targetContent, .18f) else base,
+        if (enabled && (pressed || clickPulse)) lerp(base, targetContent, .12f) else base,
         tween(duration), label = "buttonBackground")
     val foreground by animateColorAsState(targetContent, tween(duration), label = "buttonContent")
     val borderColor by animateColorAsState(if (visibleFocus) focusedOutline else outline,
         tween(duration), label = "buttonOutline")
-    val borderWidth by animateDpAsState(if (visibleFocus) 2.dp else 1.dp,
+    val borderWidth by animateDpAsState(if (visibleFocus) TorrFrameSpacing.focusOutline else TorrFrameSpacing.outline,
         tween(duration), label = "buttonOutlineWidth")
-    val border = Border(BorderStroke(borderWidth, borderColor), shape = shape)
+    val border = Border(BorderStroke(borderWidth, borderColor), shape = radius)
     // Every Material interaction state uses the same interpolated values, avoiding color jumps.
-    return TvButtonMotion(interactions, background, foreground, border,
+    return TvButtonMotion(interactions, background, foreground, border, radius,
         Modifier.onFocusChanged { focused = it.isFocused }.graphicsLayer { scaleX = pressScale; scaleY = pressScale },
-        Modifier.graphicsLayer { scaleX = contentScale; scaleY = contentScale },
+        Modifier,
         { if (enabled) { sounds?.play(sound); if (fullMotion) clickSerial++ } })
 }
 
