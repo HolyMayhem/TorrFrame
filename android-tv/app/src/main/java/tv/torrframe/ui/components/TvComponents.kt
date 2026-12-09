@@ -155,7 +155,8 @@ enum class TorrFrameActionStyle { Tonal, Outlined, Text }
         modifier = modifier.testTag("nav:Settings").semantics { selected = isOpen }, onHold = onHold, action = open)
 }
 @Composable fun BrandMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 24.dp) {
-    Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = modifier.size(size))
+    Image(painterResource(R.drawable.brand_mark), contentDescription = null,
+        colorFilter = ColorFilter.tint(TextPrimary), modifier = modifier.size(size))
 }
 @Composable fun SectionHeading(title: String, subtitle: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

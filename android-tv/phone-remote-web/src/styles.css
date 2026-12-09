@@ -1565,6 +1565,7 @@ a.button { color: inherit; text-decoration: none; }
 .sheet-body > p { overflow-wrap: anywhere; line-height: 1.65; }
 .sheet-body .panel:last-child { margin-bottom: 0; }
 .brand img { border-radius: 0; }
+:root[data-theme="light"] .brand img { filter: brightness(.22); }
 .topbar > .sync-indicator { margin-left: auto; }
 .sync-indicator { position: relative; flex-shrink: 0; color: var(--muted); }
 .sync-indicator .icon-button { position: relative; color: inherit; }
