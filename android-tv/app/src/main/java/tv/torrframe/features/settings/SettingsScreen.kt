@@ -265,7 +265,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                     }
                                                 }
                                             }
-                                            SettingsCategory.Updates -> item { SettingsGroup(stringResource(page.title), content = updates) }
+                                            SettingsCategory.Updates -> item { updates() }
                                             SettingsCategory.App -> {
                                                 item("appearance") { SettingsGroup(stringResource(R.string.settings_appearance)) {
                                                     TvToggle(stringResource(R.string.ui_sounds), s.uiSoundsEnabled, Modifier.testTag("appearance:sounds"), vm::sounds)

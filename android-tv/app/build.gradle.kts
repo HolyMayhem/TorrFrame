@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import groovy.json.JsonSlurper
 
 plugins {
     id("com.android.application")
@@ -26,6 +27,8 @@ val supportedServerAbis = mapOf(
     "arm64-v8a" to "27fc76161b1fcab64b6f71bb7d62ff7178061624a957f4dcbe66c566f5b54a42",
     "armeabi-v7a" to "816a44e35f6e8802eb52bfa65263da44611b4b36e62b0b517decaf20f2ac5689",
 )
+val matrixManifest = JsonSlurper().parse(rootProject.file("torrserver-manifest.json")) as Map<*, *>
+val matrixVersion = matrixManifest["version"] as String
 val selectedServerAbis = (providers.gradleProperty("torrframeAbi").orNull
     ?: providers.gradleProperty("torrserveAbi").orNull)?.let { listOf(it) }
     ?: supportedServerAbis.keys.toList()
@@ -72,9 +75,10 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 27
-        versionName = "1.9.9"
+        versionCode = 28
+        versionName = "2.0.0"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
+        buildConfigField("String", "MATRIX_VERSION", "\"$matrixVersion\"")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
             .withZone(ZoneId.of("Asia/Yekaterinburg")).format(Instant.now())
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
@@ -125,7 +129,7 @@ dependencies {
     implementation(project(":torrent-search"))
     implementation(project(":player-ffmpeg"))
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.tv:tv-material:1.1.0")
@@ -198,12 +202,3 @@ val buildPhoneRemoteWeb = tasks.register<Exec>("buildPhoneRemoteWeb") {
     outputs.dir(layout.projectDirectory.dir("src/main/assets/phone-remote"))
 }
 tasks.named("preBuild") { dependsOn(buildPhoneRemoteWeb) }
-
-androidComponents {
-    onVariants(selector().withBuildType("updateFixture")) { variant ->
-        variant.outputs.forEach {
-            it.versionCode.set(22)
-            it.versionName.set("1.9.5")
-        }
-    }
-}

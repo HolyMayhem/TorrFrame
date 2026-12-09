@@ -595,6 +595,15 @@ a.button { color: inherit; text-decoration: none; }
   font-size: 12px;
   margin: 10px 0 15px;
 }
+.update-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-3);
+}
+.update-summary > div {
+  display: grid;
+  gap: var(--space-1);
+}
 .field {
   display: flex;
   flex-direction: column;

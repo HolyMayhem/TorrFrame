@@ -6,6 +6,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import org.json.JSONArray
 import tv.torrframe.core.network.Http
+import tv.torrframe.core.network.ServiceFailure
 
 /** The official update channel is fixed; user settings cannot redirect APK downloads. */
 object AppReleases {
@@ -34,6 +35,19 @@ object AppReleases {
 
 internal const val UPDATE_FIXTURE_ORIGIN = "http://127.0.0.1:8769"
 internal const val MAX_UPDATE_BYTES = 256L * 1024 * 1024
+private const val CHECK_INTERVAL = 60 * 60 * 1000L
+
+data class ReleaseNotes(val title: String, val body: String, val publishedAt: String = "")
+
+internal fun JSONObject.notesFor(version: String): ReleaseNotes? {
+    if (optBoolean("draft") || optBoolean("prerelease") ||
+        AppReleases.compare(optString("tag_name"), version) != 0) return null
+    val body = releaseBody()
+    if (body.isEmpty()) return null
+    return ReleaseNotes(optString("name").take(200).trim(), body, optString("published_at").take(32))
+}
+
+private fun JSONObject.releaseBody() = if (isNull("body")) "" else optString("body").take(65_536).trim()
 
 data class UpdateAsset(
     val url: String,
@@ -70,12 +84,12 @@ internal fun selectUpdate(release: JSONObject, installed: String, fixture: Boole
     }
     return UpdateAsset(url, digest.removePrefix("sha256:").lowercase(), tag,
         release.optString("name", tag).take(200), release.optString("published_at").take(32),
-        release.optString("body").take(65_536), size)
+        release.releaseBody(), size)
 }
 
 internal fun nextUpdateCheck(now: Long, lastAttempt: Long, lastSuccess: Long, retryAt: Long): Long {
     if (lastAttempt <= 0 || lastAttempt > now) return now
-    return if (lastSuccess == lastAttempt) lastSuccess + 24 * 60 * 60 * 1000L else retryAt
+    return if (lastSuccess == lastAttempt) lastSuccess + CHECK_INTERVAL else retryAt
 }
 
 internal fun autoCheckDue(now: Long, lastAttempt: Long, lastSuccess: Long, retryAt: Long): Boolean =
@@ -90,9 +104,25 @@ internal fun UpdateAsset.savedRelease(): String = JSONObject()
 internal fun UpdateAsset.sameArchive(other: UpdateAsset?) =
     other != null && version == other.version && url == other.url && digest == other.digest && size == other.size
 
-internal suspend fun fetchLatestRelease(http: Http, repository: String, fixture: Boolean = false): JSONObject = withContext(Dispatchers.Default) {
-    val base = if (fixture && repository == AppReleases.REPOSITORY) UPDATE_FIXTURE_ORIGIN else "https://api.github.com"
-    val request = Request.Builder().url("$base/repos/$repository/releases/latest")
+private suspend fun fetchRelease(http: Http, path: String, fixture: Boolean): JSONObject = withContext(Dispatchers.Default) {
+    val base = if (fixture) UPDATE_FIXTURE_ORIGIN else "https://api.github.com"
+    val request = Request.Builder().url("$base/repos/${AppReleases.REPOSITORY}/releases/$path")
         .header("Accept", "application/vnd.github+json").header("User-Agent", "TorrFrame").build()
     JSONObject(http.bytes(request, "GitHub", limit = 512 * 1024).toString(Charsets.UTF_8))
+}
+
+internal suspend fun fetchLatestRelease(http: Http, fixture: Boolean = false): JSONObject =
+    fetchRelease(http, "latest", fixture)
+
+internal suspend fun fetchInstalledNotes(http: Http, version: String, fixture: Boolean): ReleaseNotes? {
+    if (AppReleases.compare(version, version) == null) return null
+    val bare = version.removePrefix("v")
+    for (tag in listOf("v$bare", bare)) {
+        try {
+            return fetchRelease(http, "tags/$tag", fixture).notesFor(version)
+        } catch (e: ServiceFailure) {
+            if (e.status != 404) throw e
+        }
+    }
+    return null
 }

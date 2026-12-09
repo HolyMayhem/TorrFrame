@@ -271,17 +271,16 @@ function AppSettings({ state, actions, category, section, setSection, children }
             draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
         )}
         {category === "updates" && <>
-        <Panel title={t("Обновления приложения")}>
-          <p>TorrFrame {state.device.appVersion}</p>
-          {state.updates.lastCheck > 0 && <p className="muted">
-            {t("Последняя проверка", "Last checked")} {new Date(state.updates.lastCheck).toLocaleString()}
-          </p>}
-          <Toggle label={t("Автоматически проверять обновления", "Automatically check for updates")}
-            checked={state.updates.autoCheck}
-            onChange={(autoCheck) => void run("updates.preferences", { autoCheck, autoDownload: state.updates.autoDownload })} />
-          <Toggle label={t("Автоматически скачивать обновления", "Automatically download updates")}
-            checked={state.updates.autoDownload}
-            onChange={(autoDownload) => void run("updates.preferences", { autoCheck: state.updates.autoCheck, autoDownload })} />
+        <Panel title={t("Обновления приложения", "App updates")}>
+          <div className="update-summary">
+            <div><span className="muted">{t("Текущая версия приложения", "Current app version")}</span><strong>{state.device.appVersion}</strong></div>
+            <div><span className="muted">{t("Текущая версия MatriX", "Current MatriX version")}</span><strong>{state.updates.serverVersion}</strong></div>
+            <div><span className="muted">{t("Последняя проверка обновлений", "Last update check")}</span><strong>
+              {state.updates.lastCheck > 0 ? new Date(state.updates.lastCheck).toLocaleString(t("ru-RU", "en-US"))
+                : t("Ещё не проверяли", "Not checked yet")}
+            </strong></div>
+          </div>
+          <p className="muted">{t("Встроенный MatriX обновляется только вместе с TorrFrame.", "The built-in MatriX is updated with TorrFrame.")}</p>
           {state.updates.availableVersion && <p>
             {state.updates.releaseTitle || state.updates.availableVersion}
             {state.updates.releaseDate && " · " + state.updates.releaseDate.slice(0, 10)}
@@ -291,7 +290,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
             <summary>{t("Список изменений", "Release notes")}</summary>
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{state.updates.releaseNotes}</p>
           </details>}
-          <p className="muted">{t("Android может запросить подтверждение на устройстве с TorrFrame.", "Android may ask for confirmation on the device running TorrFrame.")}</p>
+          {state.updates.availableVersion && <p className="muted">{t("Android может запросить подтверждение на устройстве с TorrFrame.", "Android may ask for confirmation on the device running TorrFrame.")}</p>}
           <div className="button-row">
             <Button
               disabled={disabled || state.updates.installing || state.updates.busy || changed}
@@ -337,23 +336,6 @@ function AppSettings({ state, actions, category, section, setSection, children }
               : state.updates.busy
                 ? t("Выполняется проверка или загрузка…", "Checking for or downloading the update…")
                 : state.updates.message}
-          </p>
-        </Panel>
-        <Panel title={t("Обновление TorrServer")}>
-          <p>{t("Встроенный TorrServer", "Built-in TorrServer")} MatriX.146.1</p>
-          <p className="muted">
-            {t(
-              "Встроенный бинарник обновляется вместе с APK. Обновление внешнего сервера выполняет его владелец.",
-            )}{" "}
-          </p>
-          <Button
-            disabled={disabled || state.updates.installing || state.updates.busy}
-            onClick={() => void run("updates.server")}
-          >
-            {t("Проверить последнюю версию")}{" "}
-          </Button>
-          <p className="muted">
-            {state.updates.serverVersion || t("Проверка ещё не выполнялась.")}
           </p>
         </Panel>
         </>}

@@ -276,7 +276,7 @@ class RemoteCommands(private val graph: AppGraph) {
                 if (command == "stop") confirmed(args)
                 graph.playback.command(command, if (args.has("position")) args.getLong("position") else null, args.optString("track").takeIf { it.isNotEmpty() }, value(args, "identity", 100)); JSONObject()
             }
-            "updates.server" -> update(graph.updates.server())
+            "updates.server", "updates.preferences" -> RemoteJson.updates(graph)
             "updates.check" -> update(graph.updates.check())
             "updates.download" -> {
                 check(graph.updates.download() != null)
@@ -284,10 +284,6 @@ class RemoteCommands(private val graph: AppGraph) {
             }
             "updates.cancel" -> {
                 check(graph.updates.cancelDownload())
-                RemoteJson.updates(graph)
-            }
-            "updates.preferences" -> {
-                graph.updates.setPreferences(args.getBoolean("autoCheck"), args.getBoolean("autoDownload"))
                 RemoteJson.updates(graph)
             }
             "updates.install" -> withContext(Dispatchers.Main.immediate) {

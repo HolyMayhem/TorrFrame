@@ -66,6 +66,7 @@ import tv.torrframe.core.server.ServerState
 import tv.torrframe.features.library.*
 import tv.torrframe.features.settings.*
 import tv.torrframe.features.updates.*
+import tv.torrframe.onboarding.SetupStep
 import tv.torrframe.features.torrentsearch.presentation.*
 import tv.torrframe.features.torrentsearch.data.AppTorrentSearchActions
 import tv.torrserve.torrentsearch.model.SearchAlias
@@ -137,7 +138,7 @@ class MainActivity : TorrFrameActivity() {
         return super.onKeyUp(keyCode, event)
     }
 }
-private class Models(private val graph: AppGraph, private val app: android.app.Application): ViewModelProvider.Factory {
+private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST") override fun <T: ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
         if (modelClass == CatalogViewModel::class.java) CatalogViewModel(graph.catalog,
             flow { graph.ready.await(); emitAll(graph.settings.state.map { it.language }) }, extras.createSavedStateHandle(), userLists = graph.catalogUserLists,
@@ -154,7 +155,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         LibraryViewModel::class.java -> LibraryViewModel(graph)
         SettingsViewModel::class.java -> SettingsViewModel(graph)
         TorrServerSettingsViewModel::class.java -> TorrServerSettingsViewModel(graph)
-        UpdatesViewModel::class.java -> UpdatesViewModel(app, graph)
+        UpdatesViewModel::class.java -> UpdatesViewModel(graph)
         else -> error("Unknown ViewModel")
     } as T
 }
@@ -167,7 +168,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         if (developerNotice != null) { kotlinx.coroutines.delay(2_500); developerNotice = null }
     }
     val playbackScope = rememberCoroutineScope()
-    val factory = remember { Models(graph, context.applicationContext as android.app.Application) }
+    val factory = remember { Models(graph) }
     val library: LibraryViewModel = viewModel(factory = factory)
     val uiReady by rememberUpdatedState(onReady)
     LaunchedEffect(Unit) {
@@ -185,6 +186,7 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
     val lib by library.state.collectAsStateWithLifecycle()
     val set by settings.state.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
+    var requestedUpdate by rememberSaveable { mutableStateOf(false) }
     val setup by graph.setup.state.collectAsStateWithLifecycle()
     val playing by graph.playback.state.collectAsStateWithLifecycle()
     val externalPlayback by graph.server.externalPlayback.collectAsStateWithLifecycle()
@@ -330,18 +332,24 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
         .padding(top = topInset, bottom = if (layout.television && saved.showNavigationHints) layout.screenInset else 0.dp),
         verticalArrangement = Arrangement.spacedBy(screenGap)) {
         val headerInset = if (layout.television) 0.dp else 8.dp
-        Box(Modifier.fillMaxWidth().padding(horizontal = headerInset).height(48.dp).testTag("app:header")
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = headerInset).height(48.dp).testTag("app:header")
             .focusProperties { down = screenFocus }.focusGroup()) {
+            val headerWidth = maxWidth
+            val showUpdateLabel = headerWidth >= 860.dp || bottomTabs && headerWidth >= 360.dp
+            val showBrandLabel = update.asset == null || !bottomTabs || headerWidth >= 465.dp
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterStart).testTag("app:brand"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 BrandMark(size = 30.dp)
-                if (layout.television || bottomTabs || !layout.narrow) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium.copy(
+                if (showBrandLabel && (layout.television || bottomTabs || !layout.narrow)) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = if (layout.narrow) 19.sp else 22.sp, lineHeight = 27.sp), translate = false)
             }
             if (!bottomTabs) Row(Modifier.align(androidx.compose.ui.Alignment.Center).testTag("app:navigation"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), content = navigation)
             Row(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).testTag("app:utilities"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                update.asset?.let { asset ->
+                    UpdateHeaderAction(asset.version, showLabel = showUpdateLabel) { requestedUpdate = true }
+                }
                 if (phonePreference.enabled) tv.torrframe.phoneRemote.ui.PhoneRemoteShortcut(openDevices = { phoneDevices = true }) {
                     if (graph.phoneRemote.state.value.status == tv.torrframe.phoneRemote.server.PhoneRemoteStatus.Running) phoneQr = true
                     else openSettings(SettingsCategory.PhoneRemote)
@@ -458,17 +466,26 @@ private class Models(private val graph: AppGraph, private val app: android.app.A
             lifecycle.withResumed { requestLocalNetwork() }
         }
     }
-    if (!startupCovered && setup.step == null && !playing.active && !externalPlayback && !settingsOpen && !clearingLibrary &&
-        !phoneDevices && !phoneQr && detail == null &&
-        torrentState.target == null && !update.busy && !update.installing && update.launch == null) {
-        update.offer?.let { asset ->
-            UpdateNotes(asset, onClose = graph.updates::dismissOffer, onUpdate = {
-                graph.updates.dismissOffer()
-                openSettings(SettingsCategory.Updates)
-                graph.updates.install()
-            })
-        }
+    val canShowUpdate = !startupCovered && setup.step == SetupStep.Finished && !playing.active && !externalPlayback &&
+        !settingsOpen && !clearingLibrary && !phoneDevices && !phoneQr && !update.installing && update.launch == null
+    val canShowAutomaticNotice = canShowUpdate && detail == null && torrentState.target == null
+    val availableNotice = if (requestedUpdate && canShowUpdate) update.asset
+        else update.offer.takeIf { canShowAutomaticNotice && !update.busy }
+    val installedNotice = update.installedNotice.takeIf { canShowAutomaticNotice && !requestedUpdate }
+    if (installedNotice != null) {
+        InstalledUpdateDialog(installedNotice, onClose = graph.updates::dismissInstalledNotice)
+    } else if (availableNotice != null) {
+        AvailableUpdateDialog(availableNotice, onClose = {
+            requestedUpdate = false
+            graph.updates.dismissOffer()
+        }, onInstall = {
+            requestedUpdate = false
+            graph.updates.dismissOffer()
+            openSettings(SettingsCategory.Updates)
+            graph.updates.install()
+        }, canInstall = !update.busy, downloaded = update.downloaded != null)
     }
+    LaunchedEffect(update.asset) { if (update.asset == null) requestedUpdate = false }
     var exiting by remember { mutableStateOf(false) }
     if (settingsOpen && !startupCovered) SettingsScreen(set, server, settings, torrSet, connection, torrSettings,
         initialCategory = settingsCategory,

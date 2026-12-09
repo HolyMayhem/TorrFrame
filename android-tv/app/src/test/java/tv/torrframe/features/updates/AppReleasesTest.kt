@@ -53,8 +53,8 @@ class AppReleasesTest {
         val hour = 3_600_000L
         val attempt = 50 * hour
         assertTrue(autoCheckDue(attempt, 0, 0, 0))
-        assertFalse(autoCheckDue(attempt + hour, attempt, attempt, 0))
-        assertTrue(autoCheckDue(attempt + 24 * hour, attempt, attempt, 0))
+        assertFalse(autoCheckDue(attempt + hour - 1, attempt, attempt, 0))
+        assertTrue(autoCheckDue(attempt + hour, attempt, attempt, 0))
         assertFalse(autoCheckDue(attempt + 100, attempt, attempt - hour, attempt + hour / 2))
         assertTrue(autoCheckDue(attempt + hour / 2, attempt, attempt - hour, attempt + hour / 2))
         assertTrue(autoCheckDue(attempt - 1, attempt, attempt, 0))
@@ -79,18 +79,46 @@ class AppReleasesTest {
                 chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
             }.build())
             server.enqueue(MockResponse().setBody(release(asset()).toString()))
-            val available = fetchLatestRelease(http, AppReleases.REPOSITORY)
+            val available = fetchLatestRelease(http)
             assertNotNull(selectUpdate(available, "1.3.4"))
             assertEquals("/repos/HolyMayhem/TorrFrame/releases/latest", server.takeRequest().path)
             for (status in listOf(403, 404, 429, 503)) {
                 server.enqueue(MockResponse().setResponseCode(status).addHeader("Retry-After", "90"))
-                val error = runCatching { fetchLatestRelease(http, AppReleases.REPOSITORY) }.exceptionOrNull()
+                val error = runCatching { fetchLatestRelease(http) }.exceptionOrNull()
                 assertEquals(status, (error as ServiceFailure).status)
                 assertEquals(90_000L, error.retryAfterMillis)
             }
             server.enqueue(MockResponse().setBody("not JSON"))
-            assertTrue(runCatching { fetchLatestRelease(http, AppReleases.REPOSITORY) }.exceptionOrNull() is JSONException)
+            assertTrue(runCatching { fetchLatestRelease(http) }.exceptionOrNull() is JSONException)
         }
+    }
+
+    @Test fun installedNotesMatchTheInstalledVersionIndependentlyOfAssets() {
+        val saved = release().put("body", "## Changes\n- Updated settings")
+        assertEquals("## Changes\n- Updated settings", saved.notesFor("1.9.5")?.body)
+        assertNull(saved.notesFor("2.0.0"))
+        assertNull(saved.put("prerelease", true).notesFor("1.9.5"))
+        assertNull(saved.put("prerelease", false).put("body", "   ").notesFor("1.9.5"))
+    }
+
+    @Test fun requestsTheInstalledTagAndFallsBackToAnUnprefixedTag() = runBlocking {
+        MockWebServer().use { server ->
+            val http = Http(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
+            }.build())
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setBody(release().put("tag_name", "1.9.5").put("body", "Installed notes").toString()))
+            assertEquals("Installed notes", fetchInstalledNotes(http, "1.9.5", fixture = false)?.body)
+            assertEquals("/repos/HolyMayhem/TorrFrame/releases/tags/v1.9.5", server.takeRequest().path)
+            assertEquals("/repos/HolyMayhem/TorrFrame/releases/tags/1.9.5", server.takeRequest().path)
+        }
+    }
+
+    @Test fun releaseNoteHeadingsAndListsRemainReadable() {
+        val body = "## Added\n- **New menu** and [details](https://example.test/notes)\n\n## Fixed\n- `APK` download"
+        assertEquals(listOf(ReleaseNoteLine("Added", true), ReleaseNoteLine("• New menu and details"),
+            ReleaseNoteLine("Fixed", true), ReleaseNoteLine("• APK download")), formatReleaseNotes(body))
     }
 
     private fun invalid(issue: ReleaseIssue, release: JSONObject) {

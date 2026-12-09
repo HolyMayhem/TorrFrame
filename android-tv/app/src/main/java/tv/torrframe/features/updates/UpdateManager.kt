@@ -31,24 +31,20 @@ data class UpdateLaunch(val intent: Intent, val permission: Boolean = false, val
 data class UpdatesUi(
     val busy: Boolean = false,
     val message: String = "",
-    val serverVersion: String = "",
     val asset: UpdateAsset? = null,
     val downloaded: File? = null,
     val failed: Boolean = false,
-    val autoCheck: Boolean = true,
-    val autoDownload: Boolean = false,
     val lastCheck: Long = 0,
     val progress: UpdateProgress? = null,
     val installing: Boolean = false,
     val launch: UpdateLaunch? = null,
     val offer: UpdateAsset? = null,
+    val installedNotice: ReleaseNotes? = null,
 )
 
 class UpdateManager(private val app: Application, private val graph: AppGraph) {
     private val prefs = app.getSharedPreferences("app-updates", Application.MODE_PRIVATE)
     private val mutable = MutableStateFlow(UpdatesUi(
-        autoCheck = prefs.getBoolean("autoCheck", true),
-        autoDownload = prefs.getBoolean("autoDownload", false),
         lastCheck = prefs.getLong("lastAttempt", 0),
     ))
     val state = mutable.asStateFlow()
@@ -122,17 +118,6 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         if (!condition) throw UpdateFailure(text(id))
     }
 
-    fun server() = action {
-        val version = fetchLatestRelease(graph.http, "YouROK/TorrServer").getString("tag_name")
-        mutable.update { it.copy(serverVersion = version, message = text(R.string.update_latest_server, version)) }
-    }
-
-    fun setPreferences(autoCheck: Boolean, autoDownload: Boolean) {
-        prefs.edit().putBoolean("autoCheck", autoCheck).putBoolean("autoDownload", autoDownload).apply()
-        mutable.update { it.copy(autoCheck = autoCheck, autoDownload = autoDownload) }
-        recheck.update { it + 1 }
-    }
-
     private fun recordUpdate(counter: tv.torrframe.core.telemetry.TelemetryCounter) {
         graph.telemetry.record(setOf(tv.torrframe.core.telemetry.TelemetryFeature.AppUpdates), setOf(counter))
     }
@@ -144,26 +129,48 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             prefs.edit().remove("reportUpgrade").apply()
             recordUpdate(tv.torrframe.core.telemetry.TelemetryCounter.UpdatesSucceeded)
         }
-        while (currentCoroutineContext().isActive) {
-            val revision = recheck.value
-            val snapshot = state.value
-            val now = System.currentTimeMillis()
-            val next = nextUpdateCheck(now, snapshot.lastCheck, prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))
-            when {
-                !snapshot.autoCheck -> recheck.first { it != revision }
-                next > now -> withTimeoutOrNull(next - now) { recheck.first { it != revision } }
-                else -> {
-                    val checking = check(automatic = true)
-                    if (checking == null) delay(2_500)
-                    else {
-                        checking.join()
-                        val checked = state.value
-                        if (checked.autoCheck && checked.autoDownload && checked.asset != null &&
-                            checked.downloaded == null && !checked.failed) download()?.join()
+        coroutineScope {
+            launch { prepareInstalledNotice() }
+            while (isActive) {
+                val revision = recheck.value
+                val now = System.currentTimeMillis()
+                val lastCheck = state.value.lastCheck.takeIf {
+                    prefs.getInt("checkedVersion", 0) == BuildConfig.VERSION_CODE
+                } ?: 0
+                val next = nextUpdateCheck(now, lastCheck, prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))
+                if (next > now) withTimeoutOrNull(next - now) { recheck.first { it != revision } }
+                else check(automatic = true)?.join() ?: delay(2_500)
+            }
+        }
+    }
+
+    private suspend fun prepareInstalledNotice() {
+        val version = BuildConfig.VERSION_NAME
+        if (state.value.installedNotice != null || prefs.getString("seenWhatsNew", null) == version) return
+        val notes = savedRelease("installedRelease")?.notesFor(version)
+            ?: if (AppReleases.compare(version, "2.0.0") == 0) {
+                ReleaseNotes("", "")
+            } else {
+                withTimeoutOrNull(5_000) {
+                    try {
+                        fetchInstalledNotes(graph.http, version, BuildConfig.UPDATE_FIXTURE)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
                     }
                 }
             }
-        }
+        mutable.update { it.copy(installedNotice = notes ?: ReleaseNotes("", "")) }
+    }
+
+    fun dismissInstalledNotice() {
+        prefs.edit().putString("seenWhatsNew", BuildConfig.VERSION_NAME).remove("installedRelease").apply()
+        mutable.update { it.copy(installedNotice = null) }
+    }
+
+    private fun savedRelease(key: String) = prefs.getString(key, null)?.let { json ->
+        runCatching { JSONObject(json) }.getOrNull()
     }
 
     private fun offerFor(asset: UpdateAsset?, now: Long) = asset?.takeIf {
@@ -172,23 +179,30 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
 
     private fun restore() {
         cleanup()
-        val asset = prefs.getString("release", null)?.let { json ->
-            runCatching { selectUpdate(JSONObject(json), BuildConfig.VERSION_NAME, BuildConfig.UPDATE_FIXTURE) }.getOrNull()
+        val saved = savedRelease("release")
+        val asset = saved?.let {
+            runCatching { selectUpdate(it, BuildConfig.VERSION_NAME, BuildConfig.UPDATE_FIXTURE) }.getOrNull()
         }
         val file = File(directory, "verified.apk")
         val verified = asset != null && file.isFile && runCatching { verifyDownloaded(file, asset) }.isSuccess
         if (!verified) file.delete()
-        if (asset == null) prefs.edit().remove("release").apply()
-        mutable.update { it.copy(asset = asset, offer = if (it.autoCheck) offerFor(asset, System.currentTimeMillis()) else null,
+        if (asset == null) {
+            val edit = prefs.edit().remove("release")
+            if (prefs.getString("seenWhatsNew", null) != BuildConfig.VERSION_NAME &&
+                saved?.notesFor(BuildConfig.VERSION_NAME) != null) edit.putString("installedRelease", saved.toString())
+            edit.apply()
+        }
+        mutable.update { it.copy(asset = asset, offer = offerFor(asset, System.currentTimeMillis()),
             downloaded = file.takeIf { verified }) }
     }
 
     fun check(automatic: Boolean = false) = action {
         val now = System.currentTimeMillis()
-        prefs.edit().putLong("lastAttempt", now).putLong("retryAt", now + RETRY_INTERVAL).apply()
+        prefs.edit().putInt("checkedVersion", BuildConfig.VERSION_CODE)
+            .putLong("lastAttempt", now).putLong("retryAt", now + RETRY_INTERVAL).apply()
         mutable.update { it.copy(lastCheck = now) }
         val release = try {
-            fetchLatestRelease(graph.http, AppReleases.REPOSITORY, BuildConfig.UPDATE_FIXTURE)
+            fetchLatestRelease(graph.http, BuildConfig.UPDATE_FIXTURE)
         } catch (e: ServiceFailure) {
             if (e.status != 404) {
                 val retry = (e.retryAfterMillis ?: RETRY_INTERVAL).coerceIn(RETRY_INTERVAL, DAY)
@@ -460,7 +474,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val target = prefs.getLong("targetVersion", 0)
         if (target in 1..BuildConfig.VERSION_CODE.toLong()) {
             directory.deleteRecursively()
-            prefs.edit().remove("targetVersion").remove("sessionId").remove("release")
+            prefs.edit().remove("targetVersion").remove("sessionId")
                 .putBoolean("reportUpgrade", graph.telemetry.consent.value == tv.torrframe.core.telemetry.TelemetryConsent.Enabled ||
                     tv.torrframe.core.telemetry.TelemetryPreferences(app, BuildConfig.DEBUG).read().fromStoredChoice().explicitlyEnabled)
                 .apply()
