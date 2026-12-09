@@ -154,7 +154,8 @@
     <string name="settings_operation_failed">Не удалось выполнить операцию. Проверьте адрес и параметры подключения.</string>
     <string name="settings_jackett_connected">Подключение к Jackett установлено.</string>
     <string name="settings_metadata_cleared">Кеш метаданных очищен. Информация сохранённых фильмов оставлена.</string>
-    <string name="settings_check_app_update">Проверить обновление приложения</string>
+    <string name="settings_check_app_update">Проверить обновления</string>
+    <string name="update_auto_check">Автоматически проверять обновления</string>
     <string name="settings_download_update">Скачать %1$s</string>
     <string name="settings_install_update">Установить обновление</string>
     <string name="settings_checking_update">Проверка и загрузка…</string>

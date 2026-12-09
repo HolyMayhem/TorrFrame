@@ -1,6 +1,12 @@
 package tv.torrframe.features.updates
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -10,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -25,12 +37,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.graphics.shapes.Morph
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.MaterialTheme
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import tv.torrframe.BuildConfig
 import tv.torrframe.R
+import tv.torrframe.core.performance.MotionLevel
 import tv.torrframe.ui.components.*
 import tv.torrframe.ui.sound.UiDialog
 import tv.torrframe.ui.theme.*
@@ -38,6 +57,7 @@ import tv.torrframe.ui.theme.*
 @Composable
 fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
     var showNotes by remember { mutableStateOf(false) }
+    var manualCheckRequested by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val language = LocalUiLanguage.current
     val currentLocale = remember(language) { Locale.forLanguageTag(language) }
@@ -54,7 +74,7 @@ fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UpdateMark(installed = false, size = 40.dp)
+                CurrentVersionMark()
                 UpdateValue(stringResource(R.string.update_app_version_label), BuildConfig.VERSION_NAME, prominent = true)
             }
             Column(
@@ -62,10 +82,15 @@ fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 UpdateValue(stringResource(R.string.update_matrix_version_label), BuildConfig.MATRIX_VERSION)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { UpdateValue(stringResource(R.string.update_last_check_label), lastCheck) }
-                    TvIconAction(R.drawable.ic_refresh, stringResource(R.string.settings_check_app_update),
-                        modifier = Modifier.testTag("updates:check"), enabled = enabled, action = vm::check)
+                UpdateValue(stringResource(R.string.update_last_check_label), lastCheck)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvToggle(stringResource(R.string.update_auto_check), state.autoCheck,
+                    Modifier.testTag("updates:auto-check"), vm::setAutoCheck)
+                TvAction(stringResource(R.string.settings_check_app_update), enabled = enabled,
+                    modifier = Modifier.testTag("updates:check"), icon = R.drawable.ic_refresh) {
+                    manualCheckRequested = true
+                    vm.check()
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
@@ -103,7 +128,8 @@ fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
             Message(stringResource(R.string.update_download_progress, fraction?.let { "${(it * 100).toInt()}%" } ?: "—",
                 size(progress.bytes), progress.total.takeIf { it > 0 }?.let(::size) ?: "—", size(progress.bytesPerSecond)))
             TvAction(stringResource(R.string.update_cancel_download), style = TorrFrameActionStyle.Outlined, action = vm::cancel)
-        } else if (state.busy || state.failed || state.installing || state.launch != null) {
+        } else if (state.busy || state.failed || state.installing || state.launch != null ||
+            (manualCheckRequested && state.asset == null)) {
             Message(if (state.busy) stringResource(R.string.settings_checking_update) else state.message)
         }
     }
@@ -115,6 +141,34 @@ private fun UpdateValue(label: String, value: String, prominent: Boolean = false
         TvText(label, color = Muted, style = MaterialTheme.typography.labelMedium, translate = false)
         TvText(value, color = TextPrimary, translate = false,
             style = if (prominent) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleSmall)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CurrentVersionMark() {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val motion = LocalPerformance.current.motion
+    val phase = if (LocalAnimationsEnabled.current && lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
+        rememberInfiniteTransition(label = "version mark").animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(if (motion == MotionLevel.Full) 8_000 else 12_000, easing = LinearEasing)),
+            label = "rotation and morph",
+        )
+    } else null
+    val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Circle) }
+    val outline = remember { Path() }
+    val color = Accent
+    Canvas(Modifier.size(40.dp).testTag("updates:version-mark")) {
+        val turn = phase?.value ?: 0f
+        val progress = ((1 - cos(turn * 2 * PI)) / 2).toFloat()
+        val path = morph.toPath(progress, path = outline)
+        val diameter = size.minDimension * .76f
+        rotate(turn * 360f) {
+            inset(horizontal = (size.width - diameter) / 2, vertical = (size.height - diameter) / 2) {
+                scale(diameter, diameter, pivot = Offset.Zero) { drawPath(path, color) }
+            }
+        }
     }
 }
 
@@ -150,7 +204,7 @@ internal fun InstalledUpdateDialog(notes: ReleaseNotes, onClose: () -> Unit) {
     ReleaseNotesDialog(
         version = version,
         heading = stringResource(R.string.update_whats_new_version, version),
-        notes = if (notes.body.isBlank() && AppReleases.compare(version, "2.0.0") == 0) {
+        notes = if (notes.body.isBlank() && hasBundledReleaseNotes(version)) {
             notes.copy(body = stringResource(R.string.update_2_0_notes))
         } else notes,
         onClose = onClose,

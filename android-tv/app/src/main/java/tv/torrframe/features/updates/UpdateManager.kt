@@ -34,6 +34,7 @@ data class UpdatesUi(
     val asset: UpdateAsset? = null,
     val downloaded: File? = null,
     val failed: Boolean = false,
+    val autoCheck: Boolean = true,
     val lastCheck: Long = 0,
     val progress: UpdateProgress? = null,
     val installing: Boolean = false,
@@ -45,6 +46,7 @@ data class UpdatesUi(
 class UpdateManager(private val app: Application, private val graph: AppGraph) {
     private val prefs = app.getSharedPreferences("app-updates", Application.MODE_PRIVATE)
     private val mutable = MutableStateFlow(UpdatesUi(
+        autoCheck = prefs.getBoolean("autoCheck", true),
         lastCheck = prefs.getLong("lastAttempt", 0),
     ))
     val state = mutable.asStateFlow()
@@ -122,6 +124,15 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         graph.telemetry.record(setOf(tv.torrframe.core.telemetry.TelemetryFeature.AppUpdates), setOf(counter))
     }
 
+    @Synchronized fun setAutoCheck(enabled: Boolean) {
+        prefs.edit().putBoolean("autoCheck", enabled).apply()
+        mutable.update { current ->
+            current.copy(autoCheck = enabled,
+                offer = if (enabled) offerFor(current.asset, System.currentTimeMillis()) else null)
+        }
+        recheck.update { it + 1 }
+    }
+
     suspend fun watchForeground() = foregroundChecks.withLock {
         restored.await()
         delay(3_000)
@@ -133,8 +144,13 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
             launch { prepareInstalledNotice() }
             while (isActive) {
                 val revision = recheck.value
+                val snapshot = state.value
+                if (!snapshot.autoCheck) {
+                    recheck.first { it != revision }
+                    continue
+                }
                 val now = System.currentTimeMillis()
-                val lastCheck = state.value.lastCheck.takeIf {
+                val lastCheck = snapshot.lastCheck.takeIf {
                     prefs.getInt("checkedVersion", 0) == BuildConfig.VERSION_CODE
                 } ?: 0
                 val next = nextUpdateCheck(now, lastCheck, prefs.getLong("lastSuccess", 0), prefs.getLong("retryAt", 0))
@@ -148,7 +164,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         val version = BuildConfig.VERSION_NAME
         if (state.value.installedNotice != null || prefs.getString("seenWhatsNew", null) == version) return
         val notes = savedRelease("installedRelease")?.notesFor(version)
-            ?: if (AppReleases.compare(version, "2.0.0") == 0) {
+            ?: if (hasBundledReleaseNotes(version)) {
                 ReleaseNotes("", "")
             } else {
                 withTimeoutOrNull(5_000) {
@@ -192,11 +208,16 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
                 saved?.notesFor(BuildConfig.VERSION_NAME) != null) edit.putString("installedRelease", saved.toString())
             edit.apply()
         }
-        mutable.update { it.copy(asset = asset, offer = offerFor(asset, System.currentTimeMillis()),
+        mutable.update { it.copy(asset = asset, offer = if (it.autoCheck) offerFor(asset, System.currentTimeMillis()) else null,
             downloaded = file.takeIf { verified }) }
     }
 
-    fun check(automatic: Boolean = false) = action {
+    @Synchronized fun check(automatic: Boolean = false): Job? {
+        if (automatic && !state.value.autoCheck) return null
+        return action { checkRelease(automatic) }
+    }
+
+    private suspend fun checkRelease(automatic: Boolean) {
         val now = System.currentTimeMillis()
         prefs.edit().putInt("checkedVersion", BuildConfig.VERSION_CODE)
             .putLong("lastAttempt", now).putLong("retryAt", now + RETRY_INTERVAL).apply()
@@ -233,7 +254,7 @@ class UpdateManager(private val app: Application, private val graph: AppGraph) {
         recheck.update { it + 1 }
         mutable.update {
             it.copy(asset = asset, downloaded = it.downloaded.takeIf { keepDownload },
-                offer = offer ?: it.offer?.takeIf { old -> old == asset },
+                offer = if (it.autoCheck) offer ?: it.offer?.takeIf { old -> old == asset } else null,
                 message = when {
                     asset != null -> text(R.string.update_available, asset.version, BuildConfig.VERSION_NAME)
                     release == null -> text(R.string.update_no_release)

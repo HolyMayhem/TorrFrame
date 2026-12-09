@@ -281,6 +281,9 @@ function AppSettings({ state, actions, category, section, setSection, children }
             </strong></div>
           </div>
           <p className="muted">{t("Встроенный MatriX обновляется только вместе с TorrFrame.", "The built-in MatriX is updated with TorrFrame.")}</p>
+          <Toggle label={t("Автоматически проверять обновления", "Automatically check for updates")}
+            checked={state.updates.autoCheck}
+            onChange={(autoCheck) => void run("updates.preferences", { autoCheck })} />
           {state.updates.availableVersion && <p>
             {state.updates.releaseTitle || state.updates.availableVersion}
             {state.updates.releaseDate && " · " + state.updates.releaseDate.slice(0, 10)}
@@ -296,7 +299,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
               disabled={disabled || state.updates.installing || state.updates.busy || changed}
               onClick={() => void run("updates.check")}
             >
-              {t("Проверить обновления")}{" "}
+              {t("Проверить обновления", "Check for updates")}{" "}
             </Button>
             {state.updates.availableVersion && !state.updates.downloaded && (
               <Button

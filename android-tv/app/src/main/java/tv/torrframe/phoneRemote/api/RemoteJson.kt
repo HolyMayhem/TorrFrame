@@ -70,7 +70,7 @@ object RemoteJson {
             .put("availableVersion", value.asset?.version ?: "").put("downloaded", value.downloaded != null)
             .put("releaseTitle", value.asset?.title.orEmpty()).put("releaseDate", value.asset?.publishedAt.orEmpty())
             .put("releaseNotes", value.asset?.notes.orEmpty()).put("assetSize", value.asset?.size ?: 0)
-            .put("autoCheck", true).put("autoDownload", false).put("lastCheck", value.lastCheck)
+            .put("autoCheck", value.autoCheck).put("autoDownload", false).put("lastCheck", value.lastCheck)
             .put("installing", value.installing || value.launch != null).put("failed", value.failed)
             .put("progress", value.progress?.let { JSONObject().put("bytes", it.bytes).put("total", it.total)
                 .put("bytesPerSecond", it.bytesPerSecond) } ?: JSONObject.NULL)

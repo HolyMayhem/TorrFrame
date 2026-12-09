@@ -154,7 +154,8 @@
     <string name="settings_operation_failed">Could not complete the operation. Check the address and connection settings.</string>
     <string name="settings_jackett_connected">Connected to Jackett.</string>
     <string name="settings_metadata_cleared">Metadata cache cleared. Information for saved films has been kept.</string>
-    <string name="settings_check_app_update">Check app update</string>
+    <string name="settings_check_app_update">Check for updates</string>
+    <string name="update_auto_check">Automatically check for updates</string>
     <string name="settings_download_update">Download %1$s</string>
     <string name="settings_install_update">Install update</string>
     <string name="settings_checking_update">Checking and downloading…</string>

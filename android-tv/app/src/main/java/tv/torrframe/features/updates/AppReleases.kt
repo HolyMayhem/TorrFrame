@@ -37,6 +37,8 @@ internal const val UPDATE_FIXTURE_ORIGIN = "http://127.0.0.1:8769"
 internal const val MAX_UPDATE_BYTES = 256L * 1024 * 1024
 private const val CHECK_INTERVAL = 60 * 60 * 1000L
 
+internal fun hasBundledReleaseNotes(version: String) = version == "2.0.0" || version == "2.0.1"
+
 data class ReleaseNotes(val title: String, val body: String, val publishedAt: String = "")
 
 internal fun JSONObject.notesFor(version: String): ReleaseNotes? {
