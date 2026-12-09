@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ColorFilter
@@ -243,7 +242,7 @@ import tv.torrframe.ui.theme.*
                 Box(Modifier.fillMaxWidth().testTag("catalog:detail:cinematic")) {
                     Image(backdropPainter, contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)))
+                        modifier = Modifier.matchParentSize().clip(TorrFrameShapes.card))
                     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                         0f to background.copy(alpha = .04f), .6f to background.copy(alpha = .18f),
                         1f to background.copy(alpha = .45f))))
@@ -361,8 +360,8 @@ import tv.torrframe.ui.theme.*
 
 @Composable private fun DetailPoster(details: CatalogDetails, modifier: Modifier) {
     CatalogImage(details.item.poster.replace("/t/p/w342/", "/t/p/w500/"), details.item.title,
-        modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Outline.copy(alpha = .7f), RoundedCornerShape(8.dp)).testTag("catalog:detail:poster"))
+        modifier.aspectRatio(2f / 3f).clip(TorrFrameShapes.card)
+            .border(1.dp, Outline.copy(alpha = .7f), TorrFrameShapes.card).testTag("catalog:detail:poster"))
 }
 
 @Composable private fun DetailTitle(details: CatalogDetails, titleSize: TextUnit, showOriginal: Boolean = true) {
@@ -490,5 +489,5 @@ private data class AccentStat(val key: String, val value: String, val label: Str
     val border by animateColorAsState(if (focused) FocusBorderColor else Color.Transparent,
         tween(if (LocalAnimationsEnabled.current) 160 else 0), label = "detailFocus")
     Box(modifier.onFocusChanged { focused = it.isFocused }.focusable()
-        .border(2.dp, border, RoundedCornerShape(12.dp)).padding(padding)) { content() }
+        .border(2.dp, border, TorrFrameShapes.card).padding(padding)) { content() }
 }

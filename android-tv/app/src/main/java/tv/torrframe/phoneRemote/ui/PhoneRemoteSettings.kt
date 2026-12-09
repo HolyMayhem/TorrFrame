@@ -3,7 +3,6 @@ package tv.torrframe.phoneRemote.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,11 +91,11 @@ import tv.torrframe.ui.theme.*
     val window = LocalWindowInfo.current.containerSize
     val maxHeight = with(LocalDensity.current) { window.height.toDp() } - 32.dp
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.widthIn(max = 960.dp).heightIn(max = maxHeight).fillMaxWidth(.92f).testTag("phone:qr:panel").background(Surface, RoundedCornerShape(24.dp)).padding(24.dp),
+        Column(Modifier.widthIn(max = 960.dp).heightIn(max = maxHeight).fillMaxWidth(.92f).testTag("phone:qr:panel").background(SurfaceContainer, TorrFrameShapes.dialog).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(stringResource(R.string.phone_title), style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(210.dp).background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(210.dp).background(androidx.compose.ui.graphics.Color.White, TorrFrameShapes.field), contentAlignment = Alignment.Center) {
                     image?.let { Image(it.asImageBitmap(), contentDescription = stringResource(R.string.phone_qr), modifier = Modifier.fillMaxSize()) }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {

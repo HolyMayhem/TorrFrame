@@ -1,11 +1,9 @@
 package tv.torrframe.features.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +41,7 @@ internal fun AudioDecoder.title() = if (this == AudioDecoder.Device) R.string.pl
     val first = remember(panel) { FocusRequester() }
     Dialog(onDismissRequest = back) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight(.92f)
-            .background(Surface, RoundedCornerShape(20.dp)).border(1.dp, Outline, RoundedCornerShape(20.dp))
+            .background(SurfaceContainer, TorrFrameShapes.dialog)
             .padding(20.dp).testTag("player:menu:${panel.name}"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvBackAction(action = back)

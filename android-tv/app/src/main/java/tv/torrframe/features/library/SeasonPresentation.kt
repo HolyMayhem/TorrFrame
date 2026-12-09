@@ -61,7 +61,7 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
 
 @Composable internal fun SeasonCard(group: SeasonGroup, selected: Boolean, poster: String?,
     modifier: Modifier = Modifier, enabled: Boolean, open: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = TorrFrameShapes.card
     val color = if (selected) androidx.compose.ui.graphics.lerp(Surface, Accent, .10f) else Surface
     val motion = rememberTvButtonMotion(enabled, shape = shape, container = color,
         outline = if (selected) Accent.copy(alpha = .55f) else Color.Transparent,
@@ -84,7 +84,7 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
             }
             if (!poster.isNullOrBlank()) {
                 CatalogArtwork(poster, "movie:season-art:loaded", Modifier.width(40.dp).aspectRatio(2f / 3)
-                    .clip(RoundedCornerShape(8.dp)))
+                    .clip(TorrFrameShapes.small))
             }
         }
     }
@@ -93,7 +93,7 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
 @Composable internal fun EpisodeCard(entry: SeasonFile, details: CatalogEpisode?, modifier: Modifier = Modifier,
     infoModifier: Modifier = Modifier, enabled: Boolean, play: () -> Unit, showInfo: () -> Unit) {
     val file = entry.file
-    val shape = RoundedCornerShape(12.dp)
+    val shape = TorrFrameShapes.card
     val motion = rememberTvButtonMotion(enabled, shape = shape, outline = Color.Transparent,
         focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = Accent)
     val playFocus = remember { FocusRequester() }
@@ -196,7 +196,7 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
                     }
                 }.focusable() else Modifier
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * .92f)
-                .background(Surface, RoundedCornerShape(24.dp)).padding(if (television) 24.dp else 16.dp).testTag(tag),
+                .background(SurfaceContainer, TorrFrameShapes.dialog).padding(if (television) 24.dp else 16.dp).testTag(tag),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().then(scrollNavigation).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -225,7 +225,7 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
 }
 
 @Composable private fun EpisodePreview(url: String?, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(TorrFrameShapes.small).background(SurfaceSecondary), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.ic_episodes), null, Modifier.size(20.dp),
             colorFilter = ColorFilter.tint(Muted))
         if (!url.isNullOrBlank()) CatalogArtwork(url, "movie:still:loaded", Modifier.matchParentSize())

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +29,7 @@ import tv.torrframe.ui.components.*
 import tv.torrframe.ui.theme.*
 
 @Composable internal fun CatalogSearchField(query: String, modifier: Modifier = Modifier, open: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = TorrFrameShapes.field
     val motion = rememberTvButtonMotion(container = Surface, outline = Color.Transparent, shape = shape,
         focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = TextPrimary.copy(alpha = .8f))
     Button(onClick = { motion.activate(); open() }, modifier = modifier.heightIn(min = 38.dp)
@@ -57,7 +56,7 @@ import tv.torrframe.ui.theme.*
     val list = rememberLazyListState(initialFirstVisibleItemIndex = genres.indexOf(initial))
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(.8f).fillMaxHeight(.8f)
-            .background(Surface, RoundedCornerShape(16.dp)).border(1.dp, Outline, RoundedCornerShape(16.dp))
+            .background(Surface, TorrFrameShapes.panel).border(1.dp, Outline, TorrFrameShapes.panel)
             .padding(20.dp).testTag("catalog:genres-dialog"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvBackAction(action = dismiss)

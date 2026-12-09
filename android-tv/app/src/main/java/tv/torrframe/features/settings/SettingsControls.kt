@@ -1,14 +1,15 @@
 package tv.torrframe.features.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -29,34 +31,35 @@ import tv.torrframe.R
 import tv.torrframe.core.storage.MetadataPriority
 import tv.torrframe.ui.components.TvText
 import tv.torrframe.ui.components.rememberTvButtonMotion
+import tv.torrframe.ui.components.pointerClick
 import tv.torrframe.ui.theme.*
 import kotlin.math.roundToInt
 
 @Composable
-internal fun SettingsLink(title: String, status: String?, modifier: Modifier = Modifier, open: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val motion = rememberTvButtonMotion(shape = shape)
+internal fun SettingsLink(title: String, status: String?, modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = TorrFrameShapes.settingRow, open: () -> Unit) {
+    val motion = rememberTvButtonMotion(shape = shape, container = SurfaceContainer, scaleOnPress = false)
     motion.LabeledButton(onClick = { motion.activate(); open() },
-        modifier = modifier.fillMaxWidth().heightIn(min = TvDimensions.actionHeight).then(motion.modifier),
-        shape = shape, padding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val color = LocalContentColor.current.copy(alpha = .80f)
-            if (status != null && maxWidth >= 390.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    TvText(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    TvText(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.End),
-                        color = color, translate = false)
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    TvText(title, style = MaterialTheme.typography.labelLarge)
-                    if (status != null) TvText(status, style = MaterialTheme.typography.labelMedium,
-                        color = color, translate = false)
-                }
+        modifier = modifier.fillMaxWidth().heightIn(min = TvDimensions.actionHeight).then(motion.modifier)
+            .then(motion.pointerClick(action = open)),
+        shape = shape, padding = PaddingValues(horizontal = TorrFrameSpacing.large, vertical = TorrFrameSpacing.small)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.xs)) {
+                TvText(title, style = MaterialTheme.typography.titleMedium)
+                if (status != null) TvText(status, style = MaterialTheme.typography.bodySmall, color = Muted, translate = false)
             }
+            Image(painterResource(R.drawable.ic_chevron_end), contentDescription = null,
+                colorFilter = ColorFilter.tint(Muted), modifier = Modifier.size(TorrFrameSpacing.labelIcon))
         }
     }
+}
+
+internal fun settingsRowShape(index: Int, count: Int) = when {
+    count <= 1 -> TorrFrameShapes.card
+    index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+    else -> TorrFrameShapes.settingRow
 }
 
 @Composable
@@ -86,7 +89,7 @@ internal fun MetadataPriorityControls(values: List<String>, reorder: (String, In
                         modifier = Modifier.width(16.dp), translate = false)
                     var drag by remember { mutableFloatStateOf(0f) }
                     val selected = moving == provider
-                    val shape = CircleShape
+                    val shape = TorrFrameShapes.segment(index, order.size)
                     val motion = rememberTvButtonMotion(shape = shape,
                         container = if (selected) SurfaceSecondary else Surface,
                         outline = if (selected) FocusBorderColor else Outline)

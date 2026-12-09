@@ -1,9 +1,9 @@
 package tv.torrframe.features.settings
 
+import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +29,7 @@ import tv.torrframe.ui.theme.Muted
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(144.dp).background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(12.dp)).padding(4.dp),
+        Box(Modifier.size(144.dp).background(androidx.compose.ui.graphics.Color.White, TorrFrameShapes.field).padding(4.dp),
             contentAlignment = Alignment.Center) {
             image?.let { Image(it.asImageBitmap(), contentDescription = stringResource(title), modifier = Modifier.fillMaxSize()) }
         }

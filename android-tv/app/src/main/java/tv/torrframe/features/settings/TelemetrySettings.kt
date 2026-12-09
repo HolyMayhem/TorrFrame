@@ -1,11 +1,11 @@
 package tv.torrframe.features.settings
 
+import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -78,7 +78,7 @@ import tv.torrframe.ui.theme.Muted
                         var focused by remember { mutableStateOf(false) }
                         val focus = if (index == 0) Modifier.focusRequester(first).testTag("telemetry:first-section") else Modifier
                         Column(Modifier.fillMaxWidth().then(focus).onFocusChanged { focused = it.isFocused }
-                            .focusable().border(1.dp, if (focused) FocusBorderColor else Color.Transparent, RoundedCornerShape(8.dp))
+                            .focusable().border(1.dp, if (focused) FocusBorderColor else Color.Transparent, TorrFrameShapes.small)
                             .padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             TvText(section.title, style = MaterialTheme.typography.titleMedium, translate = false)
                             section.lines.forEach { line -> TvText(line, color = Muted, translate = false) }

@@ -1,10 +1,10 @@
 package tv.torrframe.features.library
 
+import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import tv.torrframe.ui.theme.SurfaceSecondary
@@ -102,7 +102,7 @@ import tv.torrframe.ui.theme.LocalTvLayout
             })
             if(state.items.isEmpty())InfoPanel(title,explanation,Modifier.fillMaxWidth().testTag("library:server-status")) {
                 TvAction(stringResource(R.string.library_server_settings),modifier=Modifier.testTag("library:server-settings"),action=serverSettings)
-            } else Row(Modifier.fillMaxWidth().testTag("library:server-status").background(SurfaceSecondary,RoundedCornerShape(12.dp)).padding(12.dp),
+            } else Row(Modifier.fillMaxWidth().testTag("library:server-status").background(SurfaceSecondary,TorrFrameShapes.card).padding(12.dp),
                 horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(title,style=MaterialTheme.typography.titleMedium)

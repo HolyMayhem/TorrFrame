@@ -4,19 +4,16 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -83,8 +80,8 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
             AnimatedVisibility(visibleState = visibility,
                 enter = fadeIn(tween(duration)) + scaleIn(tween(duration), initialScale = .98f),
                 exit = fadeOut(tween(duration))) {
-                Column(Modifier.width(width).height(height).clip(RoundedCornerShape(28.dp))
-                    .background(surface).border(1.dp, Outline, RoundedCornerShape(28.dp))
+                Column(Modifier.width(width).height(height).clip(TorrFrameShapes.dialog)
+                    .background(surface)
                     .padding(if (television) 28.dp else 16.dp).testTag("setup:panel"),
                     verticalArrangement = Arrangement.spacedBy(if (television) 16.dp else 10.dp)) {
                     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
@@ -205,9 +202,9 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
 
 @Composable private fun AppearanceCard(choices: SetupChoices, actions: SetupCallbacks, busy: Boolean) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(182.dp).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Background)
+        Column(Modifier.width(182.dp).fillMaxHeight().clip(TorrFrameShapes.panel).background(Background)
             .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceSecondary),
+            Box(Modifier.weight(1f).fillMaxWidth().clip(TorrFrameShapes.field).background(SurfaceSecondary),
                 contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.brand_mark), contentDescription = null,
                     colorFilter = ColorFilter.tint(Muted.copy(alpha = .5f)), modifier = Modifier.size(52.dp))

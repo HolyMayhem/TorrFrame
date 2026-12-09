@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -26,9 +26,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
@@ -114,9 +112,9 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                 SideEffect { window.setDimAmount(0f) }
                 BackHandler(onBack = ::back)
                 BoxWithConstraints(Modifier.fillMaxSize().testTag("settings:overlay")) {
-                    val horizontalEdge = if (layout.compact) 12.dp else 24.dp
+                    val horizontalEdge = if (layout.compact) TorrFrameSpacing.medium else TorrFrameSpacing.section
                     val slideEdge = with(LocalDensity.current) { horizontalEdge.roundToPx() }
-                    val verticalEdge = if (layout.short) 12.dp else 24.dp
+                    val verticalEdge = if (layout.short) TorrFrameSpacing.medium else TorrFrameSpacing.section
                     val drawerHeight = (maxHeight - verticalEdge * 2).coerceAtLeast(0.dp)
                     val targetWidth = when {
                         layout.television && category == null -> (maxWidth * .19f).coerceIn(232.dp, 320.dp)
@@ -137,12 +135,12 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                         .padding(horizontal = horizontalEdge, vertical = verticalEdge),
                         enter = slideInHorizontally(tween(motionDuration)) { it + slideEdge },
                         exit = slideOutHorizontally(tween(motionDuration)) { it + slideEdge }) {
-                        val shape = RoundedCornerShape(20.dp)
+                        val shape = TorrFrameShapes.panel
                         Column(Modifier.heightIn(max = drawerHeight).width(drawerWidth).testTag("settings:drawer")
                             .onFocusChanged { panelHasFocus = it.hasFocus }.focusGroup()
-                            .shadow(12.dp, shape, clip = false).clip(shape).background(Background)
-                            .border(1.dp, Outline, shape).padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            .shadow(8.dp, shape, clip = false).clip(shape).background(Surface)
+                            .padding(TorrFrameSpacing.medium),
+                            verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
                             if (engineOpen) {
                                 EngineSettingsScreen(torrState, torrVm) { engineOpen = false; restoreEngineFocus = true }
                             } else {
@@ -153,20 +151,21 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                             .testTag("settings:back"), action = ::back)
                                     Text(stringResource(category?.title ?: R.string.settings_title),
                                         modifier = Modifier.align(Alignment.Center).padding(horizontal = if (showBack) 48.dp else 8.dp),
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                                        style = MaterialTheme.typography.titleLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                                 }
                                 if (category == null) {
                                     LazyColumn(Modifier.weight(1f, fill = false).testTag("settings:categories"), state = categoriesState,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
-                                        items(categories, key = { it.name }) { value ->
-                                            TvAction(stringResource(value.title), modifier = Modifier.fillMaxWidth()
-                                                .focusRequester(categoryFocus.getValue(value)).testTag("settings:category:${value.name}")) {
+                                        verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.segmentGap),
+                                        contentPadding = PaddingValues(TorrFrameSpacing.xs)) {
+                                        itemsIndexed(categories, key = { _, value -> value.name }) { index, value ->
+                                            SettingsLink(stringResource(value.title), status = null, modifier = Modifier
+                                                .focusRequester(categoryFocus.getValue(value)).testTag("settings:category:${value.name}"),
+                                                shape = settingsRowShape(index, categories.size)) {
                                                 category = value
                                             }
                                         }
                                         item("exit") {
+                                            Spacer(Modifier.height(TorrFrameSpacing.small))
                                             TvAction(stringResource(if (exiting) R.string.exit_app_working else R.string.exit_app),
                                                 enabled = !exiting, destructive = true, modifier = Modifier.fillMaxWidth()
                                                     .testTag("settings:exit")) { confirmExit = true }
@@ -188,7 +187,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                             }
                                         }
                                         when (page) {
-                                            SettingsCategory.PhoneRemote -> item { SettingsGroup(stringResource(page.title), content = phoneRemote) }
+                                            SettingsCategory.PhoneRemote -> item { SettingsGroup(content = phoneRemote) }
                                             SettingsCategory.TorrServer -> item {
                                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                                     ServerOperationStatus(torrState)
@@ -199,7 +198,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 item("search-settings") {
                                                     Text(stringResource(R.string.search_sources_title), color = Muted)
                                                 }
-                                                children.forEach { child ->
+                                                children.forEachIndexed { index, child ->
                                                     item(child.name) {
                                                         val status = when {
                                                             child == SettingsCategory.TorrentSearch -> {
@@ -220,7 +219,8 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                             else -> null
                                                         }
                                                         SettingsLink(stringResource(child.title), status, Modifier
-                                                            .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}")) {
+                                                            .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}"),
+                                                            shape = settingsRowShape(index, children.size)) {
                                                             returnCategory = null
                                                             category = child
                                                         }
@@ -243,7 +243,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 item { CatalogNetworkSettingsPanel(s.catalogNetwork, vm::catalogNetwork) }
                                             }
                                             SettingsCategory.Metadata -> item {
-                                                SettingsGroup(stringResource(page.title)) {
+                                                SettingsGroup {
                                                     MetadataPriorityControls(s.metadataOrder, vm::reorderProvider)
                                                     TvToggle(stringResource(R.string.settings_anilist), s.aniListEnabled, Modifier.testTag("metadata:anilist")) { value -> vm.edit { it.copy(aniListEnabled = value) } }
                                                     Text(stringResource(R.string.settings_anilist_hint), color = Muted)
@@ -255,7 +255,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 }
                                             }
                                             SettingsCategory.Playback -> item {
-                                                SettingsGroup(stringResource(page.title)) {
+                                                SettingsGroup {
                                                     PlaybackSettings(s, vm)
                                                     TvToggle(stringResource(R.string.settings_resume), s.resume) { value -> vm.edit { it.copy(resume = value) } }
                                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -301,7 +301,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                             }
                                             SettingsCategory.About -> {
                                                 item {
-                                                    SettingsGroup(stringResource(page.title)) {
+                                                    SettingsGroup {
                                                         Text(stringResource(R.string.settings_about_text, BuildConfig.VERSION_NAME), color = Muted)
                                                         Text(stringResource(R.string.settings_build_date, BuildConfig.BUILD_DATE), color = Muted,
                                                             modifier = Modifier.testTag("about:build-date"))
@@ -368,16 +368,17 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     }
 }
 
-@Composable internal fun SettingsGroup(title: String, trailing: (@Composable () -> Unit)? = null,
+@Composable internal fun SettingsGroup(title: String? = null, trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().focusGroup().background(Surface, shape)
-        .border(1.dp, Outline, shape).padding(LocalTvLayout.current.panelPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (trailing == null) Text(title, style = MaterialTheme.typography.headlineSmall)
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            trailing()
+    Column(Modifier.fillMaxWidth().focusGroup().background(SurfaceContainer, TorrFrameShapes.panel)
+        .padding(LocalTvLayout.current.panelPadding), verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
+        if (title != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                trailing?.invoke()
+            }
+            Spacer(Modifier.fillMaxWidth().height(TorrFrameSpacing.outline).background(OutlineVariant))
         }
         content()
     }

@@ -3,7 +3,6 @@ package tv.torrframe.features.developer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,7 +44,7 @@ import java.util.Date
     val unavailable = stringResource(R.string.diagnostic_unavailable)
     val style = MaterialTheme.typography.bodySmall.copy(fontSize = 9.sp, lineHeight = 12.sp)
     Column(modifier.fillMaxWidth().testTag("developer:diagnostics")
-        .background(SurfaceSecondary, RoundedCornerShape(8.dp)).border(1.dp, Outline, RoundedCornerShape(8.dp))
+        .background(SurfaceSecondary, TorrFrameShapes.small).border(1.dp, Outline, TorrFrameShapes.small)
         .padding(horizontal = 10.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val current = metrics
         val memory = current?.pssKb?.let { stringResource(R.string.diagnostic_memory, it / 1024) } ?: "RAM PSS: $unavailable"

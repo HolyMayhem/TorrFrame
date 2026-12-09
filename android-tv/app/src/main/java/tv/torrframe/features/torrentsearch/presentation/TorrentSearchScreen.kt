@@ -78,9 +78,8 @@ import java.util.Locale
         if (hiddenBySession > 0) TvText(hiddenByFilters(hiddenBySession), color = Muted)
         if(state.searching) {
             val finished=state.snapshot.sources.count { it.phase !in setOf(SourcePhase.Waiting,SourcePhase.Searching) }
-            Box(Modifier.fillMaxWidth().height(3.dp).background(Outline).testTag("torrentsearch:loading")) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth((finished.toFloat()/state.snapshot.sources.size.coerceAtLeast(1)).coerceAtLeast(.03f)).background(Accent))
-            }
+            TvProgress(finished.toFloat() / state.snapshot.sources.size.coerceAtLeast(1),
+                Modifier.testTag("torrentsearch:loading"))
         }
         val failed=state.snapshot.sources.count { it.phase.hasProblem }
         if(failed>0 && snapshot.results.isNotEmpty()) TvText(torrentText("Some sources returned incomplete results.","Часть источников вернула неполную выдачу."),color=Muted)
@@ -204,7 +203,7 @@ private fun size(row: TorrentResult): String {
 @Composable private fun ActionMenu(row: TorrentResult,state: TorrentSearchUi,vm: TorrentSearchViewModel,dismiss: () -> Unit) {
     val first=remember { FocusRequester() };val back=remember { FocusRequester() }
     Dialog(onDismissRequest=dismiss) {
-        Column(Modifier.width(440.dp).background(Surface,RoundedCornerShape(20.dp)).border(1.dp,Outline,RoundedCornerShape(20.dp))
+        Column(Modifier.width(440.dp).background(SurfaceContainer, TorrFrameShapes.dialog)
             .padding(20.dp).testTag("torrentsearch:actions"),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             TvText(row.title,style=MaterialTheme.typography.titleMedium,maxLines=2,translate=false)
             val subtitles = row.release.subtitleLanguages.joinToString(" / ").uppercase(Locale.ROOT)
@@ -238,7 +237,7 @@ private fun size(row: TorrentResult): String {
 @Composable private fun VideoFilesMenu(state: TorrentSearchUi,vm: TorrentSearchViewModel,dismiss: () -> Unit) {
     val first=remember { FocusRequester() }
     Dialog(onDismissRequest=dismiss) {
-        Column(Modifier.width(560.dp).heightIn(max=400.dp).background(Surface,RoundedCornerShape(20.dp)).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(560.dp).heightIn(max=400.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             TvText(torrentText("Choose a video","Выберите видео"),style=MaterialTheme.typography.titleLarge)
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(state.files,key={_,file -> file.id}) { index,file ->

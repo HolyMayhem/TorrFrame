@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,7 +33,7 @@ import tv.torrframe.ui.theme.*
         scope.launch { try { block() } catch (e: Exception) { if (e is CancellationException) throw e; message = failed } finally { busy = false } }
     }
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.width(660.dp).heightIn(max = 450.dp).background(Surface, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(660.dp).heightIn(max = 450.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TvBackAction(Modifier.focusRequester(focus), dismiss)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {

@@ -1,11 +1,12 @@
 package tv.torrframe.features.updates
 
+import tv.torrframe.ui.theme.SurfaceContainer
+import tv.torrframe.ui.theme.TorrFrameShapes
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -51,15 +52,16 @@ fun UpdatesPanel(state: UpdatesUi, vm: UpdatesViewModel, install: () -> Unit) {
         }
         if (state.asset != null) {
             TvText(stringResource(R.string.update_install_warning))
-            TvAction(stringResource(R.string.update_now), enabled, action = install)
+            TvAction(stringResource(R.string.update_now), enabled, primary = true, action = install)
         }
         val progress = state.progress
         if (progress != null) {
             fun size(value: Long) = Formatter.formatShortFileSize(context, value)
             val percent = if (progress.total > 0) "${progress.bytes * 100 / progress.total}%" else "—"
+            if (progress.total > 0) TvProgress(progress.bytes.toFloat() / progress.total)
             Message(stringResource(R.string.update_download_progress, percent, size(progress.bytes),
                 progress.total.takeIf { it > 0 }?.let(::size) ?: "—", size(progress.bytesPerSecond)))
-            TvAction(stringResource(R.string.update_cancel_download), action = vm::cancel)
+            TvAction(stringResource(R.string.update_cancel_download), style = TorrFrameActionStyle.Outlined, action = vm::cancel)
         } else {
             Message(if (state.busy) stringResource(R.string.settings_checking_update) else state.message)
         }
@@ -76,7 +78,7 @@ internal fun UpdateNotes(asset: UpdateAsset, onClose: () -> Unit, onUpdate: (() 
     val focus = remember { FocusRequester() }
     var expanded by remember(asset) { mutableStateOf(onUpdate == null) }
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 540.dp).background(Surface, RoundedCornerShape(24.dp)).padding(20.dp),
+        Column(Modifier.widthIn(max = 540.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TvText(stringResource(R.string.app_name))
             if (onUpdate != null) TvText(stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME))
@@ -91,7 +93,7 @@ internal fun UpdateNotes(asset: UpdateAsset, onClose: () -> Unit, onUpdate: (() 
             if (onUpdate != null) TvText(stringResource(R.string.update_install_warning))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvAction(stringResource(if (onUpdate == null) R.string.update_close_notes else R.string.update_later),
-                    modifier = Modifier.focusRequester(focus), action = onClose)
+                    modifier = Modifier.focusRequester(focus), style = TorrFrameActionStyle.Text, action = onClose)
                 if (onUpdate != null) TvAction(stringResource(R.string.update_now), action = onUpdate)
             }
         }

@@ -7,14 +7,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import android.media.AudioManager
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -114,7 +112,7 @@ import tv.torrframe.ui.theme.*
             seek = { controller.seekBy(it); activity++ }, adjustBrightness = adjustBrightness, onGesture = { activity++ })
 
         if (state.buffering && !state.error && !state.reconnecting) TvText(stringResource(R.string.player_buffering),
-            modifier = Modifier.align(Alignment.Center).background(Surface, RoundedCornerShape(14.dp)).padding(16.dp).testTag("player:buffering"))
+            modifier = Modifier.align(Alignment.Center).background(Surface, TorrFrameShapes.card).padding(16.dp).testTag("player:buffering"))
         AnimatedVisibility(visible, enter = fadeIn(tween(duration)), exit = fadeOut(tween(duration))) {
             Box(Modifier.fillMaxSize().then(if (television) Modifier else Modifier.safeDrawingPadding()).testTag("player:controls")) {
                 Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .8f), Color.Transparent))).padding(if (television) 24.dp else 8.dp),
@@ -127,7 +125,7 @@ import tv.torrframe.ui.theme.*
                         stringResource(if (fullscreen) R.string.player_exit_fullscreen else R.string.player_fullscreen),
                         modifier = Modifier.testTag("player:fullscreen")) { toggleFullscreen(); activity++ }
                 }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Surface.copy(alpha = .97f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Surface.copy(alpha = .97f), TorrFrameShapes.sheet)
                     .padding(horizontal = if (television) 24.dp else 10.dp, vertical = if (television) 16.dp else 6.dp),
                     verticalArrangement = Arrangement.spacedBy(if (television) 12.dp else 2.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -157,13 +155,13 @@ import tv.torrframe.ui.theme.*
             }
         }
         panel?.let { value -> PlayerMenu(value, state, preferences, change, controller, ::showMenu, ::backMenu, file, url) }
-        if (state.error) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp).background(Surface, RoundedCornerShape(20.dp)).padding(24.dp),
+        if (state.error) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(stringResource(R.string.player_failed))
             TvAction(stringResource(R.string.player_retry), modifier = Modifier.focusRequester(retryFocus).testTag("player:retry"), action = controller::retry)
         }
         if (state.reconnecting) Column(Modifier.align(Alignment.Center).widthIn(max = 500.dp)
-            .background(Surface, RoundedCornerShape(20.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            .background(SurfaceContainer, TorrFrameShapes.dialog).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(stringResource(R.string.player_reconnecting))
             TvAction(stringResource(R.string.player_cancel_recovery), modifier = Modifier.focusRequester(cancelRecoveryFocus)
                 .testTag("player:cancel-recovery"), action = controller::cancelRecovery)

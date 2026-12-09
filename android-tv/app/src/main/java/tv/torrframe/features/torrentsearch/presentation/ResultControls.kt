@@ -1,10 +1,11 @@
 package tv.torrframe.features.torrentsearch.presentation
 
+import tv.torrframe.ui.theme.SurfaceContainer
+import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -31,7 +32,7 @@ internal enum class ResultControl { Filters, Sort, Sources }
     val filters = state.filters
     UiDialog(onDismissRequest = dismiss) {
         Column(Modifier.widthIn(max = 540.dp).fillMaxWidth().heightIn(max = 560.dp)
-            .background(Surface, RoundedCornerShape(20.dp)).padding(20.dp),
+            .background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

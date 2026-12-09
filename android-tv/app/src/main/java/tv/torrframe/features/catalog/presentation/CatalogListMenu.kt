@@ -1,9 +1,7 @@
 package tv.torrframe.features.catalog.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +28,8 @@ import tv.torrframe.ui.theme.*
     val entry = state.userEntries.firstOrNull { it.ref == item.ref }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(Modifier.width(360.dp).background(Surface, RoundedCornerShape(20.dp))
-                .border(1.dp, Outline, RoundedCornerShape(20.dp)).padding(20.dp).testTag("catalog:list-menu"),
+            Column(Modifier.width(360.dp).background(SurfaceContainer, TorrFrameShapes.dialog)
+                .padding(20.dp).testTag("catalog:list-menu"),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvText(item.title, style = MaterialTheme.typography.titleLarge, translate = false)
                 if (state.listError) TvText(catalogText("Could not save the list. Try again.", "Не удалось сохранить список. Попробуйте ещё раз."), color = Muted)

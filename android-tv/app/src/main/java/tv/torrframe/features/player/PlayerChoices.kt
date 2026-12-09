@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,7 +24,7 @@ import tv.torrframe.ui.theme.*
     message: String = "", busy: Boolean = false, choose: (ExternalPlayer?) -> Unit, dismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     val input = LocalInputModeManager.current
-    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(Surface, RoundedCornerShape(24.dp)).padding(24.dp)
+    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(SurfaceContainer, TorrFrameShapes.dialog).padding(24.dp)
         .testTag("player:choices"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TvText(stringResource(R.string.player_choose), style = MaterialTheme.typography.headlineSmall)
         if (message.isNotBlank()) TvText(message, color = Muted, translate = false)

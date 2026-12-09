@@ -3,7 +3,6 @@ package tv.torrframe.features.library
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -46,7 +45,7 @@ import java.util.Locale
     val cinematic = backdrop.isNotBlank() && !failed
     val background = Background
     Column {
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(background)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(TorrFrameShapes.card).background(background)
         .testTag("movie:hero")) {
         if (cinematic) {
             AsyncImage(backdrop, contentDescription = null, contentScale = ContentScale.Crop,
@@ -126,7 +125,7 @@ import java.util.Locale
 @Composable internal fun MovieCover(item: LibraryItem, modifier: Modifier = Modifier) {
     var failed by remember(item.metadata?.poster) { mutableStateOf(false) }
     var loaded by remember(item.metadata?.poster) { mutableStateOf(false) }
-    Box(modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(SurfaceSecondary)
+    Box(modifier.aspectRatio(2f / 3f).clip(TorrFrameShapes.card).background(SurfaceSecondary)
         .testTag("movie:poster"), contentAlignment = Alignment.Center) {
         if (!failed && item.metadata?.poster?.isNotBlank() == true) AsyncImage(item.metadata.poster,
             contentDescription = item.title, modifier = Modifier.fillMaxSize().testTag(if (loaded) "movie:poster:loaded" else "movie:poster:loading"),
@@ -137,7 +136,7 @@ import java.util.Locale
 
 @Composable internal fun MovieFileAction(file: TorrentFile, number: Int, modifier: Modifier = Modifier,
     enabled: Boolean = true, episode: String? = null, showFileDetails: Boolean = false, action: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = TorrFrameShapes.field
     val motion = rememberTvButtonMotion(enabled, shape = shape)
     Button(onClick = { motion.activate(); action() }, enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp).then(motion.modifier).then(motion.pointerClick(enabled, action = action)),

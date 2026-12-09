@@ -1,9 +1,9 @@
 package tv.torrframe.onboarding
 
+import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +48,7 @@ import tv.torrframe.ui.theme.Positive
         } catch (e: Exception) { if (e is CancellationException) throw e; failed = true }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(170.dp).background(if (bitmap == null) Color.Transparent else Color.White, RoundedCornerShape(12.dp)),
+        Box(Modifier.size(170.dp).background(if (bitmap == null) Color.Transparent else Color.White, TorrFrameShapes.field),
             contentAlignment = Alignment.Center) {
             bitmap?.let { Image(it.asImageBitmap(), contentDescription = stringResource(R.string.phone_qr), modifier = Modifier.fillMaxSize().padding(5.dp)) }
                 ?: Image(painterResource(R.drawable.ic_phone), contentDescription = null,

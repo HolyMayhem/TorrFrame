@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +31,7 @@ import tv.torrframe.ui.theme.*
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.width(560.dp).heightIn(max = 440.dp).background(Surface, RoundedCornerShape(24.dp))
+        Column(Modifier.width(560.dp).heightIn(max = 440.dp).background(SurfaceContainer, TorrFrameShapes.dialog)
             .padding(24.dp).testTag("phone:devices"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvBackAction(Modifier.focusRequester(backFocus).testTag("phone:devices:back"), dismiss)
@@ -43,7 +42,7 @@ import tv.torrframe.ui.theme.*
             if (error) TvText(stringResource(R.string.phone_operation_failed), color = Muted, translate = false)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(devices, key = { it.id }) { session ->
-                    Row(Modifier.fillMaxWidth().background(SurfaceSecondary, RoundedCornerShape(16.dp)).padding(12.dp),
+                    Row(Modifier.fillMaxWidth().background(SurfaceSecondary, TorrFrameShapes.card).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_phone), contentDescription = null,
                             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Muted), modifier = Modifier.size(22.dp))

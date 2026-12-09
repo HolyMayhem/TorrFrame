@@ -84,7 +84,7 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
     var focused by remember { mutableStateOf(false) }
     val anchor = remember { FocusRequester() }
     val longClick: (() -> Unit)? = held?.let { { it(item, anchor) } }
-    val shape = RoundedCornerShape(6.dp)
+    val shape = TorrFrameShapes.card
     val motion = rememberTvButtonMotion(container = Color.Transparent, content = TextPrimary,
         outline = Color.Transparent, shape = shape, focusedContainer = Color.Transparent,
         focusedContent = TextPrimary, focusedOutline = Color.Transparent)
@@ -125,7 +125,7 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
 }
 
 @Composable internal fun CatalogCollectionCard(items: List<CatalogItem>, title: String, modifier: Modifier = Modifier, open: () -> Unit) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = TorrFrameShapes.card
     val motion = rememberTvButtonMotion(shape = shape, container = Surface,
         outline = Color.Transparent, focusedContainer = SurfaceSecondary,
         focusedContent = TextPrimary, focusedOutline = TextPrimary)
@@ -166,7 +166,7 @@ val LocalCatalogImageSettings = staticCompositionLocalOf { CatalogNetworkSetting
 }
 
 @Composable internal fun CatalogSkeleton(modifier: Modifier = Modifier) {
-    Box(modifier.aspectRatio(2f / 3f).background(SurfaceSecondary, RoundedCornerShape(10.dp)))
+    Box(modifier.aspectRatio(2f / 3f).background(SurfaceSecondary, TorrFrameShapes.card))
 }
 @Composable internal fun CatalogError(retry: () -> Unit, modifier: Modifier = Modifier, cached: Boolean = false,
     retryModifier: Modifier = Modifier, retrying: Boolean = false, failure: CatalogFailure? = null) {
