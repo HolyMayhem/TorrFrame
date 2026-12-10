@@ -25,7 +25,7 @@ import tv.torrframe.ui.theme.*
     server: ServerState, vm: TorrServerSettingsViewModel, engineFocus: FocusRequester, openEngine: () -> Unit) {
     val s = state.settings
     val status = if (s.useLocalServer && server is ServerState.Starting) ConnectionStatus.Connecting else connection.status
-    SettingsGroup(stringResource(R.string.server_title), trailing = {
+    SettingsGroup(stringResource(R.string.settings_connection_group), trailing = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (status == ConnectionStatus.Connected) Box(Modifier.size(6.dp).background(AccentText, androidx.compose.foundation.shape.CircleShape))
             TvText(stringResource(when (status) {
@@ -54,11 +54,10 @@ import tv.torrframe.ui.theme.*
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvAction(stringResource(R.string.server_default_url), action = vm::defaultAddress)
                 TvAction(stringResource(R.string.server_check), modifier = Modifier.testTag("server:check"), action = vm::check)
-                TvAction(stringResource(R.string.engine_open), modifier = Modifier.focusRequester(engineFocus).testTag("server:engine"), action = openEngine)
             }
         }
     }
-    if (s.useLocalServer) SettingsGroup(stringResource(R.string.server_process_title)) {
+    if (s.useLocalServer) SettingsGroup(stringResource(R.string.settings_local_server_group)) {
         TvText(when (server) {
             is ServerState.Running -> stringResource(R.string.server_process_running, server.version)
             ServerState.Starting -> stringResource(R.string.server_process_starting)
@@ -84,7 +83,11 @@ import tv.torrframe.ui.theme.*
         TvText(stringResource(R.string.server_boot_hint), color = Muted)
         TvText(stringResource(R.string.server_root_hint), color = Muted)
     }
-    SettingsGroup(stringResource(R.string.server_speed_test)) {
+    SettingsGroup(stringResource(R.string.settings_engine_group)) {
+        TvText(stringResource(R.string.settings_cache_distinction), color = Muted)
+        TvAction(stringResource(R.string.engine_open), modifier = Modifier.focusRequester(engineFocus).testTag("server:engine"), action = openEngine)
+    }
+    SettingsGroup(stringResource(R.string.settings_diagnostics_group)) {
         TvText(stringResource(R.string.server_speed_hint), color = Muted)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {

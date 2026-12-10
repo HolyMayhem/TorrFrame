@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import tv.torrframe.ui.theme.Surface
 
 internal val licenseDocuments = listOf("TorrServer-GPL-3.0.txt", "Apache-2.0.txt", "TorrentSearch-MIT.txt",
-    "jsoup-MIT.txt", "JustPlayer-Unlicense.txt", "FFmpeg-LGPL-2.1.txt", "Player-Notices.txt")
+    "jsoup-MIT.txt", "JustPlayer-Unlicense.txt", "FFmpeg-LGPL-2.1.txt", "Player-Notices.txt", "MaterialSymbols-Notices.txt")
 
 @Composable fun LicensesDialog(dismiss: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); val scroll = rememberLazyListState()

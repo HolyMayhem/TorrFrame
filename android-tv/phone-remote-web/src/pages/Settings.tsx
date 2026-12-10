@@ -1,3 +1,4 @@
+import settingsIcons from "../assets/settings-icons.svg?url";
 import { MetadataOrder } from "../components/MetadataOrder";
 import { ExternalSearchSettings, externalSearchNames, searchSourceStatusLabel } from "../components/ExternalSearchSettings";
 import { AdditionalSettings } from "../components/AdditionalSettings";
@@ -8,30 +9,30 @@ import { request } from "../api";
 import { useAction, type Actions } from "../actions";
 import type { Engine, Settings, Snapshot } from "../types";
 import { Button, Icon, Panel, CollapsiblePanel, Sheet, Toggle } from "../components/Ui";
-type Category = "phone" | "server" | "search" | "catalog" | "metadata" |
-  "playback" | "updates" | "app" | "about";
+type Category = "server" | "search" | "catalog" | "playback" | "interface" |
+  "performance" | "phone" | "privacy" | "about";
 
 const searchSections = ["searchGeneral", "searchBuiltin", ...Object.keys(externalSearchNames)];
 function sectionTitle(id: string) {
   switch (id) {
-    case "searchGeneral": return t("Общие настройки поиска", "General search settings");
+    case "searchGeneral": return t("Фильтры и параметры поиска", "Filters and search options");
     case "searchBuiltin": return t("Встроенный TorrentSearch", "Built-in TorrentSearch");
     default: return externalSearchNames[id];
   }
 }
 
 export function SettingsPage({ state, actions }: { state: Snapshot; actions: Actions }) {
-  const [category, setCategory] = useState<Category>("app");
-  const categories: [Category, string][] = [
-    ["phone", "Phone Remote"],
-    ["server", "TorrServer"],
-    ["search", t("Поиск", "Search")],
-    ["catalog", t("Каталог", "Catalog")],
-    ["metadata", t("Метаданные", "Metadata")],
-    ["playback", t("Воспроизведение", "Playback")],
-    ["updates", t("Обновления", "Updates")],
-    ["app", t("Приложение", "App")],
-    ["about", t("О приложении", "About")],
+  const [category, setCategory] = useState<Category>("server");
+  const categories: [Category, string, string, string][] = [
+    ["server", "TorrServer", t("Подключение и движок", "Connection and engine"), "server"],
+    ["search", t("Поиск раздач", "Torrent search"), t("Фильтры и источники", "Filters and sources"), "search"],
+    ["catalog", t("Каталог и медиатека", "Catalog and library"), t("Постеры и метаданные", "Posters and metadata"), "library"],
+    ["playback", t("Воспроизведение", "Playback"), t("Плеер и субтитры", "Player and subtitles"), "playback"],
+    ["interface", t("Интерфейс", "Interface"), t("Тема и анимации", "Theme and motion"), "interface"],
+    ["performance", t("Производительность", "Performance"), t("Профиль и ресурсы", "Profile and resources"), "performance"],
+    ["phone", t("Управление с телефона", "Phone control"), "Phone Remote", "phone"],
+    ["privacy", t("Конфиденциальность", "Privacy"), t("Статистика и данные", "Analytics and data"), "privacy"],
+    ["about", t("О приложении", "About"), t("Обновления и сборка", "Updates and build"), "about"],
   ];
   const [section, setSection] = useState<string | null>(null);
   function openCategory(value: Category) {
@@ -53,10 +54,13 @@ export function SettingsPage({ state, actions }: { state: Snapshot; actions: Act
           </select>
         </label>
         <nav className="settings-categories" aria-label={t("Категории настроек", "Settings categories")}>
-          {categories.map(([id, name]) => (
+          {categories.map(([id, name, summary, glyph]) => (
             <button key={id} type="button" aria-current={id === category ? "true" : undefined}
               onClick={() => openCategory(id)}>
-              <span>{name}</span><Icon name="chevron" size={16} />
+              <svg className="settings-category-icon" viewBox="0 0 960 960" aria-hidden="true">
+                <use href={settingsIcons + "#" + glyph} width="960" height="960" />
+              </svg>
+              <span>{name}<small>{summary}</small></span><Icon name="chevron" size={16} />
             </button>
           ))}
         </nav>
@@ -66,7 +70,8 @@ export function SettingsPage({ state, actions }: { state: Snapshot; actions: Act
             <div hidden={category !== "server"}>
               <ServerSettings state={state} actions={actions} />
             </div>
-            {category === "about" && <AboutSettings state={state} actions={actions} />}
+            {(category === "about" || category === "privacy") &&
+              <AboutSettings key={category} state={state} actions={actions} privacy={category === "privacy"} />}
           </AppSettings>
         </section>
       </div>
@@ -132,7 +137,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
           <Button onClick={discard}>{t("Загрузить актуальные")}</Button>
         </div>
       )}
-      <fieldset className="settings-fields" disabled={busy} hidden={category === "server" || category === "about"}>
+      <fieldset className="settings-fields" disabled={busy} hidden={category === "server" || category === "privacy"}>
         {category === "phone" && <>
         <Panel title={t("Язык Phone Remote", "Phone Remote language")}>
           <label className="field">
@@ -184,10 +189,12 @@ function AppSettings({ state, actions, category, section, setSection, children }
                 source.configured ? t("Настроен", "Configured") : t("Не настроен", "Not configured"),
                 searchSourceStatusLabel(sourceStatuses[id]),
               ].filter(Boolean).join(" · ");
-              return <button type="button" key={id} onClick={() => setSection(id)}>
+              return <div key={id}>
+                {id === "searchBuiltin" && <h3>{t("Источники поиска", "Search sources")}</h3>}
+                <button type="button" onClick={() => setSection(id)}>
                 <span>{sectionTitle(id)}</span>{status && <small>{status}</small>}
                 <Icon name="chevron" size={16} />
-              </button>;
+              </button></div>;
             })}
           </div>}
         {section && <div className="button-row">
@@ -197,7 +204,9 @@ function AppSettings({ state, actions, category, section, setSection, children }
           <ExternalSearchSettings draft={draft} base={base} actions={actions} changed={changed} disabled={disabled}
             edit={sourceEdit} selected={section} status={sourceStatuses[section]}
             setStatus={status => setSourceStatuses(previous => ({ ...previous, [section]: status }))} />}
-        {category === "metadata" && <Panel title={t("Источники метаданных")}>
+        {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} section="display"
+          seasons={draft.groupSeriesBySeason ?? true} />}
+        {category === "catalog" && <Panel title={t("Метаданные", "Metadata")}>
           <MetadataOrder order={draft.metadataOrder} onChange={value => edit("metadataOrder", value)} />
           <Toggle
             label={t("AniList для аниме")}
@@ -234,12 +243,19 @@ function AppSettings({ state, actions, category, section, setSection, children }
             {t("Очистить кеш метаданных")}{" "}
           </Button>
         </Panel>}
-        {category === "playback" && <Panel title={t("Продолжение просмотра и языки", "Resume and languages")}>
+        {category === "playback" && <AdditionalSettings category="player" draft={draft} edit={edit} actions={actions}
+          providers={state.searchProviders} />}
+        {category === "playback" && <Panel title={t("Поведение при просмотре", "Playback behavior")}>
           <Toggle
             label={t("Продолжать просмотр")}
             checked={draft.resume}
             onChange={(value) => edit("resume", value)}
           />
+          <Toggle label={t("Автоматически включать следующую серию", "Automatically play next episode")}
+            checked={draft.builtInPlayer.autoNextEpisode ?? false}
+            onChange={(autoNextEpisode) => edit("builtInPlayer", { ...draft.builtInPlayer, autoNextEpisode })} />
+        </Panel>}
+        {category === "playback" && <Panel title={t("Звук и субтитры", "Audio and subtitles")}>
           <div className="field-grid">
             <label className="field">
               {t("Язык аудио")}{" "}
@@ -261,16 +277,15 @@ function AppSettings({ state, actions, category, section, setSection, children }
             </label>
           </div>
         </Panel>}
-        {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} />}
-        {category === "app" && <>
-          <AdditionalSettings category="appearance" draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
-          <AdditionalSettings category="performance" draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
-        </>}
+        {category === "catalog" && <CatalogNetworkSettings value={draft.catalogNetwork} edit={edit} section="connection" />}
+        {(category === "interface" || category === "performance") &&
+          <AdditionalSettings category={category === "interface" ? "appearance" : "performance"}
+            draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />}
         {(category === "playback" || section === "searchGeneral" || section === "searchBuiltin") && (
           <AdditionalSettings category={section === "searchGeneral" || section === "searchBuiltin" ? section : "playback"}
             draft={draft} edit={edit} actions={actions} providers={state.searchProviders} />
         )}
-        {category === "updates" && <>
+        {category === "about" && <>
         <Panel title={t("Обновления приложения", "App updates")}>
           <div className="update-summary">
             <div><span className="muted">{t("Текущая версия приложения", "Current app version")}</span><strong>{state.device.appVersion}</strong></div>
@@ -360,7 +375,7 @@ function AppSettings({ state, actions, category, section, setSection, children }
 }
 type PrivacyPreview = { report: object; sections?: { title: string; lines: string[] }[] };
 
-function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }) {
+function AboutSettings({ state, actions, privacy }: { state: Snapshot; actions: Actions; privacy: boolean }) {
   const { run, disabled } = useAction(actions);
   const [report, setReport] = useState<PrivacyPreview | null>(null);
   const [documents, setDocuments] = useState<string[] | null>(null);
@@ -376,7 +391,7 @@ function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }
   }
   return (
     <>
-      <Panel title={`TorrFrame ${state.device.appVersion}`}>
+      {!privacy && <Panel title={`TorrFrame ${state.device.appVersion}`}>
         {state.device.buildDate && <p className="muted">{t("Дата сборки", "Build date")} {state.device.buildDate}</p>}
         <p className="muted">TorrServer by YouROK · Android · Media3</p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
@@ -391,8 +406,8 @@ function AboutSettings({ state, actions }: { state: Snapshot; actions: Actions }
         </div>
         <p className="muted">{t("Мастер первоначальной настройки доступен в приложении Android.",
           "The setup wizard is available in the Android app.")}</p>
-      </Panel>
-      {consent && <Panel title={t("Конфиденциальность", "Privacy")}>
+      </Panel>}
+      {privacy && consent && <Panel title={t("Конфиденциальность", "Privacy")}>
         <p className="muted">{t(
           "Статистика помогает понять, на каких устройствах TorrFrame работает и какие функции используются. Отправка начинается только после вашего согласия.",
           "Statistics help us understand which devices run TorrFrame and which features are used. Sharing starts only after you opt in.",
@@ -597,6 +612,7 @@ function ServerSettings({
           <Button disabled={disabled || state.playback.active} kind="primary" onClick={() => void connect()}>
             {t("Сохранить подключение")}
           </Button>
+          <Button disabled={disabled} onClick={() => void run("server.check")}>{t("Проверить доступность")}</Button>
           <Button disabled={disabled} onClick={() => {
             setLocal(true);
             setAddress("http://localhost:8090");
@@ -705,26 +721,6 @@ function ServerSettings({
           />
         </CollapsiblePanel>
       )}
-      <CollapsiblePanel title={t("Диагностика соединения")}>
-        <p className="muted">{t("Реальная загрузка 8 МиБ с сервера. На localhost измеряется соединение внутри приставки.")}</p>
-        <div className="button-row">
-          <Button disabled={disabled} onClick={() => void run("server.check")}>{t("Проверить доступность")}</Button>
-        </div>
-        <div className="speed-test-row">
-          <Button disabled={disabled} onClick={() => void diagnose()}>
-            {t("Тест скорости")}
-          </Button>
-          <div className="speed-test-result" aria-live="polite">
-            {diagnosisMessage}
-            {diagnosis && <>
-              <strong>{diagnosis.latencyMs.toFixed(1)} {t("мс")}</strong> <span>{t("время ответа")}</span>
-              <div>{diagnosis.speedMbps === null ? t("скорость не измерена") :
-                <><strong>{diagnosis.speedMbps.toFixed(2)} {t("Мбит/с")}</strong> <span>{t("средняя скорость HTTP")}</span></>}
-              </div>
-            </>}
-          </div>
-        </div>
-      </CollapsiblePanel>
       <CollapsiblePanel title={t("Параметры Torrent-движка")}>
         <p className="muted">
           {t(
@@ -801,6 +797,23 @@ function ServerSettings({
             </div>
           </>
         )}
+      </CollapsiblePanel>
+      <CollapsiblePanel title={t("Диагностика соединения")}>
+        <p className="muted">{t("Реальная загрузка 8 МиБ с сервера. На localhost измеряется соединение внутри приставки.")}</p>
+        <div className="speed-test-row">
+          <Button disabled={disabled} onClick={() => void diagnose()}>
+            {t("Тест скорости")}
+          </Button>
+          <div className="speed-test-result" aria-live="polite">
+            {diagnosisMessage}
+            {diagnosis && <>
+              <strong>{diagnosis.latencyMs.toFixed(1)} {t("мс")}</strong> <span>{t("время ответа")}</span>
+              <div>{diagnosis.speedMbps === null ? t("скорость не измерена") :
+                <><strong>{diagnosis.speedMbps.toFixed(2)} {t("Мбит/с")}</strong> <span>{t("средняя скорость HTTP")}</span></>}
+              </div>
+            </>}
+          </div>
+        </div>
       </CollapsiblePanel>
       {busy && (
         <div className="inline-loading">

@@ -2,15 +2,17 @@ import type { CatalogNetworkSettings as Network } from "../types";
 import { t } from "../i18n";
 import { Button, Panel, Toggle } from "./Ui";
 
-export function CatalogNetworkSettings({ value, edit }: {
+export function CatalogNetworkSettings({ value, edit, section, seasons }: {
   value: Network;
+  section: "display" | "connection";
+  seasons?: boolean;
   edit: (name: string, value: unknown) => void;
 }) {
   const network = value ?? { route: "Direct", source: "Tmdb", apiProxy: "", imageMirrors: [], cubUrl: "", cubTokenConfigured: false, showFavorites: true, showWatchLater: true };
   function change(key: keyof Network, value: unknown) {
     edit("catalogNetwork", { ...network, [key]: value });
   }
-  return <Panel title={t("Источник и разделы", "Source and sections")}>
+  return section === "display" ? <><Panel title={t("Каталог", "Catalog")}>
     <label className="field">{t("Источник каталога", "Catalog source")}
       <select value={network.source} onChange={e => change("source", e.target.value)}>
         <option value="Tmdb">TMDB</option>
@@ -28,9 +30,12 @@ export function CatalogNetworkSettings({ value, edit }: {
         <option value="Unspecified">{t("Без языковой метки", "Prefer untagged")}</option>
       </select>
     </label>
+  </Panel><Panel title={t("Медиатека", "Library")}>
     <Toggle label={t("Показывать избранное в начале каталога", "Show favorites at the top of the catalog")} checked={network.showFavorites ?? true} onChange={value => change("showFavorites", value)} />
     <Toggle label={t("Показывать «Смотреть позже» в начале каталога", "Show Watch later at the top of the catalog")} checked={network.showWatchLater ?? true} onChange={value => change("showWatchLater", value)} />
-    <details><summary>{t("Дополнительные настройки подключения", "Advanced connection settings")}</summary>
+    <Toggle label={t("Группировка по сезонам", "Group by seasons")} checked={seasons ?? true}
+      onChange={value => edit("groupSeriesBySeason", value)} />
+  </Panel></> : <Panel title={t("Подключение к источникам", "Source connections")}>
     <label className="field">{t("Маршрут запросов TMDB", "TMDB request routing")}
       <select value={network.route} onChange={e => change("route", e.target.value)}>
         <option value="Direct">{t("Напрямую", "Direct")}</option>
@@ -60,6 +65,5 @@ export function CatalogNetworkSettings({ value, edit }: {
     {network.cubTokenConfigured && <Button onClick={() => {
       edit("catalogNetwork", { ...network, source: "Tmdb", cubToken: "" });
     }}>{t("Удалить токен CUB и выбрать TMDB", "Remove CUB token and select TMDB")}</Button>}
-    </details>
   </Panel>;
 }

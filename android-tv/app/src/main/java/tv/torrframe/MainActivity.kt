@@ -481,7 +481,7 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
         }, onInstall = {
             requestedUpdate = false
             graph.updates.dismissOffer()
-            openSettings(SettingsCategory.Updates)
+            openSettings(SettingsCategory.About)
             graph.updates.install()
         }, canInstall = !update.busy, downloaded = update.downloaded != null)
     }
@@ -506,6 +506,7 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
                 }
             }
         },
+        phoneRemoteEnabled = phonePreference.enabled,
         phoneRemote = { tv.torrframe.phoneRemote.ui.PhoneRemoteSettings(graph) },
         localNetworkPermission = if (localNetworkGranted) null else ::requestLocalNetwork) {
         UpdatesPanel(update, updates) { graph.updates.install() }

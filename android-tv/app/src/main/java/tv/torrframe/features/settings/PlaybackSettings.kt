@@ -1,6 +1,9 @@
 package tv.torrframe.features.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import tv.torrframe.ui.components.EditField
+import tv.torrframe.ui.components.TvToggle
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -19,7 +22,7 @@ import tv.torrframe.ui.components.TvAction
 import tv.torrframe.ui.components.TvText
 import tv.torrframe.ui.theme.Muted
 
-@Composable internal fun PlaybackSettings(settings: Settings, vm: SettingsViewModel) {
+@Composable private fun PlayerChoiceSettings(settings: Settings, vm: SettingsViewModel) {
     var players by remember { mutableStateOf<List<ExternalPlayer>>(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
     var picker by rememberSaveable { mutableStateOf(false) }
@@ -44,15 +47,6 @@ import tv.torrframe.ui.theme.Muted
             }
         }
     }
-    BuiltInPlaybackSettings(settings, vm)
-    tv.torrframe.ui.components.TvToggle(stringResource(R.string.library_group_seasons), settings.groupSeriesBySeason,
-        modifier = Modifier.testTag("settings:group-seasons")) { enabled ->
-        vm.edit { it.copy(groupSeriesBySeason = enabled) }
-    }
-    tv.torrframe.ui.components.TvToggle(stringResource(R.string.player_auto_next_episode), settings.builtInPlayer.autoNextEpisode,
-        Modifier.testTag("playback:auto-next-episode")) { enabled ->
-        vm.edit { it.copy(builtInPlayer = it.builtInPlayer.copy(autoNextEpisode = enabled)) }
-    }
     val preferred = players.firstOrNull { it.component == settings.externalPlayer }
     TvAction(stringResource(R.string.player_selected, preferred?.label ?: stringResource(
         if (settings.externalPlayer.isBlank()) R.string.player_not_selected else R.string.player_unavailable)),
@@ -69,6 +63,36 @@ import tv.torrframe.ui.theme.Muted
     }
     LaunchedEffect(restoreFocus, picker) {
         if (restoreFocus && !picker) { withFrameNanos { }; externalFocus.requestFocus(); restoreFocus = false }
+    }
+}
+
+internal fun LazyListScope.playbackItems(settings: Settings, vm: SettingsViewModel) {
+    item("playback:player") {
+        SettingsGroup(stringResource(R.string.settings_player_group)) { PlayerChoiceSettings(settings, vm) }
+    }
+    item("playback:behavior") {
+        SettingsGroup(stringResource(R.string.settings_watch_behavior_group)) {
+            TvToggle(stringResource(R.string.settings_resume), settings.resume) { enabled ->
+                vm.edit { it.copy(resume = enabled) }
+            }
+            TvToggle(stringResource(R.string.player_auto_next_episode), settings.builtInPlayer.autoNextEpisode,
+                Modifier.testTag("playback:auto-next-episode")) { enabled ->
+                vm.edit { it.copy(builtInPlayer = it.builtInPlayer.copy(autoNextEpisode = enabled)) }
+            }
+        }
+    }
+    item("playback:languages") {
+        SettingsGroup(stringResource(R.string.settings_playback_language_group)) {
+            EditField(stringResource(R.string.settings_audio), settings.audioLanguage, modifier = Modifier.fillMaxWidth(), russian = true) { value ->
+                vm.edit { it.copy(audioLanguage = value.trim()) }
+            }
+            EditField(stringResource(R.string.settings_subtitles), settings.subtitleLanguage, modifier = Modifier.fillMaxWidth(), russian = true) { value ->
+                vm.edit { it.copy(subtitleLanguage = value.trim()) }
+            }
+        }
+    }
+    item("playback:built-in") {
+        SettingsGroup(stringResource(R.string.settings_builtin_player_group)) { BuiltInPlaybackSettings(settings, vm) }
     }
 }
 

@@ -1853,3 +1853,23 @@ a.button { color: inherit; text-decoration: none; }
 .speed-test-result { padding-inline-start: 12px; border-inline-start: 1px solid var(--border); }
 .speed-test-result:empty { padding: 0; border: 0; }
 .speed-test-result span { color: var(--muted); font-size: .88em; }
+
+.settings-subsections > div > button { width: 100%; }
+.settings-subsections h3 { margin: 14px 0 8px; }
+.settings-layout > .settings-categories button > span {
+  flex: 1;
+  min-width: 0;
+}
+.settings-layout > .settings-categories button small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.settings-layout > .settings-categories button .settings-category-icon {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  flex: none;
+  opacity: 1;
+  color: var(--accent-text, var(--text));
+}

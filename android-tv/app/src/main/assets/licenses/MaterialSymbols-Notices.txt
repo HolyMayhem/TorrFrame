@@ -1,0 +1,4 @@
+Settings category icons use Google Material Symbols Rounded.
+Source: https://github.com/google/material-design-icons/tree/master/symbols
+Licensed under the Apache License, Version 2.0. See Apache-2.0.txt.
+The original paths are packaged as Android vectors and in a web SVG sprite.

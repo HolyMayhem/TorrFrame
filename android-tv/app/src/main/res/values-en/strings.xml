@@ -144,7 +144,7 @@
     <string name="ui_scale_default" formatted="false">Default · 85%</string>
     <string name="ui_scale_hint" formatted="false">70–110%, in 5% steps. Changes apply immediately and are saved automatically.</string>
     <string name="settings_updates">Updates</string>
-    <string name="settings_about_text">TorrFrame %1$s\nNative Android TV app\nTorrServer by YouROK · Compose for TV · Media3\nTorrServer: GPL-3.0 · Kotlin, OkHttp, Media3, Coil: Apache-2.0</string>
+    <string name="settings_about_text">TorrFrame %1$s\nApp for Android and Android TV\nTorrServer by YouROK · Compose for TV · Media3\nTorrServer: GPL-3.0 · Kotlin, OkHttp, Media3, Coil: Apache-2.0</string>
     <string name="settings_about">About</string>
     <string name="settings_licenses">Open source licenses</string>
     <string name="settings_move_up">Move up</string>
@@ -397,7 +397,7 @@
     <string name="performance_custom">Custom</string>
     <string name="performance_active_limits">TorrServer cache on startup — %1$d MB. Image cache — %2$d MB.</string>
     <string name="performance_next_start">The TorrServer cache takes effect when the server next starts.</string>
-    <string name="performance_server_cache">Local TorrServer cache</string>
+    <string name="performance_server_cache">Built-in TorrServer startup cache</string>
     <string name="performance_image_cache">Image cache in memory</string>
     <string name="performance_mb">%1$d MB</string>
     <string name="performance_motion">Animation intensity</string>
@@ -552,4 +552,44 @@
     <string name="settings_priority_later">Move later</string>
     <string name="settings_priority_kinopoisk">Kinopoisk</string>
     <string name="server_speed_action">Test speed</string>
+    <string name="settings_torrent_search_category">Torrent search</string>
+    <string name="settings_catalog_library">Catalog and library</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_phone_control">Phone control</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_summary_server">Connection and engine settings</string>
+    <string name="settings_summary_search">Filters and search sources</string>
+    <string name="settings_summary_catalog">Posters, seasons and metadata</string>
+    <string name="settings_summary_playback">Player, audio and subtitles</string>
+    <string name="settings_summary_interface">Theme, language and motion</string>
+    <string name="settings_summary_performance">Profile, cache and background tasks</string>
+    <string name="settings_summary_phone">Phone Remote and pairing</string>
+    <string name="settings_summary_privacy">Anonymous analytics and data</string>
+    <string name="settings_summary_about">Updates, build and licenses</string>
+    <string name="settings_summary_developer">Diagnostics and tools</string>
+    <string name="settings_search_filters">Filters and search options</string>
+    <string name="settings_connection_group">Connection</string>
+    <string name="settings_local_server_group">Local server</string>
+    <string name="settings_engine_group">Engine settings</string>
+    <string name="settings_diagnostics_group">Diagnostics</string>
+    <string name="settings_server_local_status">Local mode</string>
+    <string name="settings_server_remote_status">External server</string>
+    <string name="settings_library_group">Library</string>
+    <string name="settings_catalog_connection_group">Source connections</string>
+    <string name="settings_player_group">Player</string>
+    <string name="settings_watch_behavior_group">Playback behavior</string>
+    <string name="settings_playback_language_group">Audio and subtitles</string>
+    <string name="settings_builtin_player_group">Built-in player</string>
+    <string name="settings_language_controls_group">Language and controls</string>
+    <string name="settings_motion_group">Animations and effects</string>
+    <string name="settings_performance_profile_group">Performance profile</string>
+    <string name="settings_resources_group">Resources</string>
+    <string name="settings_information_group">Information</string>
+    <string name="settings_setup_group">App setup</string>
+    <string name="settings_cache_distinction">Engine settings change the cache on the selected TorrServer. The profile sets the built-in server cache at startup.</string>
+    <string name="settings_effective_motion">Active animation level: %1$s. Active effects level: %2$s.</string>
+    <string name="settings_motion_profile_hint">The profile sets animation intensity and effects. Choose Custom under Performance to adjust them.</string>
+    <string name="settings_effective_preload">Search-page preloading · %1$s</string>
+    <string name="settings_effective_background">Background checks · %1$s</string>
+    <string name="settings_phone_restart">Restart Phone Remote</string>
 </resources>

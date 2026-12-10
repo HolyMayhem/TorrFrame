@@ -26,7 +26,7 @@ export function AdditionalSettings({
   actions,
   providers,
 }: {
-  category: "appearance" | "playback" | "searchGeneral" | "searchBuiltin" | "performance";
+  category: "appearance" | "player" | "playback" | "searchGeneral" | "searchBuiltin" | "performance";
   draft: Settings;
   edit: (key: string, value: unknown) => void;
   actions: Actions;
@@ -36,7 +36,7 @@ export function AdditionalSettings({
     { component: string; label: string }[]
   >([]);
   useEffect(() => {
-    if (category !== "playback" || !actions.remote.connected) return;
+    if (category !== "player" || !actions.remote.connected) return;
     let active = true;
     void actions.remote
       .command<{ items: typeof players }>("settings.players")
@@ -134,18 +134,14 @@ export function AdditionalSettings({
             [70, 75, 80, 85, 90, 95, 100, 105, 110].map((v) => [v, `${v}%`]),
             (value) => edit("uiScalePercent", Number(value)),
           )}
-          {select(
-            t("Язык интерфейса", "Interface language"),
-            draft.uiLanguage,
-            [["ru", "Русский"], ["en", "English"]],
-            (value) => edit("uiLanguage", value),
-          )}
         </div>
-        <Toggle
-          label={t("Анимации интерфейса", "Interface animations")}
-          checked={draft.animationsEnabled}
-          onChange={(value) => edit("animationsEnabled", value)}
-        />
+        <Button disabled={draft.uiScalePercent === 85} onClick={() => edit("uiScalePercent", 85)}>
+          {t("Сбросить масштаб", "Reset interface scale")}
+        </Button>
+      </Panel>}
+      {category === "appearance" && <Panel title={t("Язык и управление", "Language and controls")}>
+        {select(t("Язык интерфейса", "Interface language"), draft.uiLanguage,
+          [["ru", "Русский"], ["en", "English"]], value => edit("uiLanguage", value))}
         <Toggle
           label={t("Звуки интерфейса", "Interface sounds")}
           checked={draft.uiSoundsEnabled}
@@ -156,11 +152,30 @@ export function AdditionalSettings({
           checked={draft.showNavigationHints}
           onChange={(value) => edit("showNavigationHints", value)}
         />
-        <Button disabled={draft.uiScalePercent === 85} onClick={() => edit("uiScalePercent", 85)}>
-          {t("Сбросить масштаб", "Reset interface scale")}
-        </Button>
       </Panel>}
-      {category === "playback" && <Panel title={t("Плеер", "Player")}>
+      {category === "appearance" && <Panel title={t("Анимации и эффекты", "Animations and effects")}>
+        {(() => {
+          const preferences = draft.performance;
+          const custom = preferences?.profile === "Custom";
+          const enabled = draft.animationsEnabled && (!custom || preferences.motion !== "Off");
+          const effects: [string, string][] = [
+            ["Off", t("Выключены", "Off")], ["Reduced", t("Упрощённые", "Reduced")], ["Full", t("Полные", "Full")],
+          ];
+          return <>
+            <Toggle label={t("Анимации интерфейса", "Interface animations")} checked={enabled} onChange={(value) => {
+              edit("animationsEnabled", value);
+              if (value && preferences?.motion === "Off") edit("performance", { ...preferences, motion: "Full" });
+            }} />
+            {custom ? <>
+              {enabled && select(t("Интенсивность анимаций", "Animation intensity"), preferences.motion, effects.slice(1),
+                (motion) => edit("performance", { ...preferences, motion }))}
+              {select(t("Визуальные эффекты", "Visual effects"), preferences.effects, effects,
+                (value) => edit("performance", { ...preferences, effects: value }))}
+            </> : <p className="muted">{t("Интенсивность и эффекты задаёт профиль производительности.", "The performance profile sets animation intensity and effects.")}</p>}
+          </>;
+        })()}
+      </Panel>}
+      {category === "player" && <Panel title={t("Плеер", "Player")}>
         {select(
           t("Режим воспроизведения", "Playback mode"),
           draft.playerMode,
@@ -196,6 +211,8 @@ export function AdditionalSettings({
             ))}
           </select>
         </label>
+      </Panel>}
+      {category === "playback" && <Panel title={t("Встроенный плеер", "Built-in player")}>
         <div className="field-grid">
           {select(
             t("Скорость", "Speed"),
@@ -247,16 +264,6 @@ export function AdditionalSettings({
           )}
         </p>
         <Toggle
-          label={t("Группировка по сезонам", "Group by seasons")}
-          checked={draft.groupSeriesBySeason ?? true}
-          onChange={(value) => edit("groupSeriesBySeason", value)}
-        />
-        <Toggle
-          label={t("Автоматически включать следующую серию", "Automatically play next episode")}
-          checked={p.autoNextEpisode ?? false}
-          onChange={(value) => player("autoNextEpisode", value)}
-        />
-        <Toggle
           label={t("Подстройка частоты кадров", "Match frame rate")}
           checked={p.matchFrameRate}
           onChange={(value) => player("matchFrameRate", value)}
@@ -287,9 +294,6 @@ export function AdditionalSettings({
           const preferences = draft.performance;
           const change = <K extends keyof PerformanceSettings,>(key: K, value: PerformanceSettings[K]) =>
             edit("performance", { ...preferences, [key]: value });
-          const levels: [string, string][] = [
-            ["Off", t("Выключены", "Off")], ["Reduced", t("Упрощённые", "Reduced")], ["Full", t("Полные", "Full")],
-          ];
           const sizes = (current: number, values: number[]): [string, string][] => [...new Set([...values, current])]
             .sort((a, b) => a - b).map((value) => [String(value), `${value} ${t("МБ", "MB")}`]);
           return <>
@@ -306,16 +310,13 @@ export function AdditionalSettings({
                 sizes(preferences.torrentCacheMb, [16, 32, 48, 64, 96, 128, 256, 512]), (value) => change("torrentCacheMb", Number(value)))}
               {select(t("Кеш изображений в памяти", "Image cache in memory"), String(preferences.imageCacheMb),
                 sizes(preferences.imageCacheMb, [8, 12, 16, 24, 32, 48, 64, 96]), (value) => change("imageCacheMb", Number(value)))}
-              {select(t("Интенсивность анимаций", "Animation intensity"), draft.animationsEnabled ? preferences.motion : "Off", levels,
-                (value) => { change("motion", value); edit("animationsEnabled", value !== "Off"); })}
-              {select(t("Визуальные эффекты", "Visual effects"), preferences.effects, levels, (value) => change("effects", value))}
               <Toggle label={t("Предзагрузка страниц поиска", "Preload search results")} checked={preferences.preload}
                 onChange={(value) => change("preload", value)} />
               {select(t("Частота фоновых проверок", "Background check frequency"), preferences.background, [
                 ["Low", t("Редко", "Low")], ["Normal", t("Обычно", "Normal")], ["High", t("Часто", "High")],
               ], (value) => change("background", value))}
             </>}
-            <p className="muted">{t("Кеш TorrServer применяется при следующем запуске сервера.", "The TorrServer cache takes effect when the server next starts.")}</p>
+            <p className="muted">{t("Профиль задаёт размер кеша встроенного сервера при запуске. Настройки движка меняют кеш выбранного TorrServer.", "The profile sets the built-in server cache at startup. Engine settings change the cache on the selected TorrServer.")}</p>
           </>;
         })()}
       </Panel>}

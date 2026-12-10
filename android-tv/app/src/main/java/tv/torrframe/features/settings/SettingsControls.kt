@@ -1,6 +1,7 @@
 package tv.torrframe.features.settings
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
@@ -37,17 +39,28 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SettingsLink(title: String, status: String?, modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = TorrFrameShapes.settingRow, open: () -> Unit) {
+    shape: androidx.compose.ui.graphics.Shape = TorrFrameShapes.settingRow,
+    @androidx.annotation.DrawableRes icon: Int? = null, description: String? = null, open: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     val motion = rememberTvButtonMotion(shape = shape, container = SurfaceContainer, scaleOnPress = false)
     motion.LabeledButton(onClick = { motion.activate(); open() },
-        modifier = modifier.fillMaxWidth().heightIn(min = TvDimensions.actionHeight).then(motion.modifier)
+        modifier = modifier.fillMaxWidth().heightIn(min = TvDimensions.actionHeight)
+            .onFocusChanged { focused = it.isFocused }.then(motion.modifier)
             .then(motion.pointerClick(action = open)),
         shape = shape, padding = PaddingValues(horizontal = TorrFrameSpacing.large, vertical = TorrFrameSpacing.small)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TorrFrameSpacing.medium)) {
+            if (icon != null) {
+                Box(Modifier.size(32.dp).background(PrimaryContainer, TorrFrameShapes.field), contentAlignment = Alignment.Center) {
+                    Image(painterResource(icon), contentDescription = null, colorFilter = ColorFilter.tint(
+                        if (focused) TextPrimary else AccentText), modifier = Modifier.size(20.dp))
+                }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.xs)) {
                 TvText(title, style = MaterialTheme.typography.titleMedium)
-                if (status != null) TvText(status, style = MaterialTheme.typography.bodySmall, color = Muted, translate = false)
+                if (description != null) TvText(description, style = MaterialTheme.typography.bodySmall, color = Muted, translate = false)
+                if (status != null) TvText(status, style = MaterialTheme.typography.bodySmall,
+                    color = if (description == null) Muted else AccentText, translate = false)
             }
             Image(painterResource(R.drawable.ic_chevron_end), contentDescription = null,
                 colorFilter = ColorFilter.tint(Muted), modifier = Modifier.size(TorrFrameSpacing.labelIcon))

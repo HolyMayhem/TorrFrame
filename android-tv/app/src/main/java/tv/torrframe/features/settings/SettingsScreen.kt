@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.res.stringResource
 import tv.torrframe.R
 import tv.torrframe.core.server.ConnectionState
@@ -42,7 +43,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.*
 import tv.torrframe.ui.components.TvText as Text
@@ -52,13 +52,20 @@ import tv.torrframe.ui.theme.*
 import tv.torrframe.BuildConfig
 import tv.torrframe.core.storage.ExternalSearchSource
 import tv.torrframe.core.storage.searchSource
-import tv.torrframe.core.storage.UiAccent
 
-enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null, val source: ExternalSearchSource? = null) {
-    PhoneRemote(R.string.phone_title), TorrServer(R.string.settings_torrserver), Search(R.string.settings_search),
-    Catalog(R.string.catalog_network_title), Metadata(R.string.settings_metadata), Playback(R.string.settings_playback),
-    Updates(R.string.settings_updates), App(R.string.settings_app), About(R.string.settings_about), Developer(R.string.settings_developer),
-    SearchGeneral(R.string.settings_search_general, Search), TorrentSearch(R.string.settings_search_builtin, Search),
+enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null,
+    val source: ExternalSearchSource? = null, val icon: Int? = null, val summary: Int? = null) {
+    TorrServer(R.string.settings_torrserver, icon = R.drawable.ic_category_server, summary = R.string.settings_summary_server),
+    Search(R.string.settings_torrent_search_category, icon = R.drawable.ic_category_search, summary = R.string.settings_summary_search),
+    Catalog(R.string.settings_catalog_library, icon = R.drawable.ic_category_library, summary = R.string.settings_summary_catalog),
+    Playback(R.string.settings_playback, icon = R.drawable.ic_category_playback, summary = R.string.settings_summary_playback),
+    Interface(R.string.settings_interface, icon = R.drawable.ic_category_interface, summary = R.string.settings_summary_interface),
+    Performance(R.string.settings_performance, icon = R.drawable.ic_category_performance, summary = R.string.settings_summary_performance),
+    PhoneRemote(R.string.settings_phone_control, icon = R.drawable.ic_category_phone, summary = R.string.settings_summary_phone),
+    Privacy(R.string.settings_privacy, icon = R.drawable.ic_category_privacy, summary = R.string.settings_summary_privacy),
+    About(R.string.settings_about, icon = R.drawable.ic_category_about, summary = R.string.settings_summary_about),
+    Developer(R.string.settings_developer, icon = R.drawable.ic_category_developer, summary = R.string.settings_summary_developer),
+    SearchGeneral(R.string.settings_search_filters, Search), TorrentSearch(R.string.settings_search_builtin, Search),
     Jackett(R.string.settings_jackett_name, Search, ExternalSearchSource.Jackett),
     Prowlarr(R.string.settings_prowlarr_name, Search, ExternalSearchSource.Prowlarr),
     JacRed(R.string.settings_jacred_name, Search, ExternalSearchSource.JacRed),
@@ -70,7 +77,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     torrState: TorrServerSettingsUi, connection: ConnectionState, torrVm: TorrServerSettingsViewModel,
     initialCategory: SettingsCategory? = null, dismiss: () -> Unit,
     onSetup: () -> Unit = vm::restartSetup, exiting: Boolean = false, onExit: () -> Unit,
-    phoneRemote: @Composable () -> Unit = {}, localNetworkPermission: (() -> Unit)? = null,
+    phoneRemoteEnabled: Boolean = false, phoneRemote: @Composable () -> Unit = {}, localNetworkPermission: (() -> Unit)? = null,
     backdrop: (Float, Float) -> Unit = { _, _ -> }, updates: @Composable () -> Unit) {
     val policy by vm.performance.collectAsState()
     val sourceStatuses by vm.sourceConnection.collectAsState()
@@ -82,6 +89,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
     var engineOpen by rememberSaveable { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
     val categoriesState = rememberLazyListState()
+    val detailState = rememberSaveableStateHolder()
     val categoryFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     var returnCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     val backFocus = remember { FocusRequester() }
@@ -117,7 +125,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                     val verticalEdge = if (layout.short) TorrFrameSpacing.medium else TorrFrameSpacing.section
                     val drawerHeight = (maxHeight - verticalEdge * 2).coerceAtLeast(0.dp)
                     val targetWidth = when {
-                        layout.television && category == null -> (maxWidth * .19f).coerceIn(232.dp, 320.dp)
+                        layout.television && category == null -> (maxWidth * .32f).coerceIn(332.dp, 400.dp)
                         layout.television -> (maxWidth * .46f).coerceIn(400.dp, 660.dp)
                         layout.compact -> maxWidth
                         category == null -> (maxWidth * .30f).coerceIn(300.dp, 400.dp)
@@ -159,20 +167,30 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                         verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.segmentGap),
                                         contentPadding = PaddingValues(TorrFrameSpacing.xs)) {
                                         itemsIndexed(categories, key = { _, value -> value.name }) { index, value ->
-                                            SettingsLink(stringResource(value.title), status = null, modifier = Modifier
+                                            val status = when (value) {
+                                                SettingsCategory.TorrServer -> stringResource(if (state.draft.useLocalServer)
+                                                    R.string.settings_server_local_status else R.string.settings_server_remote_status)
+                                                SettingsCategory.Performance -> stringResource(state.draft.performance.profile.title)
+                                                SettingsCategory.PhoneRemote -> stringResource(if (phoneRemoteEnabled)
+                                                    R.string.search_source_on else R.string.search_source_off)
+                                                SettingsCategory.About -> BuildConfig.VERSION_NAME
+                                                else -> null
+                                            }
+                                            SettingsLink(stringResource(value.title), status, modifier = Modifier
                                                 .focusRequester(categoryFocus.getValue(value)).testTag("settings:category:${value.name}"),
-                                                shape = settingsRowShape(index, categories.size)) {
+                                                shape = settingsRowShape(index, categories.size), icon = value.icon,
+                                                description = value.summary?.let { stringResource(it) }) {
                                                 category = value
                                             }
                                         }
                                         item("exit") {
                                             Spacer(Modifier.height(TorrFrameSpacing.small))
                                             TvAction(stringResource(if (exiting) R.string.exit_app_working else R.string.exit_app),
-                                                enabled = !exiting, destructive = true, modifier = Modifier.fillMaxWidth()
+                                                enabled = !exiting, destructive = true, icon = R.drawable.ic_category_exit, modifier = Modifier.fillMaxWidth()
                                                     .testTag("settings:exit")) { confirmExit = true }
                                         }
                                     }
-                                } else key(category) {
+                                } else detailState.SaveableStateProvider(category!!.name) {
                                     val s = state.draft
                                     val page = category!!
                                     val children = SettingsCategory.entries.filter { it.parent == page }
@@ -196,10 +214,19 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 }
                                             }
                                             SettingsCategory.Search -> {
-                                                item("search-settings") {
-                                                    Text(stringResource(R.string.search_sources_title), color = Muted)
+                                                item("search:filters") {
+                                                    SettingsLink(stringResource(SettingsCategory.SearchGeneral.title), null,
+                                                        Modifier.focusRequester(categoryFocus.getValue(SettingsCategory.SearchGeneral))
+                                                            .testTag("settings:category:SearchGeneral")) {
+                                                        returnCategory = null
+                                                        category = SettingsCategory.SearchGeneral
+                                                    }
                                                 }
-                                                children.forEachIndexed { index, child ->
+                                                item("search:sources") {
+                                                    Text(stringResource(R.string.search_sources_title), style = MaterialTheme.typography.titleMedium)
+                                                }
+                                                val sources = children.filterNot { it == SettingsCategory.SearchGeneral }
+                                                sources.forEachIndexed { index, child ->
                                                     item(child.name) {
                                                         val status = when {
                                                             child == SettingsCategory.TorrentSearch -> {
@@ -221,7 +248,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                         }
                                                         SettingsLink(stringResource(child.title), status, Modifier
                                                             .focusRequester(categoryFocus.getValue(child)).testTag("settings:category:${child.name}"),
-                                                            shape = settingsRowShape(index, children.size)) {
+                                                            shape = settingsRowShape(index, sources.size)) {
                                                             returnCategory = null
                                                             category = child
                                                         }
@@ -238,89 +265,78 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                                 ExternalSearchSettings(s, vm, source, sourceStatuses[source])
                                             }
                                             SettingsCategory.Catalog -> {
-                                                if ("cubToken" in credentialRecovery) item {
-                                                    Message(stringResource(R.string.settings_cub_token_recover))
+                                                item("catalog:display") {
+                                                    SettingsGroup(stringResource(R.string.catalog_network_title)) {
+                                                        CatalogDisplaySettings(s.catalogNetwork, vm::catalogNetwork)
+                                                    }
                                                 }
-                                                item { CatalogNetworkSettingsPanel(s.catalogNetwork, vm::catalogNetwork) }
-                                            }
-                                            SettingsCategory.Metadata -> item {
-                                                SettingsGroup {
-                                                    MetadataPriorityControls(s.metadataOrder, vm::reorderProvider)
-                                                    TvToggle(stringResource(R.string.settings_anilist), s.aniListEnabled, Modifier.testTag("metadata:anilist")) { value -> vm.edit { it.copy(aniListEnabled = value) } }
-                                                    Text(stringResource(R.string.settings_anilist_hint), color = Muted)
-                                                    Text(stringResource(R.string.settings_metadata_language), color = Muted)
-                                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        ChoiceRow(listOf("en-US", "ru-RU"), s.language) { value -> vm.edit { it.copy(language = value) } }
+                                                item("catalog:library") {
+                                                    SettingsGroup(stringResource(R.string.settings_library_group)) {
+                                                        LibraryDisplaySettings(s, vm)
+                                                    }
+                                                }
+                                                item("catalog:metadata") {
+                                                    SettingsGroup(stringResource(R.string.settings_metadata)) {
+                                                        MetadataPriorityControls(s.metadataOrder, vm::reorderProvider)
+                                                        TvToggle(stringResource(R.string.settings_anilist), s.aniListEnabled,
+                                                            Modifier.testTag("metadata:anilist")) { enabled ->
+                                                            vm.edit { it.copy(aniListEnabled = enabled) }
+                                                        }
+                                                        Text(stringResource(R.string.settings_anilist_hint), color = Muted)
+                                                        Text(stringResource(R.string.settings_metadata_language), color = Muted)
+                                                        ChoiceRow(listOf("en-US", "ru-RU"), s.language) { language ->
+                                                            vm.edit { it.copy(language = language) }
+                                                        }
                                                         TvAction(stringResource(R.string.settings_clear_metadata), action = vm::clearCache)
                                                     }
                                                 }
-                                            }
-                                            SettingsCategory.Playback -> item {
-                                                SettingsGroup {
-                                                    PlaybackSettings(s, vm)
-                                                    TvToggle(stringResource(R.string.settings_resume), s.resume) { value -> vm.edit { it.copy(resume = value) } }
-                                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        EditField(stringResource(R.string.settings_audio), s.audioLanguage, modifier = Modifier.fillMaxWidth(), russian = true) { value -> vm.edit { it.copy(audioLanguage = value.trim()) } }
-                                                        EditField(stringResource(R.string.settings_subtitles), s.subtitleLanguage, modifier = Modifier.fillMaxWidth(), russian = true) { value -> vm.edit { it.copy(subtitleLanguage = value.trim()) } }
+                                                item("catalog:connection") {
+                                                    SettingsGroup(stringResource(R.string.settings_catalog_connection_group)) {
+                                                        if ("cubToken" in credentialRecovery) Message(stringResource(R.string.settings_cub_token_recover))
+                                                        CatalogConnectionSettings(s.catalogNetwork, vm::catalogNetwork)
                                                     }
                                                 }
                                             }
-                                            SettingsCategory.Updates -> item { updates() }
-                                            SettingsCategory.App -> {
-                                                item("appearance") { SettingsGroup(stringResource(R.string.settings_appearance)) {
-                                                    TvToggle(stringResource(R.string.ui_sounds), s.uiSoundsEnabled, Modifier.testTag("appearance:sounds"), vm::sounds)
-                                                    TvToggle(stringResource(R.string.ui_animations), s.animationsEnabled, Modifier.testTag("appearance:animations"), vm::animations)
-                                                    UiScaleControls(s.uiScalePercent, vm::scale, vm::resetScale)
-                                                    Text(stringResource(R.string.ui_language_title), color = Muted)
-                                                    ChoiceRow(listOf("en", "ru"), s.uiLanguage, vm::language)
-                                                    Text(stringResource(R.string.ui_theme_title), color = Muted)
-                                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        TvAction(stringResource(R.string.ui_theme_dark), selected = s.uiTheme == "dark", modifier = Modifier.testTag("appearance:dark")) { vm.theme("dark") }
-                                                        TvAction(stringResource(R.string.ui_theme_light), selected = s.uiTheme == "light", modifier = Modifier.testTag("appearance:light")) { vm.theme("light") }
-                                                    }
-                                                    TvToggle(stringResource(R.string.ui_navigation_hints), s.showNavigationHints, Modifier.testTag("appearance:hints"), vm::hints)
-                                                    Text(stringResource(R.string.ui_accent_title), color = Muted)
-                                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        UiAccent.colors.keys.forEach { key ->
-                                                            val label = stringResource(when (key) {
-                                                                "white" -> R.string.ui_accent_white
-                                                                "orange" -> R.string.ui_accent_orange
-                                                                "pink" -> R.string.ui_accent_pink
-                                                                "blue" -> R.string.ui_accent_blue
-                                                                else -> R.string.ui_accent_green
-                                                            })
-                                                            TvAction(label, selected = s.uiAccent == key, modifier = Modifier.testTag("appearance:accent:$key")) { vm.accent(key) }
-                                                        }
-                                                    }
-                                                } }
-                                                performanceItems(s, policy, vm::edit)
-                                            }
+                                            SettingsCategory.Playback -> playbackItems(s, vm)
+                                            SettingsCategory.Interface -> interfaceItems(s, policy, vm)
+                                            SettingsCategory.Performance -> performanceItems(s, policy, vm::edit)
+                                            SettingsCategory.Privacy -> item("telemetry") { TelemetrySettings(vm.telemetry) }
                                             SettingsCategory.Developer -> item {
                                                 if(developerEnabled)SettingsGroup(stringResource(R.string.settings_developer)) {
                                                     tv.torrframe.features.developer.DeveloperSettings(vm.developer, onSetup)
                                                 }
                                             }
                                             SettingsCategory.About -> {
-                                                item {
-                                                    SettingsGroup {
+                                                item("about:updates") {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Text(stringResource(R.string.settings_updates), style = MaterialTheme.typography.titleMedium)
+                                                        updates()
+                                                    }
+                                                }
+                                                item("about:information") {
+                                                    SettingsGroup(stringResource(R.string.settings_information_group)) {
                                                         Text(stringResource(R.string.settings_about_text, BuildConfig.VERSION_NAME), color = Muted)
                                                         Text(stringResource(R.string.settings_build_date, BuildConfig.BUILD_DATE), color = Muted,
                                                             modifier = Modifier.testTag("about:build-date"))
                                                         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tmdb_logo),
                                                             contentDescription = "TMDB", modifier = Modifier.width(164.dp).height(24.dp))
                                                         Text("This product uses the TMDB API but is not endorsed or certified by TMDB.", color = Muted, translate = false)
-                                                        TvAction(stringResource(R.string.setup_reopen), modifier = Modifier.testTag("settings:setup"), action = onSetup)
                                                         TvAction(stringResource(R.string.settings_licenses)) { licenses = true }
                                                         AboutLinks()
                                                     }
                                                 }
-                                                item("telemetry") { TelemetrySettings(vm.telemetry) }
+                                                item("about:setup") {
+                                                    SettingsGroup(stringResource(R.string.settings_setup_group)) {
+                                                        TvAction(stringResource(R.string.setup_reopen), modifier = Modifier.testTag("settings:setup"), action = onSetup)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                     LaunchedEffect(returnCategory, page) {
                                         val target = returnCategory?.takeIf { it.parent == page } ?: return@LaunchedEffect
-                                        val lazyIndex = children.indexOf(target) + if (page == SettingsCategory.Search) 2 else 1
+                                        // Messages and the source heading are separate items ahead of the source rows.
+                                        val lazyIndex = if (target == SettingsCategory.SearchGeneral) 1 else children.indexOf(target) + 2
                                         pageState.scrollToItem(lazyIndex)
                                         withFrameNanos { }
                                         categoryFocus.getValue(target).requestFocus()
@@ -341,11 +357,11 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                         focusedPage = page
                         if (layout.television) inputMode.requestInputMode(InputMode.Keyboard)
                         val targetFocus = if (restoreEngineFocus) engineFocus else if (category == null)
-                            categoryFocus.getValue(returnCategory ?: SettingsCategory.PhoneRemote) else backFocus
+                            categoryFocus.getValue(returnCategory?.takeIf { it in categories } ?: SettingsCategory.TorrServer) else backFocus
                         if (restoreEngineFocus) {
                             engineFocus.requestFocus(); restoreEngineFocus = false
                         } else if (category == null) {
-                            val target = returnCategory ?: SettingsCategory.PhoneRemote
+                            val target = returnCategory?.takeIf { it in categories } ?: SettingsCategory.TorrServer
                             if (layout.television) categoriesState.scrollToItem(categories.indexOf(target).coerceAtLeast(0))
                             withFrameNanos { }
                             categoryFocus.getValue(target).requestFocus()

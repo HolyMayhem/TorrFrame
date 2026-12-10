@@ -144,7 +144,7 @@
     <string name="ui_scale_default" formatted="false">По умолчанию · 85%</string>
     <string name="ui_scale_hint" formatted="false">70–110%, шаг 5%. Изменения применяются сразу и сохраняются автоматически.</string>
     <string name="settings_updates">Обновления</string>
-    <string name="settings_about_text">TorrFrame %1$s\nНативное приложение Android TV\nTorrServer от YouROK · Compose for TV · Media3\nTorrServer: GPL-3.0 · Kotlin, OkHttp, Media3, Coil: Apache-2.0</string>
+    <string name="settings_about_text">TorrFrame %1$s\nПриложение для Android и Android TV\nTorrServer от YouROK · Compose for TV · Media3\nTorrServer: GPL-3.0 · Kotlin, OkHttp, Media3, Coil: Apache-2.0</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_licenses">Лицензии открытого ПО</string>
     <string name="settings_move_up">Выше</string>
@@ -401,7 +401,7 @@
     <string name="performance_custom">Пользовательский</string>
     <string name="performance_active_limits">Кеш TorrServer при запуске — %1$d МБ. Кеш изображений — %2$d МБ.</string>
     <string name="performance_next_start">Кеш TorrServer применяется при следующем запуске сервера.</string>
-    <string name="performance_server_cache">Кеш встроенного TorrServer</string>
+    <string name="performance_server_cache">Кеш при запуске встроенного TorrServer</string>
     <string name="performance_image_cache">Кеш изображений в памяти</string>
     <string name="performance_mb">%1$d МБ</string>
     <string name="performance_motion">Интенсивность анимаций</string>
@@ -560,4 +560,44 @@
     <string name="settings_priority_later">Переместить позже</string>
     <string name="settings_priority_kinopoisk">Кинопоиск</string>
     <string name="server_speed_action">Тест скорости</string>
+    <string name="settings_torrent_search_category">Поиск раздач</string>
+    <string name="settings_catalog_library">Каталог и медиатека</string>
+    <string name="settings_interface">Интерфейс</string>
+    <string name="settings_phone_control">Управление с телефона</string>
+    <string name="settings_privacy">Конфиденциальность</string>
+    <string name="settings_summary_server">Подключение и параметры движка</string>
+    <string name="settings_summary_search">Фильтры и поисковые источники</string>
+    <string name="settings_summary_catalog">Постеры, сезоны и метаданные</string>
+    <string name="settings_summary_playback">Плеер, звук и субтитры</string>
+    <string name="settings_summary_interface">Тема, язык и анимации</string>
+    <string name="settings_summary_performance">Профиль, кеш и фоновые задачи</string>
+    <string name="settings_summary_phone">Phone Remote и сопряжение</string>
+    <string name="settings_summary_privacy">Анонимная статистика и данные</string>
+    <string name="settings_summary_about">Обновления, сборка и лицензии</string>
+    <string name="settings_summary_developer">Диагностика и инструменты</string>
+    <string name="settings_search_filters">Фильтры и параметры поиска</string>
+    <string name="settings_connection_group">Подключение</string>
+    <string name="settings_local_server_group">Локальный сервер</string>
+    <string name="settings_engine_group">Настройки движка</string>
+    <string name="settings_diagnostics_group">Диагностика</string>
+    <string name="settings_server_local_status">Локальный режим</string>
+    <string name="settings_server_remote_status">Внешний сервер</string>
+    <string name="settings_library_group">Медиатека</string>
+    <string name="settings_catalog_connection_group">Подключение к источникам</string>
+    <string name="settings_player_group">Плеер</string>
+    <string name="settings_watch_behavior_group">Поведение при просмотре</string>
+    <string name="settings_playback_language_group">Звук и субтитры</string>
+    <string name="settings_builtin_player_group">Встроенный плеер</string>
+    <string name="settings_language_controls_group">Язык и управление</string>
+    <string name="settings_motion_group">Анимации и эффекты</string>
+    <string name="settings_performance_profile_group">Профиль производительности</string>
+    <string name="settings_resources_group">Ресурсы</string>
+    <string name="settings_information_group">Информация</string>
+    <string name="settings_setup_group">Настройка приложения</string>
+    <string name="settings_cache_distinction">Настройки движка меняют кеш выбранного TorrServer. Профиль задаёт размер кеша встроенного сервера при его запуске.</string>
+    <string name="settings_effective_motion">Сейчас действуют анимации «%1$s» и эффекты «%2$s».</string>
+    <string name="settings_motion_profile_hint">Интенсивность анимаций и эффекты задаёт профиль. Для ручной настройки выберите «Пользовательский» в разделе «Производительность».</string>
+    <string name="settings_effective_preload">Предзагрузка страниц поиска · %1$s</string>
+    <string name="settings_effective_background">Частота фоновых проверок · %1$s</string>
+    <string name="settings_phone_restart">Перезапустить Phone Remote</string>
 </resources>

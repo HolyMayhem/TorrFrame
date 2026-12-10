@@ -19,13 +19,21 @@ internal fun LazyListScope.performanceItems(settings: Settings, policy: Performa
     fun update(transform: (PerformancePreferences) -> PerformancePreferences) =
         edit { it.copy(performance = transform(it.performance)) }
     item("performance:profile") {
-        SettingsGroup(stringResource(R.string.settings_performance)) {
+        SettingsGroup(stringResource(R.string.settings_performance_profile_group)) {
             Choices(PerformanceProfile.entries, preferences.profile, "profile", { stringResource(it.title) }) { choice ->
                 edit { it.copy(performance = it.performance.copy(profile = choice),
                     animationsEnabled = if (choice == PerformanceProfile.Maximum) true else it.animationsEnabled) }
             }
+        }
+    }
+    item("performance:resources") {
+        SettingsGroup(stringResource(R.string.settings_resources_group)) {
             TvText(stringResource(R.string.performance_active_limits, policy.torrentCacheMb, policy.imageCacheMb), color = Muted)
             TvText(stringResource(R.string.performance_next_start), color = Muted)
+            TvText(stringResource(R.string.settings_cache_distinction), color = Muted)
+            TvText(stringResource(R.string.settings_effective_preload,
+                stringResource(if (policy.preload) R.string.search_source_on else R.string.search_source_off)), color = Muted)
+            TvText(stringResource(R.string.settings_effective_background, stringResource(policy.background.title)), color = Muted)
         }
     }
     if (preferences.profile != PerformanceProfile.Custom) return
@@ -45,19 +53,6 @@ internal fun LazyListScope.performanceItems(settings: Settings, policy: Performa
             }
         }
     }
-    item("performance:motion") {
-        SettingsGroup(stringResource(R.string.performance_motion)) {
-            Choices(MotionLevel.entries, if (settings.animationsEnabled) preferences.motion else MotionLevel.Off,
-                "motion", { stringResource(it.title) }) { level ->
-                edit { it.copy(animationsEnabled = level != MotionLevel.Off, performance = it.performance.copy(motion = level)) }
-            }
-        }
-    }
-    item("performance:effects") {
-        SettingsGroup(stringResource(R.string.performance_effects)) {
-            Choices(MotionLevel.entries, preferences.effects, "effects", { stringResource(it.title) }) { level -> update { it.copy(effects = level) } }
-        }
-    }
     item("performance:preload") {
         TvToggle(stringResource(R.string.performance_preload), preferences.preload, Modifier.testTag("performance:preload")) { enabled ->
             update { it.copy(preload = enabled) }
@@ -71,7 +66,7 @@ internal fun LazyListScope.performanceItems(settings: Settings, policy: Performa
 }
 
 @Composable
-private fun <T> Choices(values: List<T>, selected: T, tag: String, label: @Composable (T) -> String, choose: (T) -> Unit) {
+internal fun <T> Choices(values: List<T>, selected: T, tag: String, label: @Composable (T) -> String, choose: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { value ->
             TvAction(label(value), selected = selected == value, modifier = Modifier.testTag("performance:$tag:$value")) { choose(value) }
@@ -79,14 +74,14 @@ private fun <T> Choices(values: List<T>, selected: T, tag: String, label: @Compo
     }
 }
 
-private val PerformanceProfile.title get() = when (this) {
+internal val PerformanceProfile.title get() = when (this) {
     PerformanceProfile.Automatic -> R.string.performance_automatic
     PerformanceProfile.Economy -> R.string.performance_economy
     PerformanceProfile.Balanced -> R.string.performance_balanced
     PerformanceProfile.Maximum -> R.string.performance_maximum
     PerformanceProfile.Custom -> R.string.performance_custom
 }
-private val MotionLevel.title get() = when (this) {
+internal val MotionLevel.title get() = when (this) {
     MotionLevel.Off -> R.string.performance_off
     MotionLevel.Reduced -> R.string.performance_reduced
     MotionLevel.Full -> R.string.performance_full

@@ -56,7 +56,8 @@ import tv.torrframe.ui.theme.*
         TvAction(stringResource(R.string.phone_qr), enabled = state.status == PhoneRemoteStatus.Running, modifier = Modifier.testTag("phone:qr")) { qr = true }
         TvAction(stringResource(R.string.phone_devices)) { devices = true }
     }
-    if (preference.enabled && state.status == PhoneRemoteStatus.Error) TvAction(stringResource(R.string.phone_retry)) {
+    if (preference.enabled && state.status != PhoneRemoteStatus.Starting) TvAction(stringResource(
+        if (state.status == PhoneRemoteStatus.Running) R.string.settings_phone_restart else R.string.phone_retry)) {
         scope.launch { try { manager.enabled(true) } catch (e: Exception) { if (e is CancellationException) throw e; failure = failureText } }
     }
     TvText(stringResource(R.string.phone_http_warning), color = Muted)
