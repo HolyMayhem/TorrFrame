@@ -45,6 +45,7 @@ require(releaseSigning.all { it == null } || releaseSigning.all { !it.isNullOrBl
 val hasReleaseSigning = releaseSigning.all { it != null }
 require(!updateFixture || hasReleaseSigning) { "The update fixture requires the published signing key." }
 require(!hasReleaseSigning || !previewSigning) { "Select only one signing configuration." }
+val officialTelemetryEndpoint = "https://torrframe-telemetry.strayuglydog.workers.dev/v1/heartbeat"
 
 android {
     signingConfigs {
@@ -75,8 +76,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 36
-        versionName = "2.1.6"
+        versionCode = 37
+        versionName = "2.1.7"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         buildConfigField("String", "MATRIX_VERSION", "\"$matrixVersion\"")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
@@ -93,7 +94,9 @@ android {
             buildConfigField("String", "TELEMETRY_ENDPOINT", "\"${telemetryEndpointValue("TORRFRAME_TELEMETRY_DEBUG_URL")}\"")
         }
         release {
-            buildConfigField("String", "TELEMETRY_ENDPOINT", "\"${telemetryEndpointValue("TORRFRAME_TELEMETRY_URL")}\"")
+            // Only builds signed for distribution use the production Worker.
+            val endpoint = if (hasReleaseSigning) officialTelemetryEndpoint else ""
+            buildConfigField("String", "TELEMETRY_ENDPOINT", "\"$endpoint\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
