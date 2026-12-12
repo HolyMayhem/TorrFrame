@@ -46,6 +46,7 @@ import tv.torrframe.core.localization.uiString
 import tv.torrframe.core.localization.withUiLanguage
 import tv.torrframe.core.performance.Diagnostics
 import tv.torrframe.ui.components.AppLanguage
+import tv.torrframe.core.storage.UiTheme
 import tv.torrframe.ui.components.TextEditor
 import tv.torrframe.ui.theme.TorrFrameTheme
 
@@ -109,7 +110,8 @@ class PlayerActivity : TorrFrameActivity() {
             val compatibility by graph.playback.compatibilityPlayer.collectAsStateWithLifecycle()
             val recovery by graph.playback.recovery.collectAsStateWithLifecycle()
             val diagnosticsVisible by graph.developer.diagnosticsVisible.collectAsStateWithLifecycle()
-            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled, performance = performance) {
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == UiTheme.Light.id,
+                settings.uiAccent, settings.animationsEnabled, performance = performance, amoled = settings.uiTheme == UiTheme.Amoled.id) {
                 var fullscreen by rememberSaveable { mutableStateOf(true) }
                 LaunchedEffect(fullscreen) {
                     if (!television) WindowInsetsControllerCompat(window, window.decorView).apply {

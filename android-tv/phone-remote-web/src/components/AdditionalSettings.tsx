@@ -113,6 +113,7 @@ export function AdditionalSettings({
             [
               ["dark", t("Тёмная", "Dark")],
               ["light", t("Светлая", "Light")],
+              ["amoled", "AMOLED"],
             ],
             (value) => edit("uiTheme", value),
           )}

@@ -73,7 +73,7 @@ export function App() {
   const uiTheme = remote.state?.settings.uiTheme;
   const uiAccent = remote.state?.settings.uiAccent;
   useEffect(() => {
-    document.documentElement.dataset.theme = uiTheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = uiTheme === "light" || uiTheme === "amoled" ? uiTheme : "dark";
     document.documentElement.dataset.accent = uiAccent ?? "green";
   }, [uiTheme, uiAccent]);
   if (!remote.state)

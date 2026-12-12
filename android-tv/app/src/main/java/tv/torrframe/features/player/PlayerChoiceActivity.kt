@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import tv.torrframe.R
 import tv.torrframe.TorrFrameApplication
 import tv.torrframe.ui.components.AppLanguage
+import tv.torrframe.core.storage.UiTheme
 import tv.torrframe.core.localization.withUiLanguage
 import tv.torrframe.core.server.LocalServerService
 import tv.torrframe.ui.components.TvText
@@ -48,7 +49,8 @@ class PlayerChoiceActivity : TorrFrameActivity() {
         setContent {
             val settings by graph.settings.state.collectAsStateWithLifecycle()
             val performance by graph.performance.state.collectAsStateWithLifecycle()
-            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == "light", settings.uiAccent, settings.animationsEnabled, performance = performance) {
+            ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, settings.uiTheme == UiTheme.Light.id,
+                settings.uiAccent, settings.animationsEnabled, performance = performance, amoled = settings.uiTheme == UiTheme.Amoled.id) {
                 AppLanguage(settings.uiLanguage) {
                     Box(Modifier.fillMaxSize().background(Background)
                         .then(if (television) Modifier else Modifier.safeDrawingPadding()).padding(if (television) 28.dp else 12.dp), contentAlignment = Alignment.Center) {

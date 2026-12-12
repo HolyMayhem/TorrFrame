@@ -137,6 +137,7 @@
     <string name="phone_pair_code_title">Без камеры: откройте адрес выше в браузере и введите этот код</string>
     <string name="ui_theme_dark">Тёмная</string>
     <string name="ui_theme_light">Светлая</string>
+    <string name="ui_theme_amoled">AMOLED</string>
     <string name="ui_navigation_hints">Нижняя панель подсказок</string>
     <string name="server_process_stopping">Останавливается…</string>
     <string name="ui_scale_decrease">Уменьшить масштаб</string>

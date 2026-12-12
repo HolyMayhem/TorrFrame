@@ -45,6 +45,13 @@
 :root[data-accent="orange"] { --accent: #ffba88; }
 :root[data-accent="pink"] { --accent: #ffb1d3; }
 :root[data-accent="blue"] { --accent: #a8c7ff; }
+:root[data-theme="amoled"] {
+  --background: #000;
+  --surface: #101014;
+  --container: #18181d;
+  --secondary: #222228;
+  --field: #121216;
+}
 :root[data-theme="light"] {
   color-scheme: light;
   --background: #f7f6fa;

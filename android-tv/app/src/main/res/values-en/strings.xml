@@ -137,6 +137,7 @@
     <string name="phone_pair_code_title">No camera: open the address above in a browser and enter this code</string>
     <string name="ui_theme_dark">Dark</string>
     <string name="ui_theme_light">Light</string>
+    <string name="ui_theme_amoled">AMOLED</string>
     <string name="ui_navigation_hints">Navigation hints bar</string>
     <string name="server_process_stopping">Stopping…</string>
     <string name="ui_scale_decrease">Decrease scale</string>

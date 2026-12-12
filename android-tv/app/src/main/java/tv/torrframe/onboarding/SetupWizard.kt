@@ -219,12 +219,7 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TvText(stringResource(R.string.setup_appearance_body), color = Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvAction(stringResource(R.string.ui_theme_dark), !busy, selected = choices.theme == "dark",
-                    modifier = Modifier.testTag("setup:theme:dark")) { actions.theme("dark") }
-                TvAction(stringResource(R.string.ui_theme_light), !busy, selected = choices.theme == "light",
-                    modifier = Modifier.testTag("setup:theme:light")) { actions.theme("light") }
-            }
+            ThemeChoices(choices.theme, tag = "setup:theme", enabled = !busy, change = actions.theme)
             TvText(stringResource(R.string.ui_accent_title), color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 UiAccent.colors.keys.forEach { key ->

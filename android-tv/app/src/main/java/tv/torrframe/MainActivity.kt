@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tv.torrframe.ui.components.TvText as Text
+import tv.torrframe.core.storage.UiTheme
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
@@ -109,7 +110,9 @@ class MainActivity : TorrFrameActivity() {
                 reportFullyDrawn()
                 if(BuildConfig.DEBUG) Log.i("TorrFrameTiming", "activity_ui_ms=${SystemClock.elapsedRealtime() - began}")
             }, soundEnabled = preferencesReady && settings.uiSoundsEnabled) { covered ->
-                ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == "light", accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled, performance = performance) {
+                ProvideDeviceProfile { TorrFrameTheme(settings.uiScalePercent, light = settings.uiTheme == UiTheme.Light.id,
+                    accent = settings.uiAccent, animationsEnabled = settings.animationsEnabled, performance = performance,
+                    amoled = settings.uiTheme == UiTheme.Amoled.id) {
                     CompositionLocalProvider(LocalCatalogImageSettings provides settings.catalogNetwork) {
                         CatalogImageRecovery {
                             AppLanguage(settings.uiLanguage) {

@@ -20,12 +20,7 @@ internal fun LazyListScope.interfaceItems(settings: Settings, policy: Performanc
     item("interface:appearance") {
         SettingsGroup(stringResource(R.string.settings_appearance)) {
             TvText(stringResource(R.string.ui_theme_title), color = Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvAction(stringResource(R.string.ui_theme_dark), selected = settings.uiTheme == "dark",
-                    modifier = Modifier.testTag("appearance:dark")) { vm.theme("dark") }
-                TvAction(stringResource(R.string.ui_theme_light), selected = settings.uiTheme == "light",
-                    modifier = Modifier.testTag("appearance:light")) { vm.theme("light") }
-            }
+            ThemeChoices(settings.uiTheme, tag = "appearance", change = vm::theme)
             TvText(stringResource(R.string.ui_accent_title), color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 UiAccent.colors.keys.forEach { color ->

@@ -66,6 +66,8 @@ data class TvPalette(val background: Color, val surface: Color, val muted: Color
 val DarkPalette = TvPalette(Color(0xFF131316), Color(0xFF1C1C20), Color(0xFFBEBCC5),
     Color(0xFFF2F0F5), Color(0xFF303038), Color(0xFF898692), Color(0xFF26262C),
     Color(0xFF45434D), Color(0xFFAD3044), Color.White)
+private val AmoledPalette = DarkPalette.copy(background = Color.Black, surface = Color(0xFF101014),
+    secondary = Color(0xFF222228), container = Color(0xFF18181D))
 val LightPalette = TvPalette(Color(0xFFF7F6FA), Color(0xFFFFFBFF), Color(0xFF54525C),
     Color(0xFF1C1B21), Color(0xFFE7E5ED), Color(0xFF777481), Color(0xFFF0EEF5),
     Color(0xFFCECAD5), Color(0xFF9D2438), Color.White)
@@ -106,6 +108,7 @@ val Positive = Color(0xFF90B78E)
 @Composable fun TorrFrameTheme(uiScalePercent: Int = UiScale.DEFAULT, light: Boolean = false,
     accent: String = UiAccent.DEFAULT, animationsEnabled: Boolean = true,
     performance: tv.torrframe.core.performance.PerformancePolicy = tv.torrframe.core.performance.PerformancePolicy(),
+    amoled: Boolean = false,
     content: @Composable () -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val platformDensity = LocalDensity.current
@@ -115,7 +118,11 @@ val Positive = Color(0xFF90B78E)
     val television = LocalDeviceProfile.current.television
     val layout = if (television) tvLayoutFor(widthDp, heightDp) else handheldLayoutFor(widthDp, heightDp)
     val headingScale = if (layout.short) .92f else 1f
-    val palette = if (light) LightPalette else DarkPalette
+    val palette = when {
+        light -> LightPalette
+        amoled -> AmoledPalette
+        else -> DarkPalette
+    }
     val roles = remember(accent, palette) {
         accentRoles(Color(UiAccent.colors.getValue(UiAccent.normalized(accent))), palette)
     }

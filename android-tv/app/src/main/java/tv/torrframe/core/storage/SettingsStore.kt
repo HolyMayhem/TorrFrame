@@ -122,7 +122,7 @@ class SettingsStore(context: Context) {
             localServerPaused = prefs.getBoolean("localServerPaused", false),
             lanAccess = prefs.getBoolean("lanAccess", false),
             uiScalePercent = UiScale.normalized(prefs.getInt("uiScalePercent", UiScale.DEFAULT)),
-            uiTheme = prefs.getString("uiTheme", "dark").takeIf { it == "light" } ?: "dark",
+            uiTheme = UiTheme.normalized(prefs.getString("uiTheme", null)).id,
             showNavigationHints = prefs.getBoolean("showNavigationHints", false),
             animationsEnabled = prefs.getBoolean("animationsEnabled", true),
             uiSoundsEnabled = prefs.getBoolean("uiSoundsEnabled", true),
@@ -154,7 +154,7 @@ class SettingsStore(context: Context) {
     private fun persist(s: Settings, full: Boolean = false) {
         require(s.port in 1024..65535 && s.cacheMb in 16..4096) { "Некорректный порт или размер кеша." }
         require(s.uiScalePercent == UiScale.normalized(s.uiScalePercent)) { "Некорректный масштаб интерфейса." }
-        require(s.uiTheme in setOf("dark", "light"))
+        require(UiTheme.entries.any { it.id == s.uiTheme })
         require(s.uiAccent in UiAccent.colors)
         require(s.torrentSearch==s.torrentSearch.normalized()) { "Некорректные настройки TorrentSearch." }
         require(s.builtInPlayer == s.builtInPlayer.normalized())

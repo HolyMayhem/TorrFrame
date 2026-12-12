@@ -42,7 +42,8 @@ internal object RemoteSettings {
         }
         val language = text("language", current.language, 5); require(language in listOf("en-US", "ru-RU"))
         val uiLanguage = text("uiLanguage", current.uiLanguage, 2); require(uiLanguage in listOf("en", "ru"))
-        val theme = text("uiTheme", current.uiTheme, 5); require(theme in listOf("dark", "light"))
+        val theme = text("uiTheme", current.uiTheme, 6)
+        require(UiTheme.entries.any { it.id == theme })
         val accent = text("uiAccent", current.uiAccent, 10); require(accent in UiAccent.colors)
         val scale = edits.optInt("uiScalePercent", current.uiScalePercent); require(scale == UiScale.normalized(scale))
         val mode = text("playerMode", current.playerMode.name, 10); require(mode in PlayerMode.entries.map { it.name })
