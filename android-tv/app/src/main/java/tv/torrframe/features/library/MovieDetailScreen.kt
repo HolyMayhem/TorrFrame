@@ -246,10 +246,19 @@ private sealed interface DetailRow {
                         if (files.isNotEmpty()) TvText(pluralStringResource(R.plurals.library_video_count, files.size, files.size),
                             color = Muted, style = MaterialTheme.typography.labelLarge, translate = false)
                     }
-                    if (state.busy) TvText("Loading…")
+                    val request = state.fileRequest?.takeIf { it.hash == item.hash }
+                    val problem = request?.problem
+                    if (request != null && problem == null) {
+                        TvText(stringResource(R.string.library_files_loading), color = Muted, translate = false)
+                    }
+                    if (problem != null) {
+                        TvText(stringResource(problem.resource, *problem.formatArgs()), color = Muted, translate = false)
+                    }
                     Message(state.message)
-                    if (files.isEmpty() && !state.busy) TvAction(stringResource(R.string.library_load_files),
+                    if (files.isEmpty() && !state.busy && problem?.issue != TorrentFilesIssue.Unsupported) TvAction(stringResource(R.string.library_load_files),
                         modifier = Modifier.testTag("movie:files:retry")) { vm.files(item.hash) }
+                    if (problem != null && torrentSearch != null) TvAction(stringResource(R.string.library_find_another_release),
+                        icon = R.drawable.ic_search, translate = false, action = torrentSearch)
                 }
             }
             itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->

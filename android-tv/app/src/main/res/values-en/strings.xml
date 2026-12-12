@@ -294,6 +294,13 @@
     <string name="player_close">Close player</string>
     <string name="player_seek">Playback position</string>
     <string name="library_load_files">Load files</string>
+    <string name="library_files_loading">Getting file list…</string>
+    <string name="library_files_unavailable">TorrServer did not return the file list. Try loading it again.</string>
+    <string name="library_torrent_missing">TorrServer could not find this release. Check that you are connected to the right server.</string>
+    <string name="library_files_unsupported_extensions">This release contains no video files. Only files with these extensions were found: %1$s.</string>
+    <string name="library_files_mixed_extensions">This release contains no video files. Files with these extensions were found: %1$s. Some files have no extension.</string>
+    <string name="library_files_extensionless">This release contains no video files. Only files without an extension were found.</string>
+    <string name="library_find_another_release">Find another release</string>
     <string name="library_in_library">In your library</string>
     <plurals name="library_video_count">
         <item quantity="one">%d video</item>

@@ -97,8 +97,8 @@ import java.util.Locale
         }
         val failed=state.snapshot.sources.count { it.phase.hasProblem }
         if(failed>0 && snapshot.results.isNotEmpty()) TvText(torrentText("Some sources returned incomplete results.","Часть источников вернула неполную выдачу."),color=Muted)
-        if(state.adding!=null) TvText(torrentText("Adding / loading video files…","Добавление / загрузка списка видео…"),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"))
-        if(state.actionError!=null) TvText(actionError(state.actionError),color=Muted,modifier=Modifier.testTag("torrentsearch:action-error"))
+        if(state.adding!=null) TvText(actionProgress(state),color=Accent,modifier=Modifier.testTag("torrentsearch:adding"),translate=false)
+        if(state.actionError!=null) TvText(actionError(state),color=Muted,modifier=Modifier.testTag("torrentsearch:action-error"),translate=false)
         if(!state.searching && snapshot.results.isEmpty()) TvText(
             if (hiddenBySession > 0) torrentText("Reset filters to see hidden results.", "Сбросьте фильтры, чтобы показать скрытые раздачи.")
             else if (hiddenByPolicy > 0) torrentText("Change TorrentSearch settings and retry.", "Измените настройки TorrentSearch и повторите поиск.")
@@ -142,7 +142,13 @@ import java.util.Locale
     if(state.files.isNotEmpty()) VideoFilesMenu(state,vm) { vm.closeFiles();restoreFocus=true }
 }
 
-@Composable private fun actionError(error: TorrentActionError) = when(error) {
+@Composable private fun actionProgress(state: TorrentSearchUi) = if (state.loadingFiles)
+    androidx.compose.ui.res.stringResource(tv.torrframe.R.string.library_files_loading)
+else torrentText("Adding…","Добавление…")
+
+@Composable private fun actionError(state: TorrentSearchUi) = state.fileProblem?.let {
+    androidx.compose.ui.res.stringResource(it.resource, *it.formatArgs())
+} ?: when (checkNotNull(state.actionError)) {
     TorrentActionError.Add -> torrentText("Could not add the torrent. Check TorrServer and the source, or select another result.","Не удалось добавить торрент. Проверьте TorrServer и источник или выберите другую раздачу.")
     TorrentActionError.Files -> torrentText("Torrent added, but video files are unavailable. Try later from the library.","Торрент добавлен, но список видео недоступен. Попробуйте позже из медиатеки.")
     TorrentActionError.Link -> androidx.compose.ui.res.stringResource(tv.torrframe.R.string.torrent_search_link_unavailable)
@@ -238,8 +244,8 @@ private fun size(row: TorrentResult): String {
             val providers = row.sourceNames.sorted().joinToString(" / ")
             if (providers.isNotBlank()) TvText(torrentText("Sources: $providers", "Источники: $providers"),
                 style = MaterialTheme.typography.bodyMedium, translate = false)
-            if(state.actionError!=null)TvText(actionError(state.actionError),color=Muted)
-            if(state.adding!=null)TvText(torrentText("Adding…","Добавление…"),color=Muted)
+            if(state.actionError!=null)TvText(actionError(state),color=Muted,translate=false)
+            if(state.adding!=null)TvText(actionProgress(state),color=Muted,translate=false)
             TvAction(if(row.key in state.added)torrentText("Added to TorrServer","Добавлено в TorrServer") else torrentText("Add to TorrServer","Добавить в TorrServer"),
                 enabled=state.adding==null && row.key !in state.added,modifier=Modifier.fillMaxWidth().focusRequester(first).testTag("torrentsearch:add")) { vm.act(row,false) }
             TvAction(torrentText("Watch","Смотреть"),enabled=state.adding==null,modifier=Modifier.fillMaxWidth().testTag("torrentsearch:watch")) { vm.act(row,true) }

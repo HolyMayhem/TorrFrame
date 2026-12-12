@@ -10,6 +10,7 @@ import tv.torrframe.R
 import tv.torrframe.core.network.ServiceFailure
 import tv.torrframe.core.server.ApplicationActionFailure
 import tv.torrframe.core.storage.SettingsConflict
+import tv.torrframe.features.library.TorrentFilesFailure
 import tv.torrframe.phoneRemote.api.*
 import tv.torrframe.phoneRemote.security.RemoteSession
 import tv.torrframe.phoneRemote.server.RemoteBackend
@@ -29,6 +30,7 @@ class StateSyncManager(private val graph: AppGraph, parent: CoroutineScope, sess
     private val operations = RemoteOperations(scope, commands::execute) { error, language ->
         val context = graph.app.withUiLanguage(language)
         when {
+            error is TorrentFilesFailure -> context.getString(error.resource, *error.formatArgs())
             error is ApplicationActionFailure -> context.getString(error.resource)
             error is SettingsConflict -> context.getString(R.string.phone_settings_conflict)
             error is TimeoutCancellationException || (error as? ServiceFailure)?.status == 408 -> context.getString(R.string.server_timeout)

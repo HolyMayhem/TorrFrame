@@ -294,6 +294,13 @@
     <string name="player_close">Закрыть плеер</string>
     <string name="player_seek">Позиция воспроизведения</string>
     <string name="library_load_files">Загрузить файлы</string>
+    <string name="library_files_loading">Получаем список файлов…</string>
+    <string name="library_files_unavailable">TorrServer не передал список файлов. Попробуйте загрузить его ещё раз.</string>
+    <string name="library_torrent_missing">TorrServer не нашёл эту раздачу. Проверьте, что подключён нужный сервер.</string>
+    <string name="library_files_unsupported_extensions">В раздаче нет видеофайлов. Найдены только файлы с расширениями %1$s.</string>
+    <string name="library_files_mixed_extensions">В раздаче нет видеофайлов. Найдены файлы с расширениями %1$s и файлы без расширения.</string>
+    <string name="library_files_extensionless">В раздаче нет видеофайлов. Найдены только файлы без расширения.</string>
+    <string name="library_find_another_release">Найти другую раздачу</string>
     <string name="library_in_library">В вашей медиатеке</string>
     <plurals name="library_video_count">
         <item quantity="one">%d видео</item>

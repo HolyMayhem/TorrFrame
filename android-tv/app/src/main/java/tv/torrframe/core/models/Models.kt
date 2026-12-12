@@ -7,12 +7,21 @@ enum class MediaKind { Movie, Tv }
 data class TorrentFile(val id: Int, val path: String, val size: Long,
     val hash: String = "", val source: String = "Manual",
     val position: Long = 0, val duration: Long = 0, val updatedAt: Long = 0, val serverAddress: String = "") {
-    val isVideo get() = path.substringAfterLast('.').lowercase() in setOf("mkv", "mp4", "avi", "m4v", "mov", "ts", "m2ts", "webm", "mpg", "mpeg")
+    val extension: String? get() {
+        val name = path.substringAfterLast('/').substringAfterLast('\\')
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0) return null
+        return name.substring(dot + 1).lowercase().takeIf(fileExtension::matches)
+    }
+    val isVideo get() = extension in videoExtensions
     val watchedFraction get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f).let { if (it >= .95f) 1f else it } else 0f
     fun json() = JSONObject().put("id", id).put("path", path).put("length", size)
         .put("hash", hash).put("source", source).put("position", position).put("duration", duration)
         .put("watchedFraction", watchedFraction).put("updatedAt", updatedAt)
 }
+private val fileExtension = Regex("[\\p{L}\\p{N}_+-]{1,24}")
+private val videoExtensions = setOf("mkv", "mp4", "avi", "m4v", "mov", "ts", "m2ts", "webm", "mpg", "mpeg")
+
 data class Torrent(val hash: String, val title: String, val files: List<TorrentFile>)
 data class Metadata(
     val provider: String, val id: String, val title: String, val originalTitle: String,

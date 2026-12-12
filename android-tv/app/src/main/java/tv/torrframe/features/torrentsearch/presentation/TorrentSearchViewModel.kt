@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.*
 import org.json.JSONObject
 import tv.torrframe.core.models.Metadata
 import tv.torrframe.core.models.TorrentFile
+import tv.torrframe.features.library.TorrentFilesFailure
 import tv.torrframe.features.torrentsearch.data.TorrentSearchActions
 import tv.torrserve.torrentsearch.engine.TorrentSearchEngine
 import tv.torrserve.torrentsearch.model.*
@@ -21,6 +22,7 @@ data class TorrentSearchUi(val target: SearchTarget? = null, val snapshot: Searc
     val russianOverride: Boolean? = null,
     val starting: Boolean = false, val adding: String? = null, val added: Set<String> = emptySet(),
     val actionError: TorrentActionError? = null, val searchError: Boolean = false,
+    val loadingFiles: Boolean = false, val fileProblem: TorrentFilesFailure? = null,
     val files: List<TorrentFile> = emptyList(), val fileHash: String? = null, val play: TorrentPlayback? = null, val source: TorrentSearchSource = TorrentSearchSource.Builtin) {
     val searching get() = !searchError && (starting || snapshot.searching)
     val preferRussian get() = russianOverride ?: options.preferRussian
@@ -123,7 +125,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
         if (state.value.adding != null) return
         val version = generation
         val selected = catalogMetadata
-        mutable.update { it.copy(adding=row.key,actionError=null) }
+        mutable.update { it.copy(adding=row.key, actionError=null, fileProblem=null) }
         actionJob = viewModelScope.launch {
             var added = false
             try {
@@ -131,6 +133,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                 if (version != generation) return@launch
                 mutable.update { it.copy(added=it.added+row.key) }
                 if (watch) {
+                    mutable.update { it.copy(loadingFiles = true) }
                     val files = actions.files(hash)
                     require(files.isNotEmpty())
                     val preferred = actions.preferred(hash,files)
@@ -145,9 +148,9 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                         e is tv.torrframe.core.server.ApplicationActionFailure && e.resource == tv.torrframe.R.string.torrent_search_link_unavailable -> TorrentActionError.Link
                         else -> TorrentActionError.Add
                     }
-                    it.copy(actionError = error)
+                    it.copy(actionError = error, fileProblem = e as? TorrentFilesFailure)
                 }
-            } finally { if(version==generation) mutable.update { it.copy(adding=null) } }
+            } finally { if(version==generation) mutable.update { it.copy(adding=null, loadingFiles=false) } }
         }
     }
     fun chooseFile(file: TorrentFile) { val hash=state.value.fileHash ?: return; mutable.update { it.copy(play=TorrentPlayback(hash,file),files=emptyList(),fileHash=null) } }

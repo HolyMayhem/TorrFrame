@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.selects.select
 import tv.torrframe.core.database.LibraryStore
 import tv.torrframe.core.models.*
+import tv.torrframe.core.network.ServiceFailure
 import tv.torrframe.core.server.*
 import tv.torrframe.core.storage.SettingsStore
 import tv.torrframe.features.search.*
@@ -135,13 +136,16 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
         val value = metadata.resolve(sources, settings.state.value, force) ?: return false
         return store.metadata(hash, value, ticket, binding)
     }
-    suspend fun files(hash: String, expectedAddress: String = address): List<TorrentFile> {
-        val expected = target()
-        check(expected.address == expectedAddress) { "The TorrServer connection changed. Open the file again." }
+    suspend fun files(hash: String): List<TorrentFile> {
+        val inventory = fileInventory(hash, target())
+        return inventory.filter { it.isVideo }.ifEmpty { throw noVideoFiles(inventory) }
+    }
+
+    private suspend fun fileInventory(hash: String, expected: Target): List<TorrentFile> {
         val key = FilesKey(expected, hash)
         val request = serverOperations.withLock {
             checkTarget(expected)
-            check(store.isBound(expectedAddress, hash)) { "Torrent is no longer in the library." }
+            if (!store.isBound(expected.address, hash)) throw TorrentFilesFailure(TorrentFilesIssue.Missing)
             filesLock.withLock {
                 fileRequests[key]?.takeUnless { it.task.isCompleted }?.also { it.users++ }
                     ?: run {
@@ -173,11 +177,16 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
                     checkTarget(target)
                     server.requireRunning()
                     val endpoint = api.at(target.address, recordInteractions = true)
-                    var torrent = endpoint.get(hash)
-                    while (torrent.files.isEmpty()) { delay(1_000); torrent = endpoint.get(hash) }
-                    torrent
+                    try {
+                        var torrent = endpoint.get(hash)
+                        while (torrent.files.isEmpty()) { delay(1_000); torrent = endpoint.get(hash) }
+                        torrent
+                    } catch (failure: ServiceFailure) {
+                        if (failure.status == 404) throw TorrentFilesFailure(TorrentFilesIssue.Missing)
+                        throw failure
+                    }
                 }
-            } ?: error("Torrent metadata is still unavailable.")
+            } ?: throw TorrentFilesFailure(TorrentFilesIssue.Unavailable)
         }
         val torrent = try {
             select {
@@ -193,7 +202,7 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
             check(store.isBound(target.address, hash) && torrent.hash == hash) { "Torrent is no longer in the library." }
             store.put(torrent, server = target.address)
             enrich(hash)
-            store.item(hash)?.files.orEmpty().filter { it.isVideo }.map { it.copy(serverAddress = target.address) }
+            store.item(hash)?.files.orEmpty().map { it.copy(serverAddress = target.address) }
         }
     }
 
@@ -211,17 +220,17 @@ class LibraryRepository(val store: LibraryStore, private val api: TorrServerApi,
     suspend fun group(hash: String): LibraryItem? = groupOn(address, hash)
     suspend fun groupFiles(hash: String): List<TorrentFile> {
         val target = target()
-        val item = groupOn(target.address, hash) ?: error("Title is no longer in the library.")
+        val item = groupOn(target.address, hash) ?: throw TorrentFilesFailure(TorrentFilesIssue.Missing)
         var failure: Exception? = null
         for (member in item.torrentHashes) {
-            if (store.item(member)?.files?.any { it.isVideo } != true) try { checkTarget(target); files(member, target.address) }
+            if (store.item(member)?.files.isNullOrEmpty()) try { fileInventory(member, target) }
             catch (e: Exception) { if (e is CancellationException) throw e; failure = e }
         }
         checkTarget(target)
-        val result = groupOn(target.address, hash)?.files.orEmpty().filter { it.isVideo }
-            .map { it.copy(serverAddress = target.address) }
+        val inventory = groupOn(target.address, hash)?.files.orEmpty()
+        val result = inventory.filter { it.isVideo }.map { it.copy(serverAddress = target.address) }
         checkTarget(target)
-        if (result.isEmpty()) failure?.let { throw it }
+        if (result.isEmpty()) throw (failure ?: noVideoFiles(inventory))
         return result
     }
     suspend fun removeGroup(hash: String) = mutate { target ->
