@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ColorFilter
 import tv.torrframe.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,23 +58,18 @@ import tv.torrframe.ui.theme.*
     torrentSearch: ((CatalogItem) -> Unit)? = null, restoreTorrentFocus: Boolean = false,
     toggleList: ((CatalogItem, CatalogUserList) -> Unit)? = null,
     openRelated: ((CatalogRef) -> Unit)? = null, retryRelated: () -> Unit = {}, moreRelated: () -> Unit = {},
-    relatedHeld: ((CatalogItem, FocusRequester) -> Unit)? = null, jackettEnabled: Boolean = false, jackettSearch: ((CatalogItem) -> Unit)? = null,
-    restoreJackettFocus: Boolean = false, allSearch: ((CatalogItem) -> Unit)? = null, modifier: Modifier = Modifier, retry: () -> Unit) {
+    relatedHeld: ((CatalogItem, FocusRequester) -> Unit)? = null, modifier: Modifier = Modifier, retry: () -> Unit) {
     val backFocus = remember { FocusRequester() }
-    val actionFocus = remember { listOf("all", "torrent", "jackett", "favorite", "later").associateWith { FocusRequester() } }
-    val torrentFocus = actionFocus.getValue(if(torrentSearch!=null) "torrent" else if(allSearch!=null) "all" else if(jackettEnabled) "jackett" else "favorite")
+    val actionFocus = remember { listOf("search", "favorite", "later").associateWith { FocusRequester() } }
+    val torrentFocus = actionFocus.getValue(if (torrentSearch != null) "search" else "favorite")
     var focusedAction by remember(state.selected) { mutableStateOf<String?>(null) }
     var actionsFocused by remember { mutableStateOf(false) }
     var restoreActionAfterFailure by remember { mutableStateOf<String?>(null) }
-    val removedFocusedJackett = !jackettEnabled && focusedAction == "jackett" && actionsFocused
-    LaunchedEffect(jackettEnabled) {
-        if (removedFocusedJackett) { withFrameNanos { }; torrentFocus.requestFocus() }
-    }
     val heroFocus = remember { FocusRequester() }
     val details = state.details.data
-    val hasActions = allSearch != null || torrentSearch != null || toggleList != null || jackettEnabled
+    val hasActions = torrentSearch != null || toggleList != null
     val actions: (@Composable () -> Unit)? = if (details != null && hasActions) {{
-        DetailActions(details.item, state, actionFocus, backFocus, torrentSearch, toggleList, jackettEnabled, jackettSearch, allSearch,
+        DetailActions(details.item, state, actionFocus, backFocus, torrentSearch, toggleList,
             focused = { focusedAction=it }, groupFocused = { actionsFocused=it })
     }} else null
     val backdrop = details?.item?.backdrop.orEmpty()
@@ -162,20 +158,22 @@ import tv.torrframe.ui.theme.*
             contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("hero") {
                 // The back button keeps the same composition/focus identity while the layout changes.
-                Box(Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                val backInset = 16.dp
+                val backClearance = TvDimensions.actionHeight + backInset + 8.dp
+                Box(Modifier.fillMaxWidth().heightIn(min = backClearance)) {
                     val focusModifier = Modifier.focusRequester(heroFocus).focusProperties { up = backFocus; if (hasActions) down = torrentFocus }
                         .onFocusChanged { heroFocused = it.isFocused }.testTag("catalog:detail:hero")
                     if (details != null && cinematic) CinematicDetails(details, heroHeight, cinematicPosterWidth, titleSize,
                         focusModifier, actions, backdropPainter)
-                    else if (details != null) Box(Modifier.padding(top = 56.dp)) {
+                    else if (details != null) Box(Modifier.padding(top = backClearance)) {
                         PosterDetails(details, largePosterWidth, titleSize, focusModifier, actions)
                     }
-                    else if (state.details.loading) Row(Modifier.padding(top = 56.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    else if (state.details.loading) Row(Modifier.padding(top = backClearance), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         CatalogSkeleton(Modifier.width(160.dp))
                         TvText(catalogText("Loading…", "Загрузка…"), color = Muted)
                     }
                     TvBackAction(modifier = Modifier.align(Alignment.TopStart)
-                        .padding(if (cinematic) 16.dp else 0.dp).focusRequester(backFocus)
+                        .padding(backInset).focusRequester(backFocus)
                         .focusProperties { if (details != null) { down = heroFocus; if(hasActions)right=torrentFocus } }
                         .testTag("catalog:back"), action = back)
                 }
@@ -203,7 +201,10 @@ import tv.torrframe.ui.theme.*
     }
     LaunchedEffect(state.selected) {
         withFrameNanos { }
-        if (restoreTorrentFocus && torrentSearch!=null && details!=null) { restoreRelatedRow = false; (if(restoreJackettFocus && jackettEnabled) actionFocus.getValue("jackett") else actionFocus[focusedAction] ?: torrentFocus).requestFocus() }
+        if (restoreTorrentFocus && torrentSearch != null && details != null) {
+            restoreRelatedRow = false
+            torrentFocus.requestFocus()
+        }
         else if (!restoreRelatedRow) backFocus.requestFocus()
     }
     LaunchedEffect(restoreRelatedRow, state.related.loading, state.related.items, details != null) {
@@ -225,8 +226,11 @@ import tv.torrframe.ui.theme.*
     }
     // Keep the same remote target when the backdrop fails or recovers while reading the hero.
     LaunchedEffect(backdropFailed) {
-        if (restoreActionAfterFailure!=null) {
-            withFrameNanos { };actionFocus.getValue(if(restoreActionAfterFailure == "jackett" && !jackettEnabled) { if(torrentSearch != null) "torrent" else "favorite" } else restoreActionAfterFailure!!).requestFocus();restoreActionAfterFailure=null
+        val action = restoreActionAfterFailure
+        if (action != null) {
+            withFrameNanos { }
+            actionFocus.getValue(action).requestFocus()
+            restoreActionAfterFailure = null
         } else if (restoreHeroAfterFailure) {
             withFrameNanos { }; heroFocus.requestFocus(); restoreHeroAfterFailure = false
         }
@@ -299,7 +303,7 @@ import tv.torrframe.ui.theme.*
 
 @Composable private fun DetailActions(item: CatalogItem, state: CatalogUi, focus: Map<String,FocusRequester>,
     back: FocusRequester, torrentSearch: ((CatalogItem) -> Unit)?, toggleList: ((CatalogItem, CatalogUserList) -> Unit)?,
-    jackettEnabled: Boolean, jackettSearch: ((CatalogItem) -> Unit)?, allSearch: ((CatalogItem) -> Unit)?, focused: (String) -> Unit, groupFocused: (Boolean) -> Unit) {
+    focused: (String) -> Unit, groupFocused: (Boolean) -> Unit) {
     val entry = state.userEntries.firstOrNull { it.ref == item.ref }
     val favorite = entry?.favorite == true
     val later = entry?.watchLater == true
@@ -311,13 +315,9 @@ import tv.torrframe.ui.theme.*
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically) {
         val searchWidth = if (television) Modifier.weight(1f) else Modifier
-        DetailAction("TorrentSearch", searchWidth.focusRequester(focus.getValue("torrent")).onFocusChanged { if(it.isFocused)focused("torrent") }.focusProperties { up=back }
-            .testTag("catalog:torrentsearch"), enabled=torrentSearch!=null, icon=R.drawable.ic_search) { torrentSearch?.invoke(item) }
-        if (allSearch != null) DetailAction(catalogText("Find torrents", "Поиск раздач"),
-            searchWidth.focusRequester(focus.getValue("all")).onFocusChanged { if (it.isFocused) focused("all") }
-                .focusProperties { up = back }.testTag("catalog:all-search"), icon = R.drawable.ic_search) { allSearch(item) }
-        if (jackettEnabled) DetailAction("Jackett", searchWidth.focusRequester(focus.getValue("jackett")).onFocusChanged { if(it.isFocused)focused("jackett") }.focusProperties { up=back }.testTag("catalog:jackett"), icon=R.drawable.ic_search, enabled=jackettSearch!=null) { jackettSearch?.invoke(item) }
-        if (television) Spacer(Modifier.width(8.dp))
+        if (torrentSearch != null) DetailAction(stringResource(R.string.release_search),
+            searchWidth.focusRequester(focus.getValue("search")).onFocusChanged { if (it.isFocused) focused("search") }
+                .focusProperties { up = back }.testTag("catalog:all-search"), icon = R.drawable.ic_search) { torrentSearch(item) }
         DetailAction(if(favorite)catalogText("Remove favorite", "Удалить из избранного") else catalogText("Add to favorites", "Добавить в избранное"),
             Modifier.size(if (television) 40.dp else 48.dp).focusRequester(favoriteFocus).onFocusChanged { if(it.isFocused)focused("favorite") }.focusProperties { up=back }.testTag("catalog:favorite"),
             selected=favorite, icon=if(favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline, iconOnly=true, enabled=state.listsReady && !state.listBusy && toggleList!=null) {

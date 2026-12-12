@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,7 +44,6 @@ private sealed interface DetailRow {
 
 @Composable fun MovieDetailScreen(item: LibraryItem, state: LibraryUi, vm: LibraryViewModel,
     back: () -> Unit, torrentSearch: (() -> Unit)? = null, restoreTorrentFocus: Boolean = false,
-    jackettEnabled: Boolean = false, jackettSearch: (() -> Unit)? = null, restoreJackettFocus: Boolean = false,
     groupSeriesBySeason: Boolean = true, play: (String, TorrentFile) -> Unit) {
     var removing by remember { mutableStateOf(false) }
     var editingMetadata by rememberSaveable(item.hash) { mutableStateOf(false) }
@@ -57,10 +55,8 @@ private sealed interface DetailRow {
     val backFocus = remember { FocusRequester() }
     val torrentFocus = remember { FocusRequester() }
     val removeFocus = remember { FocusRequester() }
-    val jackettFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
     val targetFocus = remember { FocusRequester() }
-    var jackettFocused by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     var filesRequested by remember(item.hash) { mutableStateOf(false) }
     var focusKey by remember(item.hash) { mutableStateOf<String?>(null) }
@@ -125,9 +121,6 @@ private sealed interface DetailRow {
         }
     }
 
-    LaunchedEffect(jackettEnabled) {
-        if (!jackettEnabled && jackettFocused) { withFrameNanos { }; (if (torrentSearch != null) torrentFocus else watchFocus).requestFocus() }
-    }
     LaunchedEffect(restoreMetadata) {
         if (restoreMetadata) { withFrameNanos { }; metadataFocus.requestFocus(); restoreMetadata = false }
     }
@@ -137,7 +130,7 @@ private sealed interface DetailRow {
     LaunchedEffect(item.hash) {
         withFrameNanos { }
         if (returningTo != null) focusKey = returningTo
-        else if (restoreTorrentFocus && torrentSearch != null) (if (restoreJackettFocus && jackettEnabled) jackettFocus else torrentFocus).requestFocus()
+        else if (restoreTorrentFocus && torrentSearch != null) torrentFocus.requestFocus()
         else backFocus.requestFocus()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -217,7 +210,7 @@ private sealed interface DetailRow {
         }
         LazyColumn(Modifier.fillMaxSize().scrollEdgeFade(list, vertical = true).testTag("movie:content"), state = list,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item("hero") { MovieDetailHeader(item, heroHeight, compactHeader, backFocus, watchFocus, back) {
+            item("hero") { MovieDetailHeader(item, heroHeight, compactHeader, backFocus, watchFocus, back) { overviewAction ->
                 FlowRow(Modifier.fillMaxWidth().testTag("movie:actions"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -231,11 +224,10 @@ private sealed interface DetailRow {
                     TvAction(stringResource(R.string.library_metadata_action), !state.busy,
                         Modifier.focusRequester(metadataFocus).focusProperties { up = backFocus }.testTag("movie:metadata"),
                         singleLine = true, icon = R.drawable.ic_refresh, translate = false) { editingMetadata = true }
-                    if (torrentSearch != null) TvAction("TorrentSearch", modifier = Modifier.focusRequester(torrentFocus)
-                        .focusProperties { up = backFocus }.testTag("movie:torrentsearch"), singleLine = true, icon = R.drawable.ic_search, action = torrentSearch)
-                    if (jackettEnabled) TvAction("Jackett", enabled = jackettSearch != null, modifier = Modifier.focusRequester(jackettFocus)
-                        .onFocusChanged { jackettFocused = it.isFocused }.focusProperties { up = backFocus }.testTag("movie:jackett"),
-                        translate = false, singleLine = true, icon = R.drawable.ic_extension) { jackettSearch?.invoke() }
+                    if (torrentSearch != null) TvAction(stringResource(R.string.release_search), modifier = Modifier.focusRequester(torrentFocus)
+                        .focusProperties { up = backFocus }.testTag("movie:torrentsearch"), singleLine = true,
+                        icon = R.drawable.ic_search, translate = false, action = torrentSearch)
+                    overviewAction()
                 }
             } }
             item("files") {

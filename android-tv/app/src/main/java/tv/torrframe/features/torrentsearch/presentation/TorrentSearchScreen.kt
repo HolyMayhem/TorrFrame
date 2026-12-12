@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.torrframe.ui.sound.UiDialog as Dialog
@@ -30,11 +32,14 @@ import java.util.Locale
 @Composable fun TorrentSearchScreen(state: TorrentSearchUi, vm: TorrentSearchViewModel, entryFocus: FocusRequester,
     back: () -> Unit) {
     val series = state.target?.type == MediaType.Series
-    val snapshot = remember(state.snapshot, state.filters, state.sort, series) { state.filters.apply(state.snapshot, series, state.sort) }
+    val snapshot = remember(state.snapshot, state.filters, state.sort, state.preferRussian, series) {
+        state.filters.apply(state.snapshot, series, state.sort, state.preferRussian)
+    }
     val facets = remember(state.snapshot.results, series) { ReleaseFilters.facets(state.snapshot.results, series) }
     var resultControl by remember(state.target) { mutableStateOf<ResultControl?>(null) }
     val list = rememberLazyListState()
     val listFocus = remember { FocusRequester() }
+    val sourcesFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     var focusedKey by rememberSaveable(state.target) { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<TorrentResult?>(null) }
@@ -45,27 +50,35 @@ import java.util.Locale
     BackHandler(onBack=back)
     Column(Modifier.fillMaxSize().testTag("torrentsearch:screen"),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-            TvBackAction(Modifier.focusRequester(entryFocus).focusProperties { if(snapshot.results.isNotEmpty()) down=listFocus }
+            TvBackAction(Modifier.focusRequester(entryFocus).focusProperties { down = sourcesFocus }
                 .testTag("torrentsearch:back"),back)
             Column(Modifier.weight(1f)) {
-                TvText(when (state.source) {
-                    TorrentSearchSource.Jackett -> "Jackett"
-                    TorrentSearchSource.All -> torrentText("Torrent search","Поиск раздач")
-                    TorrentSearchSource.Builtin -> "TorrentSearch"
-                },style=MaterialTheme.typography.headlineSmall,translate=false)
+                TvText(torrentText("Find torrents", "Поиск раздач"), style = MaterialTheme.typography.headlineSmall, translate = false)
                 TvText(state.target?.title.orEmpty(),color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis,translate=false)
             }
             TvAction(torrentText("Retry","Повторить"),enabled=state.adding==null,
-                modifier=Modifier.focusProperties { if(snapshot.results.isNotEmpty()) down=listFocus }.testTag("torrentsearch:retry"),action=vm::retry)
+                modifier = Modifier.focusProperties { down = sourcesFocus }.testTag("torrentsearch:retry"), action = vm::retry)
         }
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val sourceLabel = when (state.source) {
+                TorrentSearchSource.All -> torrentText("All sources", "Все источники")
+                TorrentSearchSource.Builtin -> "TorrentSearch"
+                TorrentSearchSource.Jackett -> "Jackett"
+            }
+            TvAction(sourceLabel, translate = false,
+                modifier = Modifier.focusRequester(sourcesFocus).focusProperties {
+                    up = entryFocus
+                    if (snapshot.results.isNotEmpty()) down = listFocus
+                }.testTag("torrentsearch:sources")) { resultControl = ResultControl.Sources }
+            TvAction(torrentText("Russian first", "Русские выше"), selected = state.preferRussian,
+                translate = false, modifier = Modifier.testTag("torrentsearch:russian")
+                    .semantics { this.selected = state.preferRussian }, action = vm::toggleRussian)
             TvAction(torrentText("Filters", "Фильтры") + state.filters.activeCount.takeIf { it > 0 }?.let { " ($it)" }.orEmpty(),
                 enabled = state.snapshot.results.isNotEmpty(), translate = false, modifier = Modifier.testTag("torrentsearch:filters")) { resultControl = ResultControl.Filters }
             TvAction(torrentText("Sort", "Сортировка"), enabled = state.snapshot.results.isNotEmpty(), translate = false, modifier = Modifier.testTag("torrentsearch:sort")) {
                 resultControl = ResultControl.Sort
             }
-            TvAction(torrentText("Sources", "Источники"), translate = false, modifier = Modifier.testTag("torrentsearch:sources")) { resultControl = ResultControl.Sources }
         }
         if (state.queries.isNotEmpty()) TvText(state.queries.joinToString(" / "), color = Muted, maxLines = 1,
             overflow = TextOverflow.Ellipsis, translate = false, modifier = Modifier.testTag("torrentsearch:query"))
@@ -97,7 +110,7 @@ import java.util.Locale
             itemsIndexed(snapshot.results,key={ _,row -> row.key }) { index,row ->
                 TorrentRow(row,Modifier.fillMaxWidth()
                     .then(if(row.key==focusedKey)Modifier.focusRequester(rowFocus) else Modifier)
-                    .focusProperties { if(index==0)up=entryFocus }
+                    .focusProperties { if (index == 0) up = sourcesFocus }
                     .onFocusChanged { if(it.isFocused)focusedKey=row.key }) { selected=row }
             }
         }

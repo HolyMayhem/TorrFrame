@@ -33,7 +33,7 @@ import java.util.Locale
 /** Presentation only: file loading, playback and dialog state belong to MovieDetailScreen. */
 @Composable internal fun MovieDetailHeader(item: LibraryItem, minHeight: Dp, compactSeries: Boolean,
     backFocus: FocusRequester, watchFocus: FocusRequester, back: () -> Unit,
-    actions: @Composable () -> Unit) {
+    actions: @Composable (overviewAction: @Composable () -> Unit) -> Unit) {
     val overview = item.metadata?.overview.orEmpty().ifBlank { item.sourceTitle }
     var overviewOverflow by remember(overview) { mutableStateOf(false) }
     var showOverview by rememberSaveable(item.hash) { mutableStateOf(false) }
@@ -44,6 +44,13 @@ import java.util.Locale
     var loaded by remember(item.hash, backdrop) { mutableStateOf(false) }
     val cinematic = backdrop.isNotBlank() && !failed
     val background = Background
+    val backInset = if (compactSeries) 12.dp else 16.dp
+    val overviewAction: @Composable () -> Unit = {
+        if (compactSeries && overviewOverflow) TvAction(stringResource(R.string.library_episode_details),
+            modifier = Modifier.focusRequester(overviewFocus).focusProperties { up = backFocus }
+                .testTag("movie:overview:details"),
+            singleLine = true, translate = false, icon = R.drawable.ic_file_info) { showOverview = true }
+    }
     Column {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(TorrFrameShapes.card).background(background)
         .testTag("movie:hero")) {
@@ -63,10 +70,10 @@ import java.util.Locale
         val compactPosterWidth = (maxWidth * .27f).coerceAtMost(104.dp)
         val titleSize = (maxWidth.value * .042f).coerceIn(if (compact) 22f else 30f, 44f).sp
         Row(Modifier.fillMaxWidth().heightIn(min = if (cinematic) minHeight else 0.dp)
-            .padding(start = if (compactSeries) 0.dp else if (compact) 4.dp else 20.dp,
-                end = if (compactSeries) 0.dp else if (compact) 4.dp else 20.dp,
-                top = if (compactSeries) TvDimensions.actionHeight + 8.dp else 76.dp,
-                bottom = if (compactSeries) 8.dp else 20.dp),
+            .padding(start = if (compactSeries) backInset else if (compact) 4.dp else 20.dp,
+                end = if (compactSeries) backInset else if (compact) 4.dp else 20.dp,
+                top = if (compactSeries) TvDimensions.actionHeight + backInset + 8.dp else 76.dp,
+                bottom = if (compactSeries) 12.dp else 20.dp),
             horizontalArrangement = Arrangement.spacedBy(if (compact || compactSeries) 12.dp else 24.dp),
             verticalAlignment = if (compact) Alignment.Top else Alignment.Bottom) {
             if (!cinematic) MovieCover(item, Modifier.width(if (compact) compactPosterWidth else if (compactSeries) 104.dp else if (LocalTvLayout.current.short) 140.dp else 166.dp))
@@ -91,18 +98,16 @@ import java.util.Locale
                         maxLines = if (compactSeries) 3 else Int.MAX_VALUE,
                         overflow = if (compactSeries) TextOverflow.Ellipsis else TextOverflow.Clip,
                         onTextLayout = { if (compactSeries) overviewOverflow = it.hasVisualOverflow })
-                    if (compactSeries && overviewOverflow) TvAction(stringResource(R.string.library_episode_details),
-                        modifier = Modifier.focusRequester(overviewFocus).focusProperties { down = watchFocus }
-                            .testTag("movie:overview:details"),
-                        singleLine = true, translate = false) { showOverview = true }
                 }
-                if (!compact) actions()
+                if (!compact) actions(overviewAction)
             }
         }
-        TvBackAction(Modifier.align(Alignment.TopStart).padding(if (compactSeries) 0.dp else 16.dp).focusRequester(backFocus)
+        TvBackAction(Modifier.align(Alignment.TopStart).padding(backInset).focusRequester(backFocus)
             .focusProperties { down = watchFocus }.testTag("movie:back"), action = back)
     }
-    if (LocalTvLayout.current.compact) actions()
+    if (LocalTvLayout.current.compact) Box(Modifier.padding(horizontal = backInset, vertical = 4.dp)) {
+        actions(overviewAction)
+    }
     }
     if (showOverview) SeriesInfoDialog("movie:series-details", close = {
         showOverview = false

@@ -21,7 +21,10 @@ enum class ReleaseFacet {
     }
 }
 
-enum class ReleaseSort { Recommended, Seeds, SizeSmall, SizeLarge, Recent, Title }
+enum class ReleaseSort { Recommended, Seeds, Peers, Resolution, SizeSmall, SizeLarge, Recent, Oldest, Title }
+
+internal val recommendedReleaseOrder = descending { it.seeds?.takeIf { count -> count >= 0L } }
+    .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.key }
 
 data class ReleaseFilters(
     val values: Map<ReleaseFacet, Set<String>> = emptyMap(),
@@ -48,15 +51,23 @@ data class ReleaseFilters(
         }
     }
 
-    fun apply(snapshot: SearchSnapshot, series: Boolean, sort: ReleaseSort): SearchSnapshot {
+    fun apply(snapshot: SearchSnapshot, series: Boolean, sort: ReleaseSort, preferRussian: Boolean? = null): SearchSnapshot {
         val allowed = snapshot.results.filter { accepts(it, series) }
-        val ordered = when (sort) {
-            ReleaseSort.Recommended -> allowed
-            ReleaseSort.Seeds -> allowed.sortedWith(descending { it.seeds })
-            ReleaseSort.SizeSmall -> allowed.sortedWith(ascending { it.releaseSize })
-            ReleaseSort.SizeLarge -> allowed.sortedWith(descending { it.releaseSize })
-            ReleaseSort.Recent -> allowed.sortedWith(descending { it.publishedAt })
-            ReleaseSort.Title -> allowed.sortedBy { it.title.lowercase(Locale.ROOT) }
+        val comparator = when (sort) {
+            ReleaseSort.Recommended -> recommendedReleaseOrder.takeIf { preferRussian != null }
+            ReleaseSort.Seeds -> descending { it.seeds }
+            ReleaseSort.Peers -> descending { it.peers }
+            ReleaseSort.Resolution -> descending { it.release.resolution?.removeSuffix("p")?.toLongOrNull() }
+            ReleaseSort.SizeSmall -> ascending { it.releaseSize }
+            ReleaseSort.SizeLarge -> descending { it.releaseSize }
+            ReleaseSort.Recent -> descending { it.publishedAt }
+            ReleaseSort.Oldest -> ascending { it.publishedAt }
+            ReleaseSort.Title -> compareBy { it.title.lowercase(Locale.ROOT) }
+        }
+        val ordered = when {
+            comparator == null -> allowed
+            preferRussian == true -> allowed.sortedWith(compareByDescending(TorrentResult::russianPriority).then(comparator))
+            else -> allowed.sortedWith(comparator)
         }
         return snapshot.copy(results = ordered, hiddenByFilters = snapshot.hiddenByFilters + snapshot.results.size - ordered.size)
     }

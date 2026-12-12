@@ -423,6 +423,7 @@
         <item quantity="other">%1$d из %2$d серий</item>
     </plurals>
     <string name="library_episode_details">Подробнее</string>
+    <string name="release_search">Поиск раздач</string>
     <string name="library_series_details">Описание сериала</string>
     <string name="library_episode_air_date">Дата выхода: %1$s</string>
     <string name="library_episode_duration">Продолжительность: %1$s</string>

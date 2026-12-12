@@ -61,7 +61,11 @@ class RemoteCommands(private val graph: AppGraph) {
                 val id = value(args, "viewId", 36)
                 val page = get(searches, session, id)
                 val (filters, sort) = releaseFilters(args)
-                searchView(session, id, page, filters, sort, args.optInt("offset"), args.optInt("version", -1))
+                val preferRussian = if (args.isNull("preferRussian")) null else args.get("preferRussian").let {
+                    require(it is Boolean)
+                    it
+                }
+                searchView(session, id, page, filters, sort, args.optInt("offset"), args.optInt("version", -1), preferRussian)
             }
             "search" -> {
                 val query = value(args, "query"); require(query.isNotBlank())
@@ -305,9 +309,9 @@ class RemoteCommands(private val graph: AppGraph) {
     }
     private fun searchView(session: RemoteSession, id: String, page: SearchPage,
         filters: ReleaseFilters = ReleaseFilters(), sort: ReleaseSort = ReleaseSort.Recommended,
-        offset: Int = 0, expectedVersion: Int = -1): JSONObject {
+        offset: Int = 0, expectedVersion: Int = -1, preferRussian: Boolean? = null): JSONObject {
         val (version, snapshot) = page.state
-        val filtered = filters.apply(snapshot, page.series, sort)
+        val filtered = filters.apply(snapshot, page.series, sort, preferRussian)
         val facets = ReleaseFilters.facets(snapshot.results, page.series)
         val range = remoteSearchRange(filtered.results.size, offset, expectedVersion, version)
         val items = synchronized(page.handles) {

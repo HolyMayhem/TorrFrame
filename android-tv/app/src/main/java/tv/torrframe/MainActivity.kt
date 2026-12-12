@@ -182,7 +182,6 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
     val torrentSearch: TorrentSearchViewModel = viewModel(factory = factory)
     val torrentState by torrentSearch.state.collectAsStateWithLifecycle()
     var restoreTorrentFocus by rememberSaveable { mutableStateOf(false) }
-    var restoreJackettFocus by rememberSaveable { mutableStateOf(false) }
     val lib by library.state.collectAsStateWithLifecycle()
     val set by settings.state.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
@@ -264,8 +263,11 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
             }
         }
     }
-    fun closeTorrentSearch() { restoreJackettFocus = torrentState.source == TorrentSearchSource.Jackett; torrentSearch.close();restoreTorrentFocus=true }
-    LaunchedEffect(saved.jackettEnabled) { if(!saved.jackettEnabled && torrentState.target != null && torrentState.source == TorrentSearchSource.Jackett) closeTorrentSearch() }
+    fun closeTorrentSearch() { torrentSearch.close(); restoreTorrentFocus = true }
+    LaunchedEffect(saved.jackettEnabled, saved.jackettConfigured) {
+        if ((!saved.jackettEnabled || !saved.jackettConfigured) && torrentState.target != null &&
+            torrentState.source == TorrentSearchSource.Jackett) torrentSearch.source(TorrentSearchSource.All)
+    }
     LaunchedEffect(torrentState.play) {
         torrentState.play?.let { request -> torrentSearch.consumePlay();play(request.hash,request.file) }
     }
@@ -311,7 +313,7 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
                 modifier = if(tab == "Library") fill.focusRequester(initialFocus) else fill,
                 displayLabel = if(tab == "Search") "Catalog" else tab, centered = bottomTabs,
                 onLongClick = if (tab == "Search") ({
-                    torrentSearch.close(); restoreTorrentFocus = false; restoreJackettFocus = false
+                    torrentSearch.close(); restoreTorrentFocus = false
                     detail = null; section = "Search"; library.closeFiles()
                     catalogHomeRequest++
                 }) else ({ clearingLibrary = true })) {
@@ -372,16 +374,8 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
             else if(selected != null) MovieDetailScreen(selected, lib, library, { detail = null },
                 torrentSearch = { restoreTorrentFocus=false;torrentSearch.open(SearchTarget(selected.title,selected.metadata?.originalTitle.orEmpty(),selected.metadata?.year,
                     if(selected.metadata?.kind==tv.torrframe.core.models.MediaKind.Tv)MediaType.Series else MediaType.Movie,
-                    selected.metadata?.takeIf { it.provider=="TMDB" }?.id?.toIntOrNull())) },
-                jackettSearch = {
-                    if (!saved.jackettConfigured) openSettings(SettingsCategory.Jackett) else {
-                        restoreTorrentFocus=false
-                        torrentSearch.open(SearchTarget(selected.title,selected.metadata?.originalTitle.orEmpty(),selected.metadata?.year,
-                            if(selected.metadata?.kind==tv.torrframe.core.models.MediaKind.Tv)MediaType.Series else MediaType.Movie,
-                            selected.metadata?.takeIf { it.provider=="TMDB" }?.id?.toIntOrNull()), TorrentSearchSource.Jackett)
-                    }
-                }, restoreJackettFocus=restoreJackettFocus,
-                restoreTorrentFocus=restoreTorrentFocus,jackettEnabled=saved.jackettEnabled,
+                    selected.metadata?.takeIf { it.provider=="TMDB" }?.id?.toIntOrNull()), TorrentSearchSource.All) },
+                restoreTorrentFocus=restoreTorrentFocus,
                 groupSeriesBySeason = saved.groupSeriesBySeason, play=::play)
             else screens.SaveableStateProvider(if (section == "Library" && libraryList != null) "LibraryList:${libraryList!!.name}" else section) {
                 when(section) {
@@ -400,7 +394,7 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
                             val catalogState by catalog.state.collectAsStateWithLifecycle()
                             CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
                                 allSearch = { searchCatalogItem(it, TorrentSearchSource.All, catalogState.details.data) },
-                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
+                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) },
                                 restoreTorrentFocus = restoreTorrentFocus, refreshRevision = catalogReloads,
                                 jackettEnabled = saved.jackettEnabled, initialUserList = list, closeUserList = { libraryReturnList = list; libraryList = null })
                         }
@@ -410,7 +404,7 @@ private class Models(private val graph: AppGraph): ViewModelProvider.Factory {
                         val catalogState by catalog.state.collectAsStateWithLifecycle()
                         CatalogScreen(catalogState, catalog, contentFocus, torrentSearch = { searchCatalogItem(it, details = catalogState.details.data) },
                                 allSearch = { searchCatalogItem(it, TorrentSearchSource.All, catalogState.details.data) },
-                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) }, restoreJackettFocus = restoreJackettFocus,
+                                jackettSearch = { searchCatalogItem(it, TorrentSearchSource.Jackett, catalogState.details.data) },
                             restoreTorrentFocus=restoreTorrentFocus,refreshRevision=catalogReloads,
                             homeRequest=catalogHomeRequest, homeHandled={ catalogHomeRequest=0 },
                             showFavorites=saved.catalogNetwork.showFavorites,showWatchLater=saved.catalogNetwork.showWatchLater,jackettEnabled=saved.jackettEnabled)

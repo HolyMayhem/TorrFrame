@@ -139,7 +139,6 @@ class TorrentSearchEngine(val providers: List<SearchProvider>, private val sourc
         private const val ENOUGH_RESULTS = 8
         private const val MIN_LANGUAGE_MATCHES = 2
         private const val MIN_FALLBACK_RESULTS = 2
-        val order = compareByDescending<TorrentResult> { it.seeds?.takeIf { count -> count >= 0L } ?: -1L }
-            .thenBy { it.title.lowercase(java.util.Locale.ROOT) }.thenBy { it.key }
+        val order = recommendedReleaseOrder
     }
 }

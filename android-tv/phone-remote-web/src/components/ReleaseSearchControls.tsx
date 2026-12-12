@@ -4,6 +4,7 @@ import { Button } from "./Ui";
 export type SearchSelection = {
   facets: Record<string, string[]>;
   sort: string;
+  preferRussian?: boolean;
   minBytes?: number;
   maxBytes?: number;
   minSeeds?: number;
@@ -14,11 +15,12 @@ const gib = 1024 ** 3;
 const basic = ["Resolution", "Audio", "Studio", "Season", "Source"];
 const advanced = ["Format", "Color", "VideoCodec", "Subtitles"];
 
-export function ReleaseSearchControls({ available, names, selection, total, onChange }: {
+export function ReleaseSearchControls({ available, names, selection, total, preferRussian, onChange }: {
   available: Record<string, string[]>;
   names: Record<string, string>;
   selection: SearchSelection;
   total: number;
+  preferRussian: boolean;
   onChange: (selection: SearchSelection) => void;
 }) {
   const title: Record<string, string> = {
@@ -35,9 +37,12 @@ export function ReleaseSearchControls({ available, names, selection, total, onCh
   const labels = [
     ["Recommended", t("Рекомендуемые", "Recommended")],
     ["Seeds", t("Больше сидов", "Most seeds")],
+    ["Peers", t("Больше пиров", "Most peers")],
+    ["Resolution", t("Выше разрешение", "Highest resolution")],
     ["SizeSmall", t("Сначала маленькие", "Smallest first")],
     ["SizeLarge", t("Сначала большие", "Largest first")],
     ["Recent", t("Сначала новые", "Most recent")],
+    ["Oldest", t("Сначала старые", "Oldest first")],
     ["Title", t("По названию", "Title")],
   ];
   const facet = (name: string) => {
@@ -79,6 +84,10 @@ export function ReleaseSearchControls({ available, names, selection, total, onCh
   return <section className="release-controls">
     <div className="results-heading">
       <span>{t(`Найдено: ${total}`, `Results: ${total}`)}</span>
+      <Button aria-pressed={preferRussian} kind={preferRussian ? "primary" : undefined}
+        onClick={() => onChange({ ...selection, preferRussian: !preferRussian })}>
+        {t("Русские выше", "Russian first")}
+      </Button>
       <select aria-label={t("Сортировка", "Sort")} value={selection.sort} onChange={event => onChange({ ...selection, sort: event.target.value })}>
         {labels.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
@@ -96,7 +105,7 @@ export function ReleaseSearchControls({ available, names, selection, total, onCh
             {threshold("maxBytes", t("Максимальный размер, ГиБ", "Maximum size, GiB"), [1, 2, 4, 8, 16, 32, 64], gib)}
           </div>
         </details>
-        <Button onClick={() => onChange({ ...defaultSearchSelection, sort: selection.sort })}>{t("Сбросить фильтры", "Reset filters")}</Button>
+        <Button onClick={() => onChange({ ...defaultSearchSelection, sort: selection.sort, preferRussian: selection.preferRussian })}>{t("Сбросить фильтры", "Reset filters")}</Button>
       </div>
     </details>
   </section>;

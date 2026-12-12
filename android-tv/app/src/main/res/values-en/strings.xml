@@ -417,6 +417,7 @@
         <item quantity="other">%1$d of %2$d episodes</item>
     </plurals>
     <string name="library_episode_details">Details</string>
+    <string name="release_search">Find torrents</string>
     <string name="library_series_details">Series description</string>
     <string name="library_episode_air_date">Air date: %1$s</string>
     <string name="library_episode_duration">Duration: %1$s</string>

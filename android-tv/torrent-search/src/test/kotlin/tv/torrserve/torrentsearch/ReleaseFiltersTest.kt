@@ -29,4 +29,16 @@ class ReleaseFiltersTest {
         assertEquals(listOf(second, unknown, first), ReleaseFilters().apply(snapshot, true, ReleaseSort.Recent).results)
         assertEquals(listOf(first), ReleaseFilters(maxBytes = 4 * TorrentSearchOptions.GIB).apply(snapshot, true, ReleaseSort.Seeds).results)
     }
+
+    @Test fun ranksRussianOnDemandAndSupportsNewSortsWithUnknownLast() {
+        val russian = first.copy(russianRelease = RussianRelease.Audio, peers = 5, publishedAt = 42)
+        val other = second.copy(peers = 12)
+        val results = snapshot.copy(results = listOf(unknown, russian, other))
+        val filters = ReleaseFilters()
+        assertEquals(listOf(other, russian, unknown), filters.apply(results, true, ReleaseSort.Peers, false).results)
+        assertEquals(listOf(russian, other, unknown), filters.apply(results, true, ReleaseSort.Peers, true).results)
+        assertEquals(listOf(other, russian, unknown), filters.apply(results, true, ReleaseSort.Resolution).results)
+        assertEquals(listOf(russian, other, unknown), filters.apply(results, true, ReleaseSort.Oldest).results)
+        assertEquals(listOf(other, russian, unknown), filters.apply(results, true, ReleaseSort.Recommended, false).results)
+    }
 }

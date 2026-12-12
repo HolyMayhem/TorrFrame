@@ -32,7 +32,7 @@ import tv.torrframe.ui.theme.*
     torrentSearch: ((CatalogItem) -> Unit)? = null, restoreTorrentFocus: Boolean = false, refreshRevision:Int = 0,
     showFavorites: Boolean = true, showWatchLater: Boolean = true,
     initialUserList: CatalogUserList? = null, closeUserList: () -> Unit = {}, jackettEnabled: Boolean = false,
-    jackettSearch: ((CatalogItem) -> Unit)? = null, restoreJackettFocus: Boolean = false,
+    jackettSearch: ((CatalogItem) -> Unit)? = null,
     homeRequest: Int = 0, homeHandled: () -> Unit = {}, allSearch: ((CatalogItem) -> Unit)? = null) {
     val vertical = rememberLazyListState()
     val detailStates = rememberSaveableStateHolder()
@@ -132,9 +132,9 @@ import tv.torrframe.ui.theme.*
     val pageEntrance = contentEntrance(state.selected?.let { "detail:${state.detailEntry}" } ?: expandedGroup.orEmpty())
     if (state.selected != null) {
         detailStates.SaveableStateProvider(state.detailEntry) {
-            CatalogDetailsScreen(state, vm::close, torrentSearch, restoreTorrentFocus, jackettEnabled = jackettEnabled, jackettSearch = jackettSearch, restoreJackettFocus = restoreJackettFocus,
+            CatalogDetailsScreen(state, vm::close, allSearch ?: torrentSearch ?: jackettSearch?.takeIf { jackettEnabled }, restoreTorrentFocus,
                 toggleList = { item, list -> vm.toggleList(item, list) {} }, openRelated = vm::openRelated,
-                allSearch = allSearch, retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held,
+                retryRelated = vm::retryRelated, moreRelated = { vm.loadRelated(more = true) }, relatedHeld = held,
                 modifier = pageEntrance) { vm.open(state.selected, true) }
         }
     } else if (expandedGroup != null) {

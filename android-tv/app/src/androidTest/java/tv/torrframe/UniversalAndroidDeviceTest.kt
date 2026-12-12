@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,12 +34,20 @@ import tv.torrframe.core.device.DeviceHardware
 import tv.torrframe.core.device.DeviceType
 import tv.torrframe.core.device.ProvideDeviceProfile
 import tv.torrframe.core.models.TorrentFile
+import tv.torrframe.core.models.LibraryItem
+import tv.torrframe.core.models.MediaKind
+import tv.torrframe.core.models.Metadata
 import tv.torrframe.features.catalog.domain.*
 import tv.torrframe.features.catalog.presentation.CatalogScreen
 import tv.torrframe.features.catalog.presentation.CatalogViewModel
+import tv.torrframe.features.catalog.presentation.CatalogDetailsScreen
+import tv.torrframe.features.catalog.presentation.CatalogUi
 import tv.torrframe.features.library.EpisodeCard
 import tv.torrframe.features.library.EpisodeParser
 import tv.torrframe.features.library.SeasonFile
+import tv.torrframe.features.library.LibraryUi
+import tv.torrframe.features.library.LibraryViewModel
+import tv.torrframe.features.library.MovieDetailScreen
 import tv.torrframe.ui.theme.TorrFrameTheme
 import tv.torrframe.features.player.PlayerActivity
 import java.io.File
@@ -195,6 +204,63 @@ class UniversalAndroidDeviceTest {
                 assertEquals(2, details)
             }
         }
+    }
+
+    @Test fun detailActionsAreReachableAndBackHasRoomForItsOutline() {
+        val libraryVisible = mutableStateOf(true)
+        var catalogSearches = 0
+        val catalog = CatalogItem(CatalogRef(1, CatalogType.Movie), "Fixture movie")
+        val series = LibraryItem("a".repeat(40), "Fixture series", 0,
+            metadata = Metadata("Manual", "", "Fixture series", "", 2022, MediaKind.Tv,
+                overview = "A description long enough to show the details action. ".repeat(20)))
+        fun press(key: Int) {
+            instrumentation.sendKeyDownUpSync(key)
+            compose.waitForIdle()
+        }
+        val models = ViewModelStore()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val library = LibraryViewModel(app.graph).also { models.put("library", it) }
+                    activity.setContent {
+                        ProvideDeviceProfile {
+                            TorrFrameTheme(animationsEnabled = false) {
+                                if (libraryVisible.value) MovieDetailScreen(series, LibraryUi(), library, {},
+                                    torrentSearch = {}, play = { _, _ -> })
+                                else CatalogDetailsScreen(CatalogUi(selected = catalog.ref, listsReady = true,
+                                    details = CatalogLoad(CatalogDetails(catalog, "", emptyList(), null, emptyList(), emptyList()))),
+                                    back = {}, torrentSearch = { catalogSearches++ }, toggleList = { _, _ -> }, retry = {})
+                            }
+                        }
+                    }
+                }
+                val libraryBack = compose.onNodeWithTag("movie:back")
+                val hero = compose.onNodeWithTag("movie:hero").fetchSemanticsNode().boundsInRoot
+                val arrow = libraryBack.fetchSemanticsNode().boundsInRoot
+                assertTrue(arrow.left > hero.left && arrow.top > hero.top)
+                val search = compose.onNodeWithTag("movie:torrentsearch")
+                val details = compose.onNodeWithTag("movie:overview:details")
+                assertEquals(search.fetchSemanticsNode().boundsInRoot.center.y, details.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+                search.performSemanticsAction(SemanticsActions.RequestFocus)
+                press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                details.assertIsFocused()
+                press(KeyEvent.KEYCODE_DPAD_CENTER)
+                compose.onNodeWithTag("movie:series-details").assertIsDisplayed()
+                press(KeyEvent.KEYCODE_BACK)
+                details.assertIsFocused()
+
+                compose.runOnIdle { libraryVisible.value = false }
+                val catalogBack = compose.onNodeWithTag("catalog:back")
+                val catalogSearch = compose.onNodeWithTag("catalog:all-search")
+                catalogBack.assertIsFocused()
+                compose.onNodeWithTag("catalog:torrentsearch").assertDoesNotExist()
+                compose.onNodeWithTag("catalog:jackett").assertDoesNotExist()
+                press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                catalogSearch.assertIsFocused()
+                press(KeyEvent.KEYCODE_DPAD_CENTER)
+                assertEquals(1, catalogSearches)
+            }
+        } finally { compose.runOnUiThread(models::clear) }
     }
 
     @Test fun onePackageHasBothLauncherEntriesAndAnAdaptiveIcon() {

@@ -56,16 +56,28 @@ internal enum class ResultControl { Filters, Sort, Sources }
                         }
                     }
                     ResultControl.Sources -> {
+                        val jackettAvailable = vm.jackettAvailable()
                         item {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TvAction(torrentText("All active sources", "Все активные источники"), selected = state.source == TorrentSearchSource.All) {
+                                TvAction(torrentText("All active sources", "Все активные источники"), selected = state.source == TorrentSearchSource.All,
+                                    enabled = state.adding == null, modifier = Modifier.testTag("torrentsearch:scope:all")) {
                                     vm.source(TorrentSearchSource.All)
                                     dismiss()
                                 }
-                                TvAction("TorrentSearch", selected = state.source == TorrentSearchSource.Builtin, translate = false) {
+                                TvAction("TorrentSearch", selected = state.source == TorrentSearchSource.Builtin, translate = false,
+                                    enabled = state.adding == null, modifier = Modifier.testTag("torrentsearch:scope:builtin")) {
                                     vm.source(TorrentSearchSource.Builtin)
                                     dismiss()
                                 }
+                                TvAction("Jackett", selected = state.source == TorrentSearchSource.Jackett, translate = false,
+                                    enabled = jackettAvailable && state.adding == null, modifier = Modifier.testTag("torrentsearch:scope:jackett")) {
+                                    vm.source(TorrentSearchSource.Jackett)
+                                    dismiss()
+                                }
+                            }
+                            if (!jackettAvailable) {
+                                TvText(torrentText("Enable and configure Jackett in Search settings.",
+                                    "Включите и настройте Jackett в настройках поиска."), color = Muted)
                             }
                         }
                         item {
@@ -155,9 +167,12 @@ internal enum class ResultControl { Filters, Sort, Sources }
 @Composable private fun sortLabel(sort: ReleaseSort) = when (sort) {
     ReleaseSort.Recommended -> torrentText("Recommended", "Рекомендуемые")
     ReleaseSort.Seeds -> torrentText("Most seeds", "Больше сидов")
+    ReleaseSort.Peers -> torrentText("Most peers", "Больше пиров")
+    ReleaseSort.Resolution -> torrentText("Highest resolution", "Выше разрешение")
     ReleaseSort.SizeSmall -> torrentText("Smallest first", "Сначала маленькие")
     ReleaseSort.SizeLarge -> torrentText("Largest first", "Сначала большие")
     ReleaseSort.Recent -> torrentText("Most recent", "Сначала новые")
+    ReleaseSort.Oldest -> torrentText("Oldest first", "Сначала старые")
     ReleaseSort.Title -> torrentText("Title", "По названию")
 }
 

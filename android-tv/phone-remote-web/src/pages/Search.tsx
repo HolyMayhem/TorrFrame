@@ -142,7 +142,8 @@ function TorrentSearch({
   const [loadingMore, setLoadingMore] = useState(false);
   const { run, busy, disabled } = useAction(actions);
   const jackettEnabled = actions.remote.state?.settings.jackettEnabled === true;
-  const preferRussian = actions.remote.state?.settings.torrentSearch.preferRussian ?? true;
+  const globalRussianPreference = actions.remote.state?.settings.torrentSearch.preferRussian ?? true;
+  const preferRussian = selection.preferRussian ?? globalRussianPreference;
   const searchVersion = useRef(0);
   const activeSearch = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -196,7 +197,7 @@ function TorrentSearch({
     activeSearch.current = null;
     setSnapshot(current => current ? { ...current, searching: false } : current);
   };
-  const isDefault = selection.sort === "Recommended" && !selection.minBytes && !selection.maxBytes &&
+  const isDefault = selection.sort === "Recommended" && preferRussian === globalRussianPreference && !selection.minBytes && !selection.maxBytes &&
     !selection.minSeeds && Object.values(selection.facets).every(values => values.length === 0);
   const remoteCommand = actions.remote.command;
   const notify = useRef(actions.notify);
@@ -205,12 +206,12 @@ function TorrentSearch({
     if (!snapshot?.viewId || isDefault) { setView(null); return; }
     let live = true;
     const timer = setTimeout(() => {
-      void remoteCommand<SearchResponse>("search.view", { viewId: snapshot.viewId, ...selection })
+      void remoteCommand<SearchResponse>("search.view", { viewId: snapshot.viewId, ...selection, preferRussian })
         .then(response => { if (live) setView(response); })
         .catch(error => { if (live) notify.current(error instanceof Error ? error.message : t("Операция не выполнена.")); });
     }, 140);
     return () => { live = false; clearTimeout(timer); };
-  }, [snapshot, selection, isDefault, remoteCommand]);
+  }, [snapshot, selection, isDefault, preferRussian, remoteCommand]);
   const add = async (result: TorrentResult) => {
     const response = await run<{ hash: string }>("library.add", {
       handle: result.handle,
@@ -232,7 +233,7 @@ function TorrentSearch({
     setLoadingMore(true);
     try {
       const next = await remoteCommand<SearchResponse>("search.view", {
-        viewId: current.viewId, ...selection, offset: current.nextOffset, version: current.version,
+        viewId: current.viewId, ...selection, preferRussian, offset: current.nextOffset, version: current.version,
       });
       if (pagingContext.current.summary !== summary || pagingContext.current.selection !== selection) return;
       const items = next.offset === current.nextOffset && next.version === current.version
@@ -319,7 +320,7 @@ function TorrentSearch({
         </div>
       )}
       {snapshot?.viewId && <ReleaseSearchControls available={snapshot.facets ?? {}} names={sourceNames}
-        selection={selection} total={summary?.total ?? 0} onChange={setSelection} />}
+        selection={selection} total={summary?.total ?? 0} preferRussian={preferRussian} onChange={setSelection} />}
       {excluded > 0 && <p className="muted">{t(
         `Исключено настройками TorrentSearch: ${excluded}`, `Excluded by TorrentSearch settings: ${excluded}`
       )}</p>}

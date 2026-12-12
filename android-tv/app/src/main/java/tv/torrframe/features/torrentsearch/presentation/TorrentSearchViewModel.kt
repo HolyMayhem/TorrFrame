@@ -18,10 +18,12 @@ enum class TorrentActionError { Add, Files, Link }
 data class TorrentSearchUi(val target: SearchTarget? = null, val snapshot: SearchSnapshot = SearchSnapshot(),
     val queries: List<String> = emptyList(), val options: TorrentSearchOptions = TorrentSearchOptions(),
     val filters: ReleaseFilters = ReleaseFilters(), val sort: ReleaseSort = ReleaseSort.Recommended,
+    val russianOverride: Boolean? = null,
     val starting: Boolean = false, val adding: String? = null, val added: Set<String> = emptySet(),
     val actionError: TorrentActionError? = null, val searchError: Boolean = false,
     val files: List<TorrentFile> = emptyList(), val fileHash: String? = null, val play: TorrentPlayback? = null, val source: TorrentSearchSource = TorrentSearchSource.Builtin) {
     val searching get() = !searchError && (starting || snapshot.searching)
+    val preferRussian get() = russianOverride ?: options.preferRussian
 }
 class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private val actions: TorrentSearchActions,
     private val saved: SavedStateHandle,
@@ -49,6 +51,10 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
             saved.get<String>("torrentCatalogMetadata")?.let { runCatching { Metadata.from(JSONObject(it)) }.getOrNull() }) }
     }
     fun open(target: SearchTarget, source: TorrentSearchSource = TorrentSearchSource.Builtin, catalogMetadata: Metadata? = null) {
+        start(target, source, catalogMetadata, TorrentSearchUi())
+    }
+
+    private fun start(target: SearchTarget, source: TorrentSearchSource, catalogMetadata: Metadata?, previous: TorrentSearchUi) {
         searchJob?.cancel(); actionJob?.cancel(); val version = ++generation
         this.catalogMetadata = catalogMetadata
         saved["torrentCatalogMetadata"] = catalogMetadata?.json()?.toString()
@@ -57,7 +63,11 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
         saved["torrentEndYear"] = target.seriesEndYear
         saved["torrentImdbId"] = target.imdbId
         saved["torrentTransliterations"] = ArrayList(target.aliases.filter { it.transliteration }.map { it.title })
-        mutable.value = TorrentSearchUi(target=target,queries=target.queries(),starting=true,source=source)
+        val filters = if (source == previous.source) previous.filters
+            else previous.filters.copy(values = previous.filters.values - ReleaseFacet.Source)
+        mutable.value = TorrentSearchUi(target = target, queries = target.queries(), starting = true, source = source,
+            options = previous.options, filters = filters, sort = previous.sort, russianOverride = previous.russianOverride,
+            added = previous.added)
         searchJob = viewModelScope.launch {
             try {
                 val searchEngine = when (source) {
@@ -72,7 +82,7 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
                             unifiedEngine.providers.map { provider -> provider.id } - engine.providers.map { provider -> provider.id }.toSet()))
                         TorrentSearchSource.Builtin -> it
                     }
-                }.normalized()
+                }.let { config -> previous.russianOverride?.let { config.copy(preferRussian = it) } ?: config }.normalized()
                 val queryTarget=if(searchEngine.providers.any { it.enabled && target.type in it.types && config.enabledProviders?.contains(it.id) != false })prepare(target,config)else target
                 if(version!=generation)return@launch
                 mutable.update { it.copy(options=config,queries=queryTarget.queries(config.titleMode, config.preferRussian, config.preferredTitleLanguages)) }
@@ -88,11 +98,22 @@ class TorrentSearchViewModel(private val engine: TorrentSearchEngine, private va
     }
     fun filter(filters: ReleaseFilters) { mutable.update { it.copy(filters = filters) } }
     fun sort(sort: ReleaseSort) { mutable.update { it.copy(sort = sort) } }
-    fun source(source: TorrentSearchSource) {
-        if (state.value.adding == null && state.value.source != source)
-            state.value.target?.let { open(it, source, catalogMetadata) }
+    fun toggleRussian() { mutable.update { it.copy(russianOverride = !it.preferRussian) } }
+    fun jackettAvailable(): Boolean {
+        val type = state.value.target?.type ?: return false
+        return jackettEngine?.providers?.any { it.enabled && type in it.types } == true
     }
-    fun retry() { if(state.value.adding==null) state.value.target?.let { open(it, state.value.source, catalogMetadata) } }
+
+    fun source(source: TorrentSearchSource) {
+        val previous = state.value
+        if (previous.adding == null && previous.source != source &&
+            (source != TorrentSearchSource.Jackett || jackettAvailable()))
+            previous.target?.let { start(it, source, catalogMetadata, previous) }
+    }
+    fun retry() {
+        val previous = state.value
+        if (previous.adding == null) previous.target?.let { start(it, previous.source, catalogMetadata, previous) }
+    }
     fun close() {
         generation++; searchJob?.cancel(); actionJob?.cancel(); saved["torrentTitle"] = null
         catalogMetadata = null; saved["torrentCatalogMetadata"] = null
