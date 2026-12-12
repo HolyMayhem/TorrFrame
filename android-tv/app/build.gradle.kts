@@ -24,8 +24,8 @@ fun telemetryEndpointValue(variable: String): String = providers.environmentVari
     .takeIf { it.length <= 512 && it.all { char -> char.code in 33..126 && char != '"' && char != '\\' } }.orEmpty()
 
 val supportedServerAbis = mapOf(
-    "arm64-v8a" to "27fc76161b1fcab64b6f71bb7d62ff7178061624a957f4dcbe66c566f5b54a42",
-    "armeabi-v7a" to "816a44e35f6e8802eb52bfa65263da44611b4b36e62b0b517decaf20f2ac5689",
+    "arm64-v8a" to "168045641261c30cef6ce035ad0d14cda74b143f242f844a0733b04680401522",
+    "armeabi-v7a" to "b0268b7394aa070b9272d94314dddc39d986f20dffb7ce582514a301fe15f486",
 )
 val matrixManifest = JsonSlurper().parse(rootProject.file("torrserver-manifest.json")) as Map<*, *>
 val matrixVersion = matrixManifest["version"] as String
@@ -75,8 +75,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 34
-        versionName = "2.1.4"
+        versionCode = 35
+        versionName = "2.1.5"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         buildConfigField("String", "MATRIX_VERSION", "\"$matrixVersion\"")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)
@@ -162,6 +162,8 @@ dependencies {
 val verifyTorrServer by tasks.registering {
     val binaries = selectedServerAbis.associateWith { abi -> layout.projectDirectory.file("src/main/jniLibs/$abi/libtorrserver.so") }
     inputs.files(binaries.values)
+    inputs.property("matrixVersion", matrixVersion)
+    inputs.property("binaryDigests", supportedServerAbis)
     doLast {
         binaries.forEach { (abi, binary) ->
             val digest = MessageDigest.getInstance("SHA-256")
@@ -170,7 +172,7 @@ val verifyTorrServer by tasks.registering {
                 while (true) { val n = input.read(buffer); if(n < 0) break; digest.update(buffer,0,n) }
             }
             check(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == supportedServerAbis.getValue(abi)) {
-                "The bundled $abi TorrServer does not match the pinned official MatriX.146.1 release."
+                "The bundled $abi TorrServer does not match the pinned official $matrixVersion release."
             }
         }
     }

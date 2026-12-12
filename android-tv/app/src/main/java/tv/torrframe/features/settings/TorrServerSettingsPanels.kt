@@ -146,9 +146,9 @@ import tv.torrframe.ui.theme.*
                 TvAction(stringResource(R.string.engine_save), enabled = state.engine != null, modifier = Modifier.testTag("engine:save")) {
                     if (!state.busy) { if (state.edits.isNotEmpty()) confirm = "save" else vm.saveEngine() }
                 }
-                TvAction(stringResource(R.string.engine_reset), enabled = state.engine != null && state.engineVersion == "MatriX.146.1",
+                TvAction(stringResource(R.string.engine_reset), enabled = state.engine != null && EngineSettings.canReset(state.engineVersion),
                     modifier = Modifier.testTag("engine:reset")) { if (!state.busy) confirm = "reset" }
-                if (state.engineVersion.isNotEmpty() && state.engineVersion != "MatriX.146.1")
+                if (state.engineVersion.isNotEmpty() && !EngineSettings.canReset(state.engineVersion))
                     TvText(stringResource(R.string.engine_reset_unavailable), color = Muted)
                 if (state.engine == null) TvText(stringResource(R.string.engine_empty), color = Muted)
             } }

@@ -30,8 +30,8 @@ the Android patches from libvlcjni.
 https://code.videolan.org/videolan/libvlcjni/-/tree/0c32e70aff29b01a67f5c734f9f7fd72070bbe7b
 https://code.videolan.org/videolan/vlc/-/tree/84177b2273abc5c4300234e6e18b55a4d2dd5a03
 
-The embedded TorrServer is the unmodified YouROK Android release MatriX.146.1
+The embedded TorrServer is the unmodified YouROK Android release MatriX.152
 for ARM64 and ARMv7, distributed under GPL-3.0. See TorrServer-GPL-3.0.txt.
 Official binaries and corresponding source archive:
-https://github.com/YouROK/TorrServer/releases/tag/MatriX.146.1
-https://github.com/YouROK/TorrServer/archive/refs/tags/MatriX.146.1.tar.gz
+https://github.com/YouROK/TorrServer/releases/tag/MatriX.152
+https://github.com/YouROK/TorrServer/archive/refs/tags/MatriX.152.tar.gz

@@ -32,7 +32,7 @@ internal enum class TelemetryCounter(val field: String) {
 }
 
 internal const val DAILY_COUNTER_LIMIT = 255
-internal const val EMBEDDED_MATRIX = "MatriX.146.1"
+internal const val EMBEDDED_MATRIX = BuildConfig.MATRIX_VERSION
 
 data class TelemetryAppearance(val language: String, val theme: String, val accent: String, val scale: Int) {
     internal fun dimensions(device: DeviceSnapshot) = TelemetryDimensions(

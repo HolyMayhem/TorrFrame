@@ -58,7 +58,7 @@ object RemoteJson {
             }).put("error", if (local && process is ServerState.Error) process.message else "")
     }
     fun engine(graph: AppGraph, version: String, json: JSONObject) = JSONObject().put("address", graph.settings.state.value.torrServerUrl)
-        .put("version", version).put("canReset", version == "MatriX.146.1").put("fields", JSONArray(EngineSettings.fields.filter { it.supported(json) }.map { field ->
+        .put("version", version).put("canReset", EngineSettings.canReset(version)).put("fields", JSONArray(EngineSettings.fields.filter { it.supported(json) }.map { field ->
             JSONObject().put("key", field.key).put("label", graph.app.uiString(field.label)).put("hint", graph.app.uiString(field.hint))
                 .put("labelRu", graph.app.withUiLanguage("ru").getString(field.label)).put("labelEn", graph.app.withUiLanguage("en").getString(field.label))
                 .put("hintRu", graph.app.withUiLanguage("ru").getString(field.hint)).put("hintEn", graph.app.withUiLanguage("en").getString(field.hint))

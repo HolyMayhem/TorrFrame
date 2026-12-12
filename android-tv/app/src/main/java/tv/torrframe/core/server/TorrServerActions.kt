@@ -109,7 +109,8 @@ class TorrServerActions(private val context: Context, private val store: Setting
     suspend fun resetEngine(address: String): EngineResult = applicationMutation {
         idle(); check(address == store.state.value.torrServerUrl)
         val api = target()
-        if (withTimeout(12_000) { api.version() } != "MatriX.146.1") throw ApplicationActionFailure(R.string.server_api_unsupported)
+        if (!EngineSettings.canReset(withTimeout(12_000) { api.version() }))
+            throw ApplicationActionFailure(R.string.server_api_unsupported)
         api.resetSettings(); val actual = api.settings()
         try { EngineSettings.verify(EngineSettings.merge(actual, EngineSettings.defaults), actual, EngineSettings.defaults.keys) }
         catch (_: IllegalStateException) { throw ApplicationActionFailure(R.string.engine_not_saved) }

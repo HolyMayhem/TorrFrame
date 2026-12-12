@@ -71,7 +71,7 @@
     <string name="engine_reset_confirm">Restore default settings?</string>
     <string name="engine_reset_warning">TorrServer will reset all engine settings, including those not shown here, and recreate the torrent engine. Active torrents will be reset. This operation runs on the selected server.</string>
     <string name="engine_reset_action">Restore</string>
-    <string name="engine_reset_unavailable">API reset is verified for MatriX.146.1. Use the web interface for other versions.</string>
+    <string name="engine_reset_unavailable">Open the TorrServer web interface to reset the settings for this version.</string>
     <string name="engine_apply_confirm">Apply server settings?</string>
     <string name="engine_apply_warning">The server will recreate the torrent engine and reset active torrents, including those used by other clients. Playback will be interrupted. A full process restart is usually unnecessary.</string>
     <string name="engine_apply_action">Apply</string>

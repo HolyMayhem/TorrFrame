@@ -71,7 +71,7 @@
     <string name="engine_reset_confirm">Восстановить значения по умолчанию?</string>
     <string name="engine_reset_warning">TorrServer сбросит все параметры движка, включая не показанные на этом экране, и пересоздаст Torrent-движок. Активные раздачи будут сброшены. Операция выполняется на выбранном сервере.</string>
     <string name="engine_reset_action">Восстановить</string>
-    <string name="engine_reset_unavailable">Сброс через API подтверждён для MatriX.146.1. Для другой версии используйте её веб-интерфейс.</string>
+    <string name="engine_reset_unavailable">Для сброса настроек этой версии откройте веб-интерфейс TorrServer.</string>
     <string name="engine_apply_confirm">Применить параметры сервера?</string>
     <string name="engine_apply_warning">Сервер пересоздаст Torrent-движок и сбросит активные раздачи, в том числе у других клиентов. Просмотр будет прерван. Полный перезапуск процесса обычно не требуется.</string>
     <string name="engine_apply_action">Применить</string>

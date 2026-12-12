@@ -3,7 +3,7 @@ package tv.torrframe.core.server
 import org.json.JSONObject
 import tv.torrframe.R
 
-/** Fields and units verified against YouROK/TorrServer tag MatriX.146.1. */
+/** Fields and units verified against YouROK/TorrServer MatriX.146.1 and MatriX.152. */
 data class EngineField(val key: String, val label: Int, val hint: Int, val minimum: Long = 0,
     val maximum: Long = 0, val scale: Long = 1, val boolean: Boolean = false) {
     fun supported(json: JSONObject): Boolean = if (boolean) json.opt(key) is Boolean else json.opt(key) is Number
@@ -17,6 +17,10 @@ data class EngineField(val key: String, val label: Int, val hint: Int, val minim
     }
 }
 object EngineSettings {
+    private val resetVersions = setOf("MatriX.146.1", "MatriX.152")
+
+    fun canReset(version: String) = version in resetVersions
+
     val fields = listOf(
         EngineField("CacheSize", R.string.engine_cache, R.string.engine_cache_hint, 16, 4096, 1024L * 1024),
         EngineField("ReaderReadAHead", R.string.engine_read_ahead, R.string.engine_read_ahead_hint, 5, 100),
