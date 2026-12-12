@@ -43,8 +43,9 @@ internal fun Modifier.settingsBackdrop(panelStart: Float, reveal: Float, blurDp:
 // Blend a lightly blurred band into a stronger one before the drawer edge.
 private data class BlurBand(val start: Float, val end: Float)
 
-private fun softBand(edge: Float) = BlurBand(edge - .26f, edge - .08f)
-private fun strongBand(edge: Float) = BlurBand(edge - .15f, edge + .025f)
+// Keep the fade the same physical width at every viewport size.
+private fun softBand(edge: Float, density: Float) = BlurBand(edge - 144f * density, edge - 42f * density)
+private fun strongBand(edge: Float, density: Float) = BlurBand(edge - 86f * density, edge + 12f * density)
 private val fadePositions = floatArrayOf(0f, .25f, .50f, .75f, 1f)
 private val fadeOpacity = floatArrayOf(0f, .15625f, .50f, .84375f, 1f)
 private const val SoftRadius = .32f
@@ -55,17 +56,17 @@ private fun Modifier.nativeSettingsBlur(edge: Float, reveal: Float, blurDp: Floa
     val width = size.width
     if (width > 0) {
         val original = RenderEffect.createOffsetEffect(0f, 0f)
-        val soft = maskedNativeBlur(radius * SoftRadius, softBand(edge), width)
-        val strong = maskedNativeBlur(radius, strongBand(edge), width)
+        val soft = maskedNativeBlur(radius * SoftRadius, softBand(edge * width, density))
+        val strong = maskedNativeBlur(radius, strongBand(edge * width, density))
         val softened = RenderEffect.createBlendModeEffect(original, soft, AndroidBlendMode.SRC_OVER)
         renderEffect = RenderEffect.createBlendModeEffect(softened, strong, AndroidBlendMode.SRC_OVER).asComposeRenderEffect()
     }
 }
 
 @RequiresApi(31)
-private fun maskedNativeBlur(radius: Float, band: BlurBand, width: Float): RenderEffect {
+private fun maskedNativeBlur(radius: Float, band: BlurBand): RenderEffect {
     val mask = LinearGradient(
-        band.start * width, 0f, band.end * width, 0f,
+        band.start, 0f, band.end, 0f,
         IntArray(fadeOpacity.size) { (fadeOpacity[it] * 255).roundToInt() shl 24 }, fadePositions, Shader.TileMode.CLAMP,
     )
     val gaussian = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
@@ -117,15 +118,15 @@ private fun Modifier.cachedSettingsBlur(edge: Float, reveal: Float, blurDp: Floa
 
         blurred?.let { (soft, strong) ->
             val opacity = reveal * readyAlpha
-            drawBlurBand(soft, softBand(edge), opacity, layerPaint)
-            drawBlurBand(strong, strongBand(edge), opacity, layerPaint)
+            drawBlurBand(soft, softBand(edge * size.width, density), opacity, layerPaint)
+            drawBlurBand(strong, strongBand(edge * size.width, density), opacity, layerPaint)
         }
     }
 }
 
 private fun DrawScope.drawBlurBand(image: ImageBitmap, band: BlurBand, alpha: Float, paint: Paint) {
-    val start = band.start * size.width
-    val end = band.end * size.width
+    val start = band.start
+    val end = band.end
     val left = start.coerceAtLeast(0f)
     if (left >= size.width) return
     val colors = Array(fadePositions.size) { fadePositions[it] to Color.Black.copy(alpha = fadeOpacity[it] * alpha) }

@@ -1,5 +1,7 @@
 package tv.torrframe.features.player
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +31,9 @@ import tv.torrframe.ui.theme.*
         TvText(stringResource(R.string.player_choose), style = MaterialTheme.typography.headlineSmall)
         if (message.isNotBlank()) TvText(message, color = Muted, translate = false)
         if (players.isEmpty()) TvText(stringResource(R.string.player_none), color = Muted)
-        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(4.dp),
+        val listState = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f, fill = false)
+            .scrollEdgeFade(listState, vertical = true, background = SurfaceContainer), state = listState, contentPadding = PaddingValues(4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (includeInternal) item("internal") {
                 TvAction(stringResource(R.string.player_internal), enabled = !busy,

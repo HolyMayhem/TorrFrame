@@ -1,5 +1,7 @@
 package tv.torrframe.features.metadata
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +37,9 @@ import tv.torrframe.ui.theme.*
     Dialog(onDismissRequest = dismiss) {
         Column(Modifier.width(660.dp).heightIn(max = 450.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TvBackAction(Modifier.focusRequester(focus), dismiss)
-            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val listState = rememberLazyListState()
+            LazyColumn(Modifier.weight(1f, fill = false)
+                .scrollEdgeFade(listState, vertical = true, background = SurfaceContainer), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     EditField(stringResource(R.string.metadata_rename), item.title, russian = true) { title -> action { editor.rename(item.hash, title) } }
                     EditField(stringResource(R.string.metadata_query), query, russian = true) { query = it }

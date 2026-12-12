@@ -1,5 +1,8 @@
 package tv.torrframe.features.settings
 
+import android.os.SystemClock
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
@@ -22,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import tv.torrframe.R
 import tv.torrframe.core.telemetry.PrivacySection
 import tv.torrframe.ui.components.LocalUiLanguage
@@ -32,9 +36,13 @@ import tv.torrframe.ui.components.TvBackAction
 import tv.torrframe.ui.components.TvAction
 import tv.torrframe.ui.components.TvText
 import tv.torrframe.ui.components.TvToggle
+import tv.torrframe.ui.components.scrollEdgeFade
 import tv.torrframe.ui.sound.UiDialog
 import tv.torrframe.ui.theme.FocusBorderColor
 import tv.torrframe.ui.theme.Muted
+import tv.torrframe.ui.theme.SurfaceContainer
+
+private const val DISABLE_STATS_DELAY = 10_000L
 
 @Composable internal fun TelemetrySettings(controller: TelemetryController) {
     val consent by controller.consent.collectAsStateWithLifecycle()
@@ -45,6 +53,7 @@ import tv.torrframe.ui.theme.Muted
     val language = LocalUiLanguage.current
     var report by remember { mutableStateOf<List<PrivacySection>?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var disableAt by rememberSaveable { mutableLongStateOf(0L) }
     fun change(operation: suspend () -> Boolean) {
         if (working) return
         working = true
@@ -62,9 +71,23 @@ import tv.torrframe.ui.theme.Muted
             modifier = Modifier.testTag("telemetry:reset")) { confirmReset = true }
         if (consent != TelemetryConsent.Loading) {
             TvToggle(stringResource(R.string.telemetry_enable), consent == TelemetryConsent.Enabled,
-                Modifier.testTag("telemetry:toggle")) { enabled -> change { controller.choose(enabled) } }
+                Modifier.testTag("telemetry:toggle")) { enabled ->
+                if (!working) {
+                    if (enabled) change { controller.choose(true) }
+                    else disableAt = SystemClock.elapsedRealtime() + DISABLE_STATS_DELAY
+                }
+            }
         }
         if (failed) TvText(stringResource(R.string.settings_operation_failed), color = Muted)
+    }
+    LaunchedEffect(consent) {
+        if (consent != TelemetryConsent.Enabled && consent != TelemetryConsent.Loading) disableAt = 0L
+    }
+    if (disableAt != 0L && consent == TelemetryConsent.Enabled) {
+        DisableStatisticsDialog(disableAt, dismiss = { disableAt = 0L }) {
+            disableAt = 0L
+            change { controller.choose(false) }
+        }
     }
     report?.let { data ->
         val dismiss = { report = null }
@@ -72,8 +95,10 @@ import tv.torrframe.ui.theme.Muted
         UiDialog(onDismissRequest = dismiss) {
             var technical by remember { mutableStateOf<String?>(null) }
             SettingsGroup(stringResource(R.string.telemetry_privacy_screen)) {
+                val scroll = rememberLazyListState()
                 LazyColumn(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .57f).fillMaxWidth()
-                    .testTag("telemetry:summary"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    .scrollEdgeFade(scroll, vertical = true, background = SurfaceContainer)
+                    .testTag("telemetry:summary"), state = scroll, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(data, key = { _, section -> section.title }) { index, section ->
                         var focused by remember { mutableStateOf(false) }
                         val focus = if (index == 0) Modifier.focusRequester(first).testTag("telemetry:first-section") else Modifier
@@ -103,5 +128,36 @@ import tv.torrframe.ui.theme.Muted
         dismiss = { confirmReset = false }, confirmLabel = stringResource(R.string.telemetry_reset_confirm), destructive = true) {
         confirmReset = false
         change { controller.reset() }
+    }
+}
+
+@Composable
+private fun DisableStatisticsDialog(deadline: Long, dismiss: () -> Unit, confirm: () -> Unit) {
+    val keepFocus = remember { FocusRequester() }
+    fun millisLeft() = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+    var seconds by remember(deadline) { mutableIntStateOf(((millisLeft() + 999) / 1000).toInt()) }
+    LaunchedEffect(deadline) {
+        while (true) {
+            val remaining = millisLeft()
+            seconds = ((remaining + 999) / 1000).toInt()
+            if (remaining == 0L) break
+            delay((remaining - 1) % 1000 + 1)
+        }
+    }
+    UiDialog(onDismissRequest = dismiss) {
+        SettingsGroup(stringResource(R.string.telemetry_disable_title)) {
+            TvText(stringResource(R.string.telemetry_disable_explanation), color = Muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvAction(stringResource(R.string.telemetry_keep_enabled), modifier = Modifier.focusRequester(keepFocus),
+                    action = dismiss)
+                val label = if (seconds > 0) stringResource(R.string.telemetry_disable_countdown, seconds)
+                    else stringResource(R.string.telemetry_disable_action)
+                TvAction(label, enabled = seconds == 0, style = tv.torrframe.ui.components.TorrFrameActionStyle.Outlined,
+                    modifier = Modifier.testTag("telemetry:disable-confirm")) {
+                    if (millisLeft() == 0L) confirm()
+                }
+            }
+        }
+        LaunchedEffect(Unit) { withFrameNanos {}; keepFocus.requestFocus() }
     }
 }

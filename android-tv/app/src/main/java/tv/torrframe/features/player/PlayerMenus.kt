@@ -1,5 +1,6 @@
 package tv.torrframe.features.player
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,7 +48,8 @@ internal fun AudioDecoder.title() = if (this == AudioDecoder.Device) R.string.pl
                 TvBackAction(action = back)
                 TvText(stringResource(panel.title()), style = MaterialTheme.typography.headlineSmall)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val scroll = rememberScrollState()
+            Column(Modifier.weight(1f).scrollEdgeFade(scroll, vertical = true, background = SurfaceContainer).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (panel) {
                     PlayerPanel.Audio, PlayerPanel.Subtitles -> {
                         val audio = panel == PlayerPanel.Audio

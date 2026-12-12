@@ -1,5 +1,6 @@
 package tv.torrframe.features.catalog.presentation
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.animation.animateColorAsState
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.animation.core.tween
@@ -147,7 +148,7 @@ import tv.torrframe.ui.theme.*
         }
         return
     }
-    BoxWithConstraints(modifier.fillMaxSize().headerEdgeFade(enabled = scroll.canScrollBackward).testTag("catalog:details")) {
+    BoxWithConstraints(modifier.fillMaxSize().testTag("catalog:details")) {
         // Observe the current theme density even if physical constraints did not change.
         val density = LocalDensity.current
         val viewportWidth = with(density) { constraints.maxWidth.toDp() }
@@ -157,7 +158,7 @@ import tv.torrframe.ui.theme.*
         val cinematicPosterWidth = viewportWidth * .21f
         val largePosterWidth = if (layout.compact) (viewportWidth * .31f).coerceIn(70.dp, 138.dp)
             else (viewportWidth * .21f).coerceIn(144.dp, 208.dp)
-        LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().testTag("catalog:detail:scroll"),
+        LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().scrollEdgeFade(scroll, vertical = true).testTag("catalog:detail:scroll"),
             contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("hero") {
                 // The back button keeps the same composition/focus identity while the layout changes.

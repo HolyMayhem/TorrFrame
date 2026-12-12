@@ -1,5 +1,6 @@
 package tv.torrframe.features.library
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -182,7 +183,7 @@ private sealed interface DetailRow {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().headerEdgeFade(enabled = list.canScrollBackward)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactHeader = isSeries || canGroup
         val heroHeight = if (compactHeader) (maxHeight * .48f).coerceIn(200.dp, 264.dp)
             else (maxHeight * .68f).coerceIn(280.dp, 420.dp)
@@ -214,7 +215,7 @@ private sealed interface DetailRow {
             focusKey = null
             returningTo = null
         }
-        LazyColumn(Modifier.fillMaxSize().testTag("movie:content"), state = list,
+        LazyColumn(Modifier.fillMaxSize().scrollEdgeFade(list, vertical = true).testTag("movie:content"), state = list,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item("hero") { MovieDetailHeader(item, heroHeight, compactHeader, backFocus, watchFocus, back) {
                 FlowRow(Modifier.fillMaxWidth().testTag("movie:actions"),

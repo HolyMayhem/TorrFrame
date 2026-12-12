@@ -592,4 +592,9 @@
     <string name="settings_effective_preload">Search-page preloading · %1$s</string>
     <string name="settings_effective_background">Background checks · %1$s</string>
     <string name="settings_phone_restart">Restart Phone Remote</string>
+    <string name="telemetry_disable_title">Turn off usage statistics?</string>
+    <string name="telemetry_disable_explanation">Anonymous usage statistics help us understand which features people use and identify technical issues. Please keep sharing enabled if you would like to help improve TorrFrame.</string>
+    <string name="telemetry_keep_enabled">Keep sharing</string>
+    <string name="telemetry_disable_countdown">Turn off in %1$d s</string>
+    <string name="telemetry_disable_action">Turn off statistics</string>
 </resources>

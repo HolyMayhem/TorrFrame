@@ -600,4 +600,9 @@
     <string name="settings_effective_preload">Предзагрузка страниц поиска · %1$s</string>
     <string name="settings_effective_background">Частота фоновых проверок · %1$s</string>
     <string name="settings_phone_restart">Перезапустить Phone Remote</string>
+    <string name="telemetry_disable_title">Отключить статистику использования?</string>
+    <string name="telemetry_disable_explanation">Анонимная статистика помогает оценивать востребованность функций и выявлять технические проблемы. Пожалуйста, оставьте её включённой, если готовы помочь развитию TorrFrame.</string>
+    <string name="telemetry_keep_enabled">Оставить включённой</string>
+    <string name="telemetry_disable_countdown">Отключить через %1$d с</string>
+    <string name="telemetry_disable_action">Отключить статистику</string>
 </resources>

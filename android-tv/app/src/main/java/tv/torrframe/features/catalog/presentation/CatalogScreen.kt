@@ -161,7 +161,8 @@ import tv.torrframe.ui.theme.*
                 vm.query(""); entryFocus.requestFocus()
             }
         }
-        val filterScroll = if (layout.television) Modifier else Modifier.horizontalScroll(rememberScrollState())
+        val filters = rememberScrollState()
+        val filterScroll = if (layout.television) Modifier else Modifier.scrollEdgeFade(filters).horizontalScroll(filters)
         Row(Modifier.fillMaxWidth().testTag("catalog:filters").then(filterScroll).focusGroup(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(CatalogFilter.All, CatalogFilter.Movies, CatalogFilter.Series).forEachIndexed { index, filter ->

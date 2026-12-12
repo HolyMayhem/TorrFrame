@@ -1,5 +1,6 @@
 package tv.torrframe.features.updates
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import android.text.format.Formatter
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -156,7 +157,7 @@ private fun CurrentVersionMark() {
             label = "rotation and morph",
         )
     } else null
-    val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Circle) }
+    val morph = remember { Morph(MaterialShapes.SoftBurst, MaterialShapes.Cookie9Sided) }
     val outline = remember { Path() }
     val color = Accent
     Canvas(Modifier.size(40.dp).testTag("updates:version-mark")) {
@@ -233,11 +234,12 @@ private fun ReleaseNotesDialog(version: String, heading: String, notes: ReleaseN
                         UpdateReleaseMetadata(notes.publishedAt, size)
                     }
                 }
+                val scroll = rememberScrollState()
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = noteHeight).background(Surface, TorrFrameShapes.card)
                         .then(if (notesFocused) Modifier.border(2.dp, FocusBorderColor, TorrFrameShapes.card) else Modifier)
                         .onFocusChanged { notesFocused = it.isFocused }
-                        .verticalScroll(rememberScrollState()).focusable().padding(16.dp),
+                        .scrollEdgeFade(scroll, vertical = true, background = Surface).verticalScroll(scroll).focusable().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (notes.title.isNotBlank() && AppReleases.compare(notes.title.removePrefix("TorrFrame "), version) != 0) {

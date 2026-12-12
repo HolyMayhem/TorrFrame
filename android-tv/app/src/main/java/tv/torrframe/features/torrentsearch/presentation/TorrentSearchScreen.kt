@@ -1,5 +1,6 @@
 package tv.torrframe.features.torrentsearch.presentation
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +92,7 @@ import java.util.Locale
             else if(state.snapshot.sources.isEmpty() && !state.searchError) torrentText("No enabled sources support this title. Choose sources in TorrentSearch settings.","Нет включённых источников для этого типа. Выберите их в настройках TorrentSearch.")
             else if(state.searchError || (failed>0 && failed==state.snapshot.sources.size)) torrentText("Search could not finish. Check the source statuses and retry.","Поиск не завершился. Проверьте статусы источников и повторите поиск.")
             else torrentText("No torrents found.","Раздачи не найдены."),color=Muted,modifier=Modifier.testTag("torrentsearch:empty"))
-        LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth().focusRequester(listFocus).onFocusChanged { resultsHaveFocus=it.hasFocus }.focusGroup().testTag("torrentsearch:results"),
+        LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth().scrollEdgeFade(list, vertical = true).focusRequester(listFocus).onFocusChanged { resultsHaveFocus=it.hasFocus }.focusGroup().testTag("torrentsearch:results"),
             contentPadding=PaddingValues(6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             itemsIndexed(snapshot.results,key={ _,row -> row.key }) { index,row ->
                 TorrentRow(row,Modifier.fillMaxWidth()
@@ -239,7 +240,8 @@ private fun size(row: TorrentResult): String {
     Dialog(onDismissRequest=dismiss) {
         Column(Modifier.width(560.dp).heightIn(max=400.dp).background(SurfaceContainer, TorrFrameShapes.dialog).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             TvText(torrentText("Choose a video","Выберите видео"),style=MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            val files = rememberLazyListState()
+            LazyColumn(Modifier.weight(1f).scrollEdgeFade(files, vertical = true, background = SurfaceContainer), state = files, verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(state.files,key={_,file -> file.id}) { index,file ->
                     TvAction(file.path,modifier=Modifier.fillMaxWidth().then(if(index==0)Modifier.focusRequester(first)else Modifier)
                         .testTag("torrentsearch:file:${file.id}")) { vm.chooseFile(file) }

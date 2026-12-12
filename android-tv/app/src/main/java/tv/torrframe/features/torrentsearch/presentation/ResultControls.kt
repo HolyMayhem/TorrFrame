@@ -1,5 +1,7 @@
 package tv.torrframe.features.torrentsearch.presentation
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import tv.torrframe.ui.theme.SurfaceContainer
 import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.background
@@ -43,7 +45,9 @@ internal enum class ResultControl { Filters, Sort, Sources }
                     ResultControl.Sources -> torrentText("Sources", "Источники")
                 }, style = MaterialTheme.typography.titleLarge)
             }
-            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val listState = rememberLazyListState()
+            LazyColumn(Modifier.weight(1f, fill = false)
+                .scrollEdgeFade(listState, vertical = true, background = SurfaceContainer), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (control) {
                     ResultControl.Sort -> items(ReleaseSort.entries) { order ->
                         TvAction(sortLabel(order), selected = state.sort == order, modifier = Modifier.fillMaxWidth().testTag("torrentsearch:sort:${order.name}")) {

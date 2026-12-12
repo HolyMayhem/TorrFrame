@@ -29,10 +29,11 @@ class SettingsBackdropDeviceTest {
 
     @Test fun keepsTheLeftSharpAndSpreadsEdgesWithoutCopies() {
         val reveal = mutableFloatStateOf(0f)
+        val panelStart = mutableFloatStateOf(.76f)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             activity.onActivity {
                 it.setContent {
-                    Canvas(Modifier.fillMaxSize().testTag("backdrop:scene").settingsBackdrop(.76f, reveal.floatValue, 22f)) {
+                    Canvas(Modifier.fillMaxSize().testTag("backdrop:scene").settingsBackdrop(panelStart.floatValue, reveal.floatValue, 22f)) {
                         drawRect(Color.Black)
                         for (x in listOf(.20f, .60f, .86f)) {
                             drawRect(Color.White, Offset(size.width * x - 5f, size.height * .25f),
@@ -66,6 +67,14 @@ class SettingsBackdropDeviceTest {
                     assertTrue("A blurred edge must fade without a displaced copy (offset $offset)", value <= previous + .035f)
                     previous = value
                 }
+            }
+            compose.runOnIdle { panelStart.floatValue = .52f }
+            compose.waitUntil(7_000) {
+                scene.captureToImage().toPixelMap()[middle, y].red < pixels[middle, y].red - .15f
+            }
+            compose.runOnIdle { panelStart.floatValue = .76f }
+            compose.waitUntil(7_000) {
+                scene.captureToImage().toPixelMap()[middle, y].red > pixels[middle, y].red - .04f
             }
 
             val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir

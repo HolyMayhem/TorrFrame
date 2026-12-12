@@ -1,5 +1,6 @@
 package tv.torrframe.onboarding
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
@@ -110,7 +111,9 @@ data class SetupCallbacks(val next: () -> Unit, val back: () -> Unit, val skip: 
                                 slideInVertically(tween(duration)) { if (motion) it / 24 else 0 }) togetherWith
                                 fadeOut(tween(if (motion) 100 else 0)) using SizeTransform(clip = false)
                         }, label = "setupPage") { page ->
-                        Column(Modifier.fillMaxSize().then(if (television) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                        val scroll = rememberScrollState()
+                        Column(Modifier.fillMaxSize().then(if (television) Modifier else Modifier
+                            .scrollEdgeFade(scroll, vertical = true, background = surface).verticalScroll(scroll))
                             .testTag("setup:page:${page.name}"),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             TvText(stringResource(when (page) {

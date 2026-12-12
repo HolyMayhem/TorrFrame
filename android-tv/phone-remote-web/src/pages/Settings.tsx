@@ -381,6 +381,10 @@ function AboutSettings({ state, actions, privacy }: { state: Snapshot; actions: 
   const [documents, setDocuments] = useState<string[] | null>(null);
   const [license, setLicense] = useState({ name: "", content: "" });
   const consent = state.telemetryConsent;
+  const [disableDeadline, setDisableDeadline] = useState<number | null>(null);
+  useEffect(() => {
+    if (consent !== "Enabled") setDisableDeadline(null);
+  }, [consent]);
   async function openLicenses() {
     const result = await run<{ documents: string[] }>("settings.licenses");
     if (result) setDocuments(result.documents);
@@ -414,7 +418,10 @@ function AboutSettings({ state, actions, privacy }: { state: Snapshot; actions: 
         )}</p>
         <Toggle label={t("Статистика использования", "Usage statistics")}
           checked={consent === "Enabled"} disabled={disabled || consent === "Loading"}
-          onChange={(enabled) => void run("privacy.choose", { enabled })} />
+          onChange={(enabled) => {
+            if (enabled) void run("privacy.choose", { enabled: true });
+            else setDisableDeadline(performance.now() + 10_000);
+          }} />
         <div className="button-row">
           <Button disabled={disabled} onClick={() => void run<PrivacyPreview>("privacy.preview", { language: webLanguage() })
             .then((result) => { if (result) setReport(result); })}>
@@ -429,6 +436,12 @@ function AboutSettings({ state, actions, privacy }: { state: Snapshot; actions: 
           </Button>
         </div>
       </Panel>}
+      {disableDeadline !== null && consent === "Enabled" && <DisableStatisticsSheet
+        deadline={disableDeadline} disabled={disabled}
+        close={() => setDisableDeadline(null)} confirm={() => {
+          setDisableDeadline(null);
+          void run("privacy.choose", { enabled: false });
+        }} />}
       {report && <Sheet title={t("Конфиденциальность и статистика", "Privacy and statistics")} close={() => setReport(null)}>
         {report.sections?.map(section => <section key={section.title} className="privacy-section">
           <h3>{section.title}</h3>
@@ -450,6 +463,37 @@ function AboutSettings({ state, actions, privacy }: { state: Snapshot; actions: 
       </Sheet>}
     </>
   );
+}
+function DisableStatisticsSheet({ deadline, disabled, close, confirm }: {
+  deadline: number;
+  disabled: boolean;
+  close: () => void;
+  confirm: () => void;
+}) {
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((deadline - performance.now()) / 1000)));
+  useEffect(() => {
+    let timer: number | undefined;
+    function tick() {
+      const remaining = Math.max(0, deadline - performance.now());
+      setSeconds(Math.ceil(remaining / 1000));
+      if (remaining > 0) timer = window.setTimeout(tick, remaining % 1000 || 1000);
+    }
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+  return <Sheet title={t("Отключить статистику использования?", "Turn off usage statistics?")} close={close}>
+    <p>{t(
+      "Анонимная статистика помогает оценивать востребованность функций и выявлять технические проблемы. Пожалуйста, оставьте её включённой, если готовы помочь развитию TorrFrame.",
+      "Anonymous usage statistics help us understand which features people use and identify technical issues. Please keep sharing enabled if you would like to help improve TorrFrame.",
+    )}</p>
+    <div className="button-row">
+      <Button onClick={close}>{t("Оставить включённой", "Keep sharing")}</Button>
+      <Button disabled={disabled || seconds > 0} onClick={() => { if (performance.now() >= deadline) confirm(); }}>
+        {seconds > 0 ? t("Отключить через " + seconds + " с", "Turn off in " + seconds + " s")
+          : t("Отключить статистику", "Turn off statistics")}
+      </Button>
+    </div>
+  </Sheet>;
 }
 function ServerSettings({
   state,

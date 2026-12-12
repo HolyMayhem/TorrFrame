@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -131,13 +130,14 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                         category == null -> (maxWidth * .30f).coerceIn(300.dp, 400.dp)
                         else -> (maxWidth * .34f).coerceIn(360.dp, 480.dp)
                     }.coerceAtMost((maxWidth - horizontalEdge * 2).coerceAtLeast(0.dp))
-                    val drawerWidth by animateDpAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
-                    val reveal by animateFloatAsState(if (visible.targetState) 1f else 0f, tween(motionDuration), label = "settingsReveal")
-                    SideEffect {
-                        backdrop(1f - (drawerWidth + horizontalEdge) / maxWidth.coerceAtLeast(1.dp), reveal)
+                    val drawerWidth = animateDpAsState(targetWidth, tween(motionDuration), label = "settingsWidth")
+                    val reveal = animateFloatAsState(if (visible.targetState) 1f else 0f, tween(motionDuration), label = "settingsReveal")
+                    val publishBackdrop by rememberUpdatedState(backdrop)
+                    LaunchedEffect(maxWidth, horizontalEdge, drawerWidth, reveal) {
+                        snapshotFlow { 1f - (drawerWidth.value + horizontalEdge) / maxWidth.coerceAtLeast(1.dp) to reveal.value }
+                            .collect { (edge, progress) -> publishBackdrop(edge, progress) }
                     }
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(
-                        Color.Black.copy(alpha = .14f * reveal), Color.Black.copy(alpha = .42f * reveal))))
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .22f * reveal.value))
                         .pointerInput(Unit) { detectTapGestures { close() } })
                     AnimatedVisibility(visibleState = visible, modifier = Modifier.align(Alignment.TopEnd)
                         .padding(horizontal = horizontalEdge, vertical = verticalEdge),
@@ -145,7 +145,7 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                         exit = slideOutHorizontally(tween(motionDuration)) { it + slideEdge }) {
                         val shape = TorrFrameShapes.panel
                         val pageEntrance = contentEntrance(category to engineOpen)
-                        Column(Modifier.heightIn(max = drawerHeight).width(drawerWidth).testTag("settings:drawer")
+                        Column(Modifier.heightIn(max = drawerHeight).width(drawerWidth.value).testTag("settings:drawer")
                             .onFocusChanged { panelHasFocus = it.hasFocus }.focusGroup()
                             .shadow(8.dp, shape, clip = false).clip(shape).background(Surface)
                             .padding(TorrFrameSpacing.medium),
@@ -163,7 +163,9 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                         style = MaterialTheme.typography.titleLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
                                 }
                                 if (category == null) {
-                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance).testTag("settings:categories"), state = categoriesState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance)
+                                        .scrollEdgeFade(categoriesState, vertical = true, background = Surface)
+                                        .testTag("settings:categories"), state = categoriesState,
                                         verticalArrangement = Arrangement.spacedBy(TorrFrameSpacing.segmentGap),
                                         contentPadding = PaddingValues(TorrFrameSpacing.xs)) {
                                         itemsIndexed(categories, key = { _, value -> value.name }) { index, value ->
@@ -195,7 +197,9 @@ enum class SettingsCategory(val title: Int, val parent: SettingsCategory? = null
                                     val page = category!!
                                     val children = SettingsCategory.entries.filter { it.parent == page }
                                     val pageState = rememberLazyListState()
-                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance).testTag("settings:detail:${page.name}"), state = pageState,
+                                    LazyColumn(Modifier.weight(1f, fill = false).then(pageEntrance)
+                                        .scrollEdgeFade(pageState, vertical = true, background = Surface)
+                                        .testTag("settings:detail:${page.name}"), state = pageState,
                                         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                                         item("message") { Message(state.message) }
                                         if (localNetworkPermission != null && page in setOf(

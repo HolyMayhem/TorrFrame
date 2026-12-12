@@ -1,5 +1,7 @@
 package tv.torrframe.features.home
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -47,11 +49,14 @@ import tv.torrframe.ui.theme.TvDimensions
         }; return
     }
     val columns = LocalTvLayout.current.libraryColumns
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+    val sections = rememberLazyListState()
+    LazyColumn(Modifier.scrollEdgeFade(sections, vertical = true), state = sections, verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
         val watching = items.filter { it.inProgress }.take(20)
         if (watching.isNotEmpty()) {
             item { Text("Continue Watching", style = MaterialTheme.typography.headlineSmall) }
-            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(8.dp)) {
+            item {
+                val row = rememberLazyListState()
+                LazyRow(Modifier.scrollEdgeFade(row), state = row, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(8.dp)) {
                 items(watching, key = { it.hash }) { item -> Poster(item,
                     Modifier.width(TvDimensions.posterWidth).then(if(lastFocus == "continue:${item.hash}") Modifier.focusRequester(focus) else Modifier),
                     focused = { lastFocus = "continue:${item.hash}" }) { open(item.hash) } }

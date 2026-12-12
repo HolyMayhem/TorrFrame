@@ -1,5 +1,7 @@
 package tv.torrframe.phoneRemote.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,7 +42,9 @@ import tv.torrframe.ui.theme.*
             TvText(stringResource(R.string.phone_devices_hint), color = Muted, style = MaterialTheme.typography.bodySmall, translate = false)
             if (devices.isEmpty()) TvText(stringResource(R.string.phone_no_devices), color = Muted, translate = false)
             if (error) TvText(stringResource(R.string.phone_operation_failed), color = Muted, translate = false)
-            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val listState = rememberLazyListState()
+            LazyColumn(Modifier.weight(1f, fill = false)
+                .scrollEdgeFade(listState, vertical = true, background = SurfaceContainer), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(devices, key = { it.id }) { session ->
                     Row(Modifier.fillMaxWidth().background(SurfaceSecondary, TorrFrameShapes.card).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {

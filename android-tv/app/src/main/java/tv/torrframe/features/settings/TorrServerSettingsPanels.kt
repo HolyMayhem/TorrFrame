@@ -1,5 +1,7 @@
 package tv.torrframe.features.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import tv.torrframe.ui.components.scrollEdgeFade
 import tv.torrframe.ui.sound.UiBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -136,7 +138,8 @@ import tv.torrframe.ui.theme.*
         }
         TvText(state.settings.torrServerUrl, color = Muted)
         ServerOperationStatus(state)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val listState = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).scrollEdgeFade(listState, vertical = true, background = Surface), state = listState, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("actions") { SettingsGroup(stringResource(R.string.engine_title)) {
                 TvText(stringResource(R.string.engine_warning), color = Muted)
                 TvAction(stringResource(R.string.engine_reload), modifier = Modifier.testTag("engine:reload"), action = vm::loadEngine)

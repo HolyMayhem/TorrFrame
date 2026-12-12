@@ -1,5 +1,6 @@
 package tv.torrframe.features.library
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -198,7 +199,8 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * .92f)
                 .background(SurfaceContainer, TorrFrameShapes.dialog).padding(if (television) 24.dp else 16.dp).testTag(tag),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().then(scrollNavigation).verticalScroll(scroll),
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().then(scrollNavigation)
+                    .scrollEdgeFade(scroll, vertical = true, background = SurfaceContainer).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {

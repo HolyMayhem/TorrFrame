@@ -80,21 +80,21 @@ class TelemetryPrivacyDeviceTest {
         node(provider).assertIsFocused()
         press(KeyEvent.KEYCODE_BACK)
         node("settings:category:Search").assertIsFocused()
-        node("settings:categories").performScrollToNode(hasTestTag("settings:category:App"))
-        focusAndClick("settings:category:App")
-        val app = node("settings:detail:App")
+        node("settings:categories").performScrollToNode(hasTestTag("settings:category:Performance"))
+        focusAndClick("settings:category:Performance")
+        val app = node("settings:detail:Performance")
         app.assertExists()
         capture("settings-app.png")
         app.performScrollToNode(hasTestTag("performance:profile:Automatic"))
         node("performance:profile:Automatic").assertIsDisplayed()
         press(KeyEvent.KEYCODE_BACK)
-        node("settings:category:App").assertIsFocused()
-        node("settings:categories").performScrollToNode(hasTestTag("settings:category:Metadata"))
-        focusAndClick("settings:category:Metadata")
+        node("settings:category:Performance").assertIsFocused()
+        node("settings:categories").performScrollToNode(hasTestTag("settings:category:Catalog"))
+        focusAndClick("settings:category:Catalog")
         val previous = device.settings.state.value.metadataOrder
         val first = previous.first()
         try {
-            node("settings:detail:Metadata").performScrollToNode(hasTestTag("priority:$first"))
+            node("settings:detail:Catalog").performScrollToNode(hasTestTag("priority:$first"))
             focusAndClick("priority:$first")
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
             tv.waitUntil(5_000) { device.settings.state.value.metadataOrder.getOrNull(1) == first }
@@ -118,18 +118,18 @@ class TelemetryPrivacyDeviceTest {
         assertTrue(device.ready.isCompleted)
     }
 
-    @Test fun aboutShowsPrivacyAndPreviewWithoutChangingConsent() {
+    @Test fun privacyShowsPreviewWithoutChangingConsent() {
         tv.waitUntil(20_000) { exists("setup:skip") || exists("nav:Settings") }
         if (exists("setup:skip")) focusAndClick("setup:skip")
         tv.waitUntil(16_000) { exists("nav:Settings") }
         assertFalse(exists("telemetry:offer:decline"))
         assertFalse(exists("setup:privacy:decline"))
         focusAndClick("nav:Settings")
-        val category = "settings:category:About"
+        val category = "settings:category:Privacy"
         node("settings:categories").performScrollToNode(hasTestTag(category))
         focusAndClick(category)
         val graph = (tv.activity.application as TorrFrameApplication).graph
-        val about = node("settings:detail:About")
+        val about = node("settings:detail:Privacy")
         about.performScrollToNode(hasTestTag("telemetry:toggle"))
         node("telemetry:toggle").assertIsDisplayed()
         val consent = graph.telemetry.consent.value
@@ -147,6 +147,37 @@ class TelemetryPrivacyDeviceTest {
         tv.onAllNodes(hasText("installationID", substring = true)).assertCountEquals(0)
         assertEquals(consent, graph.telemetry.consent.value)
         capture("telemetry-preview.png")
+    }
+
+    @Test fun disablingUsageStatisticsRequiresWaitingAndExplicitConfirmation() {
+        val graph = (tv.activity.application as TorrFrameApplication).graph
+        tv.waitUntil(20_000) { exists("setup:skip") || exists("nav:Settings") }
+        if (exists("setup:skip")) focusAndClick("setup:skip")
+        tv.waitUntil(16_000) { exists("nav:Settings") }
+        val previouslyEnabled = graph.telemetry.consent.value == TelemetryConsent.Enabled
+        try {
+            assertTrue(kotlinx.coroutines.runBlocking { graph.telemetry.choose(true) })
+            focusAndClick("nav:Settings")
+            val category = "settings:category:Privacy"
+            node("settings:categories").performScrollToNode(hasTestTag(category))
+            focusAndClick(category)
+            node("settings:detail:Privacy").performScrollToNode(hasTestTag("telemetry:toggle"))
+            val disable = "telemetry:disable-confirm"
+            focusAndClick("telemetry:toggle")
+            node(disable).assertIsNotEnabled()
+            press(KeyEvent.KEYCODE_BACK)
+            assertEquals(TelemetryConsent.Enabled, graph.telemetry.consent.value)
+            focusAndClick("telemetry:toggle")
+            node(disable).assertIsNotEnabled()
+            tv.waitUntil(13_000) {
+                try { node(disable).assertIsEnabled(); true } catch (_: AssertionError) { false }
+            }
+            assertEquals(TelemetryConsent.Enabled, graph.telemetry.consent.value)
+            focusAndClick(disable)
+            tv.waitUntil(5_000) { graph.telemetry.consent.value == TelemetryConsent.Disabled }
+        } finally {
+            if (previouslyEnabled) kotlinx.coroutines.runBlocking { graph.telemetry.choose(true) }
+        }
     }
 }
 

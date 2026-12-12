@@ -1,5 +1,6 @@
 package tv.torrframe.features.catalog.presentation
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +63,7 @@ import tv.torrframe.ui.theme.*
                 TvBackAction(action = dismiss)
                 TvText(catalogText("Genres", "Жанры"), style = MaterialTheme.typography.headlineSmall)
             }
-            LazyColumn(Modifier.weight(1f).testTag("catalog:genres-list"), state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f).scrollEdgeFade(list, vertical = true, background = Surface).testTag("catalog:genres-list"), state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(genres, key = { it.name }) { filter ->
                     TvQuietAction(filterTitle(filter), selected = current == filter,
                         modifier = Modifier.fillMaxWidth().then(if (filter == initial) Modifier.focusRequester(entry) else Modifier)

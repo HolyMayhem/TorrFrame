@@ -1,5 +1,6 @@
 package tv.torrframe.features.library
 
+import tv.torrframe.ui.components.scrollEdgeFade
 import tv.torrframe.ui.theme.TorrFrameShapes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
@@ -76,7 +77,8 @@ import tv.torrframe.ui.theme.LocalTvLayout
             header(Modifier.weight(1f))
             actions()
         }
-        if (state.items.isNotEmpty() || (openList != null && state.savedLists.isNotEmpty())) Row(Modifier.fillMaxWidth().then(if (layout.television) Modifier else Modifier.horizontalScroll(rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val filters = rememberScrollState()
+        if (state.items.isNotEmpty() || (openList != null && state.savedLists.isNotEmpty())) Row(Modifier.fillMaxWidth().then(if (layout.television) Modifier else Modifier.scrollEdgeFade(filters).horizontalScroll(filters)), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.items.isNotEmpty()) listOf("All", "Movies", "TV Shows").forEach { value ->
                 TvQuietAction(value, selected = value == filter, underline = true) { filter = value }
             }
@@ -124,7 +126,7 @@ import tv.torrframe.ui.theme.LocalTvLayout
         if (items.isEmpty()) Text("No titles match this filter.")
         LazyVerticalGrid(columns = if (layout.television) GridCells.Adaptive(TvDimensions.posterWidth) else GridCells.Fixed(layout.libraryColumns), state = grid,
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(8.dp), modifier = Modifier.weight(1f)) {
+            contentPadding = PaddingValues(8.dp), modifier = Modifier.weight(1f).scrollEdgeFade(grid, vertical = true)) {
             items(items, key = { it.hash }) { item -> Poster(item,
                 if (item.hash == focused) Modifier.focusRequester(requester) else Modifier,
                 focused = { focused = item.hash }, onLongClick = { if (!state.busy) removing = item }) { open(item.hash) } }
