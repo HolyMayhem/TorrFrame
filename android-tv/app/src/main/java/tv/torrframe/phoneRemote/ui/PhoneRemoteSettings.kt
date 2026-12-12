@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
@@ -96,7 +97,8 @@ import tv.torrframe.ui.theme.*
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TvText(stringResource(R.string.phone_title), style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(210.dp).background(androidx.compose.ui.graphics.Color.White, TorrFrameShapes.field), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(210.dp).clip(TorrFrameShapes.field).background(androidx.compose.ui.graphics.Color.White),
+                    contentAlignment = Alignment.Center) {
                     image?.let { Image(it.asImageBitmap(), contentDescription = stringResource(R.string.phone_qr), modifier = Modifier.fillMaxSize()) }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {

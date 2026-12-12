@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import coil3.compose.AsyncImagePainter
@@ -99,11 +100,12 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
         focusedContainer = SurfaceSecondary, focusedContent = TextPrimary, focusedOutline = Accent)
     val playFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
-    Row(Modifier.fillMaxWidth().background(Surface, shape), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.fillMaxWidth().background(Surface, shape)) {
         motion.LabeledButton(onClick = { motion.activate(); play() }, enabled = enabled,
-            modifier = modifier.weight(1f).focusRequester(playFocus).focusProperties { right = infoFocus }
+            modifier = modifier.fillMaxWidth().focusRequester(playFocus).focusProperties { right = infoFocus }
                 .then(motion.modifier).then(motion.pointerClick(enabled, action = play)),
-            shape = shape, padding = PaddingValues(12.dp)) {
+            shape = shape, padding = PaddingValues(start = 12.dp, top = 12.dp,
+                end = 12.dp + TvDimensions.actionHeight + 8.dp, bottom = 12.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val showSummary = maxWidth >= 320.dp
                 val previewWidth = (maxWidth * .28f).coerceIn(72.dp, 160.dp)
@@ -131,8 +133,9 @@ internal val TorrentFile.episodeKey: String get() = "video:$hash:$id"
                 }
             }
         }
+        // Keep the info hit target above the focused TV button.
         TvIconAction(R.drawable.ic_file_info, stringResource(R.string.library_episode_details),
-            modifier = infoModifier.padding(end = 8.dp).focusRequester(infoFocus)
+            modifier = infoModifier.align(Alignment.CenterEnd).zIndex(1f).padding(end = 8.dp).focusRequester(infoFocus)
                 .focusProperties { left = playFocus }.testTag("movie:file-info:${file.id}"),
             iconSize = 22.dp, action = showInfo)
     }

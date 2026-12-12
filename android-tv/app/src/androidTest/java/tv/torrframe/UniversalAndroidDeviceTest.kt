@@ -6,9 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -30,9 +32,13 @@ import org.junit.runner.RunWith
 import tv.torrframe.core.device.DeviceHardware
 import tv.torrframe.core.device.DeviceType
 import tv.torrframe.core.device.ProvideDeviceProfile
+import tv.torrframe.core.models.TorrentFile
 import tv.torrframe.features.catalog.domain.*
 import tv.torrframe.features.catalog.presentation.CatalogScreen
 import tv.torrframe.features.catalog.presentation.CatalogViewModel
+import tv.torrframe.features.library.EpisodeCard
+import tv.torrframe.features.library.EpisodeParser
+import tv.torrframe.features.library.SeasonFile
 import tv.torrframe.ui.theme.TorrFrameTheme
 import tv.torrframe.features.player.PlayerActivity
 import java.io.File
@@ -141,6 +147,53 @@ class UniversalAndroidDeviceTest {
             val label = layouts.single()
             assertEquals(1, label.lineCount)
             assertFalse(label.isLineEllipsized(0))
+        }
+    }
+
+    @Test fun episodeFocusCoversWholeCardAndInfoKeepsItsOwnAction() {
+        var plays = 0
+        var details = 0
+        val file = TorrentFile(1, "Example.S01E02.mkv", 1024)
+        val entry = SeasonFile(file, EpisodeParser.parse(file.path))
+        fun press(key: Int) {
+            instrumentation.sendKeyDownUpSync(key)
+            compose.waitForIdle()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    ProvideDeviceProfile {
+                        TorrFrameTheme(animationsEnabled = false) {
+                            Box(Modifier.width(420.dp)) {
+                                EpisodeCard(entry, null, modifier = Modifier.testTag("test:episode"),
+                                    enabled = true, play = { plays++ }, showInfo = { details++ })
+                            }
+                        }
+                    }
+                }
+            }
+            val card = compose.onNodeWithTag("test:episode")
+            val info = compose.onNodeWithTag("movie:file-info:1")
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            card.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+            assertTrue(card.fetchSemanticsNode().boundsInRoot.right > info.fetchSemanticsNode().boundsInRoot.right)
+            fun outerEdge() = card.captureToImage().toPixelMap().let { it[it.width - 1, it.height / 2] }
+            val highlighted = outerEdge()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            info.assertIsFocused()
+            card.assertIsNotFocused()
+            assertNotEquals(highlighted, outerEdge())
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(1, details)
+            assertEquals(0, plays)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            card.assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            info.performTouchInput { click() }
+            compose.runOnIdle {
+                assertEquals(1, plays)
+                assertEquals(2, details)
+            }
         }
     }
 
