@@ -5,12 +5,12 @@
 <h1 align="center">TorrFrame</h1>
 
 <p align="center">
-  <strong>Movies, series, and torrents on Android</strong><br>
-  Browse the catalog, find a torrent, and watch — with your TV remote or phone.
+  <strong>Movies, series, and torrents on Android TV, phones, and tablets</strong><br>
+  Browse the catalog, find a torrent, and start watching in one app.
 </p>
 
 <p align="center">
-  <a href="https://github.com/HolyMayhem/TorrFrame/releases">Download APK</a>
+  <a href="https://github.com/HolyMayhem/TorrFrame/releases/latest">Download APK</a>
   &nbsp;·&nbsp;
   <a href="#installation">Installation</a>
   &nbsp;·&nbsp;
@@ -28,39 +28,42 @@
 
 ---
 
-Choose a movie or series, find a torrent, and start watching in the built-in player. TorrFrame brings the catalog, torrent search, saved titles, and your media library together on the big screen.
+[TorrFrame 2.1.8](https://github.com/HolyMayhem/TorrFrame/releases/tag/v2.1.8) brings TV and handheld support to one official APK. It also introduces unified torrent search, season grouping, and a Material 3 Expressive interface.
 
-**TorrServer is already built in.** It starts automatically; no computer or separate server installation is needed. You can also connect your own TorrServer.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/714b52b6-41f2-4c7b-ae2a-40047dd5271c" width="860" alt="Illustration of the TorrFrame interface on a TV and a tablet">
+</p>
+
+**TorrServer MatriX.152 is built in.** TorrFrame starts it on demand and can recover the local server after an unexpected stop. You can also connect an existing TorrServer in Settings.
 
 ## Features
 
 | | What you can do |
 | --- | --- |
 | **Movie and TV catalog** | Explore titles with posters, descriptions, ratings, genres, and similar films. |
-| **Torrent search** | Search with TorrentSearch, or connect your own Jackett for additional sources. |
+| **Unified torrent search** | Search all enabled sources or choose one. Filter results by quality, audio language, and other criteria. |
 | **Favorites and Watch later** | Save titles and optionally display these collections on the catalog home page. |
-| **Your media library** | Browse torrents added to TorrServer and choose the movie or episode to play. |
-| **Built-in player** | Seek, switch audio tracks and subtitles, adjust playback speed, and resume where you left off. An installed external player can also be used. |
-| **Phone Remote** | Browse, search, add magnet links, and control playback from your phone’s browser. |
-| **First-time setup** | Choose your language, appearance, phone remote, and server in four short steps. |
-| **Personal appearance** | English and Russian, light and dark themes, accent colors, interface size, animations, and optional sounds. |
+| **Library and series** | Browse seasons and episodes, see viewing progress, and resume from a saved position. |
+| **Built-in player** | Switch audio tracks and subtitles, adjust playback speed, and recover the stream after a brief connection issue. Use the built-in Media3 (ExoPlayer) or LibVLC engine, or choose an installed external player. |
+| **Phone Remote** | Search and filter torrents, manage the library, control playback, and change settings from a browser. |
+| **Performance profiles** | Choose a preset or adjust cache, animations, preloading, and background activity separately. |
 
 ## Installation
 
 **One APK for Android 8.0 and later on ARM64 and ARMv7.** The universal build supports phones, tablets, Android TV, Google TV, and compatible Android TV boxes. The handheld layout adapts to portrait and landscape windows. TV devices retain remote navigation.
 
-> Universal support is available in the test build from the `feature/universal-android-support` branch. The published 1.0 APK is for Android TV.
-
-1. Download the universal test APK. Android TV releases are available under [Releases](https://github.com/HolyMayhem/TorrFrame/releases).
+1. Download `TorrFrame-<version>.apk` from the current release. [Download TorrFrame](https://github.com/HolyMayhem/TorrFrame/releases/latest).
 2. Open the APK on your device. For a TV or box, transfer it over your local network or with a USB drive.
 3. Install the app and open **TorrFrame** from your apps list.
 
 > [!NOTE]
 > If Android asks, allow the file manager to install apps from this source.
 
-For a manual update, Android must accept the new APK over the installed app. This requires the same package and a compatible signing certificate. Such updates preserve settings and the library. A debug-signed test APK is incompatible with the published 1.0 release.
+The official APK can update an official installation of TorrFrame 1.0 in place, keeping settings and the library. In 1.0, you can check for updates manually under **Settings → Updates**.
 
-On the universal test branch, open **Settings → Updates** to check the official stable GitHub channel, read the release notes, and download the APK. With automatic checks enabled, TorrFrame checks in the foreground and shows a notice and a header button when a new version is available. The APK downloads on request. Installation starts at the user's request and requires confirmation on the device running TorrFrame. If Android asks for permission to install from this source, grant it and return to TorrFrame. Installation may interrupt playback. The built-in TorrServer is updated with the app.
+### In-app updates
+
+Open **Settings → About → Updates** to check manually. When automatic checks are enabled, TorrFrame shows a notice and a header button as soon as it finds a new release on GitHub. You can read the release notes and download the APK in the app. Confirm installation on your device. TorrFrame shows what’s new after the update, and the built-in TorrServer is updated with the app.
 
 PhoneRemote shows the available version, release notes, and download progress. You can request installation from the web remote and confirm it on the device running TorrFrame. Android 17 requires local network permission for PhoneRemote, the built-in TorrServer's LAN mode, and connections to local services. Grant it under the relevant TorrFrame settings category.
 
@@ -76,11 +79,13 @@ The defaults are **Russian**, **Phone Remote on**, and **navigation hints off**.
 
 ## Start watching
 
-**Catalog → choose a title → TorrentSearch → choose a torrent → watch.**
+**Catalog → choose a title → Find torrents → choose a torrent → Watch.**
 
-If a torrent contains several video files, select the movie or episode you want. Added torrents appear in **Library** — this is the content added to your TorrServer, not a list of everything in the catalog. A torrent does not need to be fully downloaded before playback can begin.
+Torrents added to TorrServer appear in **Library**. Playback can begin once TorrServer has the metadata and starts buffering the selected file. If a torrent contains no video files, the app shows the file extensions it found. You can choose a different torrent yourself.
 
-Use the heart on a title’s page for **Favorites**, or the clock for **Watch later**. Both lists are available from Catalog and Library. Their catalog home page rows can be hidden under **Settings → Catalog**.
+When TorrFrame recognizes the file structure, a series page offers **Seasons** and **Episodes** tabs with viewing progress. Episode cards can show a title, description, and still when metadata is available. The built-in player can resume the right episode and move to the next one when it can determine the order.
+
+Use the heart on a title’s page for **Favorites**, or the clock for **Watch later**. You can hide these rows from the catalog home page under **Settings → Catalog and library**.
 
 | Remote button | Action |
 | --- | --- |
@@ -95,7 +100,7 @@ Use the heart on a title’s page for **Favorites**, or the clock for **Watch la
 Type on your phone instead of entering each letter with the TV remote. Find films, paste magnet links, manage your library, and control the built-in player. **No phone app is required.**
 
 1. Connect your phone and TV to the **same home network**.
-2. Open the phone icon in the TV’s top bar, or go to **Settings → Phone Remote**.
+2. Select the phone icon in the top bar, or go to **Settings → Phone control**.
 3. Scan the QR code. You can also open the displayed address in your browser and enter the on-screen pairing code.
 
 The phone interface has four tabs: **Search**, **Library**, **Remote**, and **Settings**. Your library, Favorites, and Watch later are shared with the TV. The phone interface language can be changed independently.
@@ -104,19 +109,21 @@ Playback controls work with TorrFrame’s built-in player. External player featu
 
 ## Catalog and search
 
-**TMDB** is selected by default. Under **Settings → Catalog**, you can choose **CUB** or **automatic mode**. Automatic mode tries TMDB first and uses CUB if loading collections or search fails. A CUB account is not required.
+**TMDB** is selected by default. Under **Settings → Catalog and library**, you can choose **CUB** or automatic mode, which tries CUB if loading from TMDB fails. You can also choose the poster language there.
 
 Full title details and similar films use TMDB in every mode. Images have separate fallback addresses. Catalog and image availability depend on access to these services from your network.
 
-On the universal test branch, connect Jackett, Prowlarr, or JacRed in **Settings → Search**. Enter the endpoint and any required API key. TorrServer Search and TorrServer Torznab use the selected server and depend on its version and configured indexers. Search all active sources from the catalog or run TorrentSearch on its own. Temporary filters apply to the current results. The limits in TorrentSearch settings apply to each search.
+In **Settings → Torrent search**, you can enable sources and connect Jackett, Prowlarr, or JacRed. TorrServer Search and Torznab use the selected server and depend on its API support and configured indexers.
+
+On the search screen, you can choose sources, sort results, prioritize Russian-language releases, and filter by resolution, audio, or season. Filters work on results already loaded. TorrFrame shows technical details when the source provides them or the release title contains enough information.
 
 Torrent availability and playback speed depend on the search sources, your connection, and the peers sharing the file.
 
-## Appearance and sounds
+## Design and settings
 
-Open **Settings → Appearance** to change the language, theme, accent color, interface size, and animations.
+The Material 3 Expressive interface brings floating settings panels, redesigned cards and dialogs, visible focus for TV remotes, and short transitions between Catalog and Library. On phones and tablets, the layout adjusts to screen size and orientation.
 
-Quiet interface sounds and the startup sound can be turned off with **Interface sounds**. Movie and TV audio is controlled separately.
+Go to **Settings → Interface** for light, dark, and pure-black **AMOLED** themes, English and Russian, accent colors, interface size, animations, and optional sounds. The separate **Performance** section lets you tune the load on your device.
 
 ## Acknowledgements
 
@@ -126,4 +133,4 @@ Thank you to their authors and contributors. These projects and services are dis
 
 ## Privacy
 
-TorrFrame offers opt-in usage statistics. Sharing stays off until you explicitly agree. Scroll to **Privacy** at the bottom of **Settings → About** to preview the report, stop sharing, or reset the installation ID. [Data collected and how analytics works](telemetry/README.md).
+Usage statistics are off by default. Go to **Settings → Privacy** to preview the report, turn sharing on or off, or reset the analytics identifier. [Data collected and how analytics works](telemetry/README.md).
