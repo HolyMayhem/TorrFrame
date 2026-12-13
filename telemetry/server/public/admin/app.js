@@ -102,7 +102,7 @@ function render(data) {
   distribution(byId("version-cards"),"Версии приложения",d.versions);
   distribution(byId("version-cards"),"Номера сборок",d.builds);
   distribution(byId("appearance-cards"),"Язык интерфейса",d.languages,v=>v==="ru" ? "Русский" : "English");
-  distribution(byId("appearance-cards"),"Тема",d.themes,v=>v==="light" ? "Светлая" : "Тёмная");
+  distribution(byId("appearance-cards"),"Тема",d.themes,v=>({light:"Светлая",dark:"Тёмная",amoled:"AMOLED",Other:"Другое"})[v] ?? v);
   for (const feature of data.features) {
     const list = node("ul",null,"bar-list");
     list.append(makeBar(names[feature.id],feature.count,feature.percent,feature.sample));

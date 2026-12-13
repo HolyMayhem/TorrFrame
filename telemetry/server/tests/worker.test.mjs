@@ -143,7 +143,7 @@ test("schema negotiation keeps v1 working and aggregates v2 without replaying co
   const auth = await post(fixture({ installationID }), now - 7 * DAY);
   assert.equal(auth.headers.get("X-Telemetry-Schema"), "2");
   const source = fixture({ installationID, schemaVersion: 2, appVersion: "1.9.6", appVersionCode: 23,
-    dimensions: { form: "tablet", accent: "blue", scale: "large", matrix: "MatriX.146.1" },
+    theme: "amoled", dimensions: { form: "tablet", accent: "blue", scale: "large", matrix: "MatriX.152" },
     usage: { date: dayOf(now - DAY), features: { ...features, unifiedSearch: true, prowlarr: true, jacred: false,
       torrServerSearch: false, torznab: false, exoPlayer: true, libVlc: false, appUpdates: true },
       counts: { sessions: 1, searches: 4, searchResults: 3, playbackStarts: 1, playbackErrors: 0,
@@ -152,12 +152,16 @@ test("schema negotiation keeps v1 working and aggregates v2 without replaying co
   assert.equal((await post(source)).status, 204);
   assert.equal((await post(source, now + 2000)).status, 204);
   assert.equal((await post({ ...source, dimensions: { ...source.dimensions, url: "private" } })).status, 400);
+  assert.equal((await post({ ...source, dimensions: { ...source.dimensions, matrix: "MatriX.152.1" } })).status, 204);
+  assert.equal((await post({ ...source, dimensions: { ...source.dimensions, matrix: "MatriX.152.1.1" } })).status, 400);
   const stats = await (await admin("/admin/api/stats?days=7")).json();
-  assert.equal(stats.operations.searches, 4);
-  assert.equal(stats.operations.observedInstallationDays, 1);
+  assert.deepEqual(stats.operations, { observedInstallationDays: 1, ...source.usage.counts });
   assert.equal(stats.totals.returning, 1);
   assert.equal(stats.frequency.activeDays, 1);
-  assert.deepEqual(stats.features.find(row => row.id === "prowlarr"), { id:"prowlarr",count:1,sample:1,percent:100 });
+  for (const [id, used] of Object.entries(source.usage.features)) {
+    assert.deepEqual(stats.features.find(row => row.id === id),
+      { id, count: Number(used), sample: 1, percent: used ? 100 : 0 });
+  }
   assert.equal(await count("installations"), 1);
   assert.ok(!JSON.stringify(stats).includes(installationID));
 });

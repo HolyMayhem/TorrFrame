@@ -80,7 +80,8 @@ class TelemetryController internal constructor(
             if (revision != generation) return@withLock false
             val next = if (enabled) {
                 if (state.consent == TelemetryConsent.Enabled) state
-                else TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString(), explicitlyEnabled = true)
+                else TelemetryState(TelemetryConsent.Enabled, true, UUID.randomUUID().toString(),
+                    explicitlyEnabled = true, extended = true)
             } else TelemetryState(TelemetryConsent.Disabled, true)
             val stored = save(next)
             if (!enabled || stored) {

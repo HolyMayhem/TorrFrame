@@ -35,7 +35,11 @@ internal fun privacySections(context: Context, language: String, data: Telemetry
         "armeabi-v7a" -> "ARMv7"
         else -> text(R.string.telemetry_ram_unknown)
     }
-    val theme = text(if (data.theme == "light") R.string.ui_theme_light else R.string.ui_theme_dark)
+    val theme = text(when {
+        data.theme == "light" -> R.string.ui_theme_light
+        data.theme == "amoled" && data.dimensions != null -> R.string.ui_theme_amoled
+        else -> R.string.ui_theme_dark
+    })
     val interfaceLanguage = text(if (data.language == "ru") R.string.telemetry_language_ru else R.string.telemetry_language_en)
     val accent = data.dimensions?.accent?.let {
         text(when (it) {

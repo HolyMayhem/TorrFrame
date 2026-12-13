@@ -76,8 +76,8 @@ android {
         applicationId = "tv.torrframe"
         minSdk = 26
         targetSdk = 37
-        versionCode = 37
-        versionName = "2.1.7"
+        versionCode = 38
+        versionName = "2.1.8"
         buildConfigField("boolean", "UPDATE_FIXTURE", "false")
         buildConfigField("String", "MATRIX_VERSION", "\"$matrixVersion\"")
         val buildDate = DateTimeFormatter.ofPattern("ddMMyyyy.HHmm", Locale.ROOT)

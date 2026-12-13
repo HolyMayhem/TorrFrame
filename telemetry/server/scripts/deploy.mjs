@@ -29,5 +29,15 @@ if (command !== "dry-run") {
   if (inventory.status !== 0 || !JSON.parse(inventory.stdout).some(item => item.uuid === d1.database_id && item.name === "torrframe-analytics"))
     throw Error("The configured D1 ID does not belong to torrframe-analytics in this account.");
 }
+if (command === "publish") {
+  const schema = spawnSync("./node_modules/.bin/wrangler", [
+    "d1", "execute", "DB", "--remote", "--config", config, "--json", "--command",
+    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('activity') WHERE name = 'dimensions') AS dimensions, " +
+    "EXISTS(SELECT 1 FROM pragma_table_info('feature_reports') WHERE name = 'counts') AS counts",
+  ], { encoding: "utf8" });
+  const row = schema.status === 0 ? JSON.parse(schema.stdout)[0]?.results?.[0] : null;
+  if (row?.dimensions !== 1 || row?.counts !== 1)
+    throw Error("Apply the telemetry D1 migrations with npm run deploy -- migrate before publishing.");
+}
 const result = spawnSync("./node_modules/.bin/wrangler", [...args,"--config",config], { stdio: "inherit" });
 process.exit(result.status ?? 1);

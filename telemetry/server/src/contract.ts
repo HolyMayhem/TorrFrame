@@ -56,7 +56,7 @@ export function validate(value: unknown, now: number) {
   let dimensions = null;
   if (extended) {
     const tags = object(entry.dimensions, ["form", "accent", "scale", "matrix"]);
-    if (typeof tags.matrix !== "string" || !/^MatriX\.\d{1,3}\.\d{1,3}$/.test(tags.matrix)) invalid();
+    if (typeof tags.matrix !== "string" || !/^MatriX\.\d{1,3}(?:\.\d{1,3})?$/.test(tags.matrix)) invalid();
     dimensions = {
       form: oneOf(tags.form, ["tv", "phone", "tablet", "unknown"]),
       accent: oneOf(tags.accent, ["white", "orange", "pink", "blue", "green"]),
@@ -91,7 +91,7 @@ export function validate(value: unknown, now: number) {
     manufacturer: oneOf(entry.manufacturer, BRANDS), deviceModel: oneOf(entry.deviceModel, MODELS),
     cpuArchitecture: oneOf(entry.cpuArchitecture, ARCH), ramBucket: oneOf(entry.ramBucket, RAM),
     deviceType: oneOf(entry.deviceType, DEVICES), interfaceLanguage: oneOf(entry.interfaceLanguage, ["ru", "en"]),
-    theme: oneOf(entry.theme, ["light", "dark"]), usage, dimensions,
+    theme: oneOf(entry.theme, extended ? ["light", "dark", "amoled"] : ["light", "dark"]), usage, dimensions,
   };
 }
 export type Heartbeat = ReturnType<typeof validate>;

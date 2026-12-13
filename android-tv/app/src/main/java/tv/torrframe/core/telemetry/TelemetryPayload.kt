@@ -125,7 +125,11 @@ internal data class TelemetryPayload(
         .put("cpuArchitecture", device.architecture).put("ramBucket", device.ramBucket)
         .put("deviceType", if (device.deviceType in setOf("Phone", "Tablet")) "Other" else device.deviceType)
         .put("interfaceLanguage", if (language == "ru") "ru" else "en")
-        .put("theme", if (theme == "light") "light" else "dark")
+        .put("theme", when {
+            theme == "light" -> "light"
+            theme == "amoled" && dimensions != null -> "amoled"
+            else -> "dark"
+        })
         .apply {
             dimensions?.let { put("dimensions", it.json()) }
             usage?.let { put("usage", it.json(dimensions != null)) }
