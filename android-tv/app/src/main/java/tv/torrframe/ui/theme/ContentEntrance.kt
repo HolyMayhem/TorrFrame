@@ -9,6 +9,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,7 +43,14 @@ internal fun <T> contentEntrance(
     val (progress, directionSign) = change
     val fullMotion = motion == MotionLevel.Full
     LaunchedEffect(progress) {
-        progress.animateTo(1f, tween(if (fullMotion) 220 else 110, easing = entranceEasing))
+        // Give the newly mounted tab a frame to lay out before starting its entrance.
+        if (directionSign != 0) withFrameNanos { }
+        val duration = when {
+            fullMotion -> 220
+            directionSign != 0 -> 160
+            else -> 110
+        }
+        progress.animateTo(1f, tween(duration, easing = entranceEasing))
     }
     val animating by remember(progress) { derivedStateOf { progress.value < 1f } }
     if (!animating) return Modifier
@@ -52,7 +60,7 @@ internal fun <T> contentEntrance(
         val travel = if (LocalTvLayout.current.television) 20.dp else 12.dp
         with(LocalDensity.current) { travel.toPx() } * directionSign * if (rtl) -1 else 1
     } else 0f
-    val initialAlpha = if (fullMotion) .55f else .72f
+    val initialAlpha = if (fullMotion || directionSign != 0) .55f else .72f
     return Modifier.graphicsLayer {
         // Avoid allocating an offscreen render target for this brief transition.
         compositingStrategy = CompositingStrategy.ModulateAlpha
